@@ -32,3 +32,16 @@ Ctrl+F10 → [프리셋] → [편집 열기]로 DM Note 편집 창과 같은 화
 
 ## 아직 안 되는 것
 키 소리, 움직이는 GIF·WebP 이미지, 글자 그라데이션, 프리셋 글꼴
+
+## 소스 코드
+전체 소스는 [`source/`](source/) 폴더에 있어요. 빌드 방법은 [`source/BUILD.md`](source/BUILD.md)를 보세요.
+
+## 라이선스
+이 모드는 [DM Note](https://github.com/DmNote-App/DmNote) (Copyright (C) 2024 DM NOTE, GPL-3.0-only)를 바탕으로 만든 2차 저작물이고,
+**GNU General Public License v3.0 (GPL-3.0-only)** 으로 배포해요. DM Note 공식 프로그램이 아니고 DM Note 개발자와 관계없어요.
+
+- [`LICENSE`](LICENSE): GPL-3.0 전문
+- [`NOTICE.md`](NOTICE.md): 원본 정보와 수정 내역(무엇을 언제 고쳤는지)
+- [`THIRD_PARTY_NOTICES.txt`](THIRD_PARTY_NOTICES.txt), [`licenses/`](licenses/): 원본 DM Note의 LICENSE·THIRD_PARTY_NOTICES.txt(원본 그대로)와 다른 구성 요소의 라이선스
+
+배포하는 `DMNoteKeyViewer.zip` 안에도 같은 파일들이 들어 있어요.

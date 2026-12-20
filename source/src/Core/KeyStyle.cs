@@ -1,0 +1,208 @@
+// DM Note 키뷰어 (얼불춤 UMM 모드) - Copyright (C) 2026 라이즈 llized
+// 이 파일에는 DM Note (Copyright (C) 2024 DM NOTE, GPL-3.0-only,
+// https://github.com/DmNote-App/DmNote, 커밋 d4c8a32 2026-12-17)의 코드·규칙을
+// C#으로 옮기고 고친 부분이 있어요. 수정: 2026-12-19 ~ 2026-12-20, 라이즈 llized. 자세한 건 NOTICE.md
+// SPDX-License-Identifier: GPL-3.0-only
+using System;
+using System.Collections.Generic;
+
+namespace DMNoteKeyViewer.Core
+{
+    public sealed class ShadowSpec
+    {
+        public float OffsetX, OffsetY, Blur;
+        public RGBA Color;
+    }
+
+    public sealed class ImageTransform
+    {
+        public float OffsetX, OffsetY, Rotation, Scale = 1f;
+
+        public static ImageTransform Parse(object o)
+        {
+            if (o == null) return null;
+            return new ImageTransform
+            {
+                OffsetX = J.Num(o, "offsetX", 0),
+                OffsetY = J.Num(o, "offsetY", 0),
+                Rotation = J.Num(o, "rotation", 0),
+                Scale = J.Num(o, "scale", 1),
+            };
+        }
+    }
+
+    /// <summary>한 상태(기본/눌림)에서 키 면을 그리는 데 필요한 값을 다 정리한 것.</summary>
+    public sealed class FaceStyle
+    {
+        public bool Invisible;          // idleTransparent / activeTransparent
+        public Paint Background;        // null = 없음
+        public Paint Border;            // null = 없음
+        public float BorderWidth;
+        public float Radius;
+        public ShadowSpec Shadow;       // null = 없음
+        public RGBA TextColor;
+        public Gradient TextGradient;   // 있으면 글자 모양에만 칠함 (Unity에서는 대표 색으로)
+        public bool ShowText = true;
+        public EmbeddedResource Image;  // null = 이미지 없음
+        public bool ImageOverlay;       // false = replace
+        public string ImageFit;         // null = "키 너비에 맞추고 위쪽에 붙임"
+        public ImageTransform ImageTf;
+        public float ImageBrightness = 1f;
+    }
+
+    public sealed class TextStyle
+    {
+        public string Text;
+        public float FontSize;
+        public int Weight;
+        public bool Italic, Underline, Strikethrough;
+        public string FontFamily;
+        public ShadowSpec Shadow;  // 글자 그림자 (이 모드 전용: textShadow)
+    }
+
+    public static class KeyStyle
+    {
+        static readonly RGBA DefIdleBg = Css.Rgba(14, 14, 17, 0.72f);
+        static readonly RGBA DefActiveBg = Css.Rgba(255, 255, 255, 0.88f);
+        static readonly RGBA DefIdleText = Css.Rgba(237, 238, 242, 0.78f);
+        static readonly RGBA DefActiveText = Css.Rgba(20, 20, 24, 0.9f);
+
+        static Gradient DefaultBorderGradient()
+        {
+            var g = new Gradient { Angle = 170 };
+            g.Stops.Add(new GradientStop { Pos = 0f, Color = Css.Rgba(255, 255, 255, 0.14f) });
+            g.Stops.Add(new GradientStop { Pos = 0.8f, Color = Css.Rgba(255, 255, 255, 0.04f) });
+            return g;
+        }
+
+        static ShadowSpec DefaultShadow(bool active)
+        {
+            return active
+                ? new ShadowSpec { OffsetX = 0, OffsetY = 3, Blur = 8, Color = Css.Rgba(0, 0, 0, 0.32f) }
+                : new ShadowSpec { OffsetX = 0, OffsetY = 4, Blur = 10, Color = Css.Rgba(0, 0, 0, 0.28f) };
+        }
+
+        /// <summary>shadow 객체: 없으면 "지정 안 됨"(null 반환 + specified=false), enabled:false면 없음.</summary>
+        internal static ShadowSpec ParseShadow(object o, out bool specified)
+        {
+            specified = false;
+            if (!(o is Dictionary<string, object>)) return null;
+            specified = true;
+            if (!J.Bool(o, "enabled", true)) return null;
+            return new ShadowSpec
+            {
+                OffsetX = J.Num(o, "offsetX", 0),
+                OffsetY = J.Num(o, "offsetY", 0),
+                Blur = Math.Max(0, J.Num(o, "blur", 0)),
+                Color = Css.ParseOr(J.Str(o, "color"), new RGBA(0, 0, 0, 0.3f)),
+            };
+        }
+
+        public static FaceStyle Resolve(KeyElement k, bool active, Preset preset)
+        {
+            var r = k.Raw;
+            var f = new FaceStyle();
+            f.Invisible = active ? J.Bool(r, "activeTransparent", false) : J.Bool(r, "idleTransparent", false);
+
+            // 이미지
+            string idleRef = J.Str(r, "inactiveImage");
+            string activeRef = J.Str(r, "activeImage");
+            var idleImg = preset.ResolveImage(idleRef);
+            var activeImg = preset.ResolveImage(activeRef);
+            if (active)
+            {
+                if (activeImg != null) f.Image = activeImg;
+                else if (idleImg != null) { f.Image = idleImg; f.ImageBrightness = 0.62f; }
+            }
+            else f.Image = idleImg;
+
+            string mode = J.Str(r, "imageMode", "replace");
+            f.ImageOverlay = mode == "overlay";
+            bool replace = f.Image != null && !f.ImageOverlay;
+
+            string fit = active ? (J.Str(r, "activeImageFit") ?? J.Str(r, "imageFit")) : (J.Str(r, "idleImageFit") ?? J.Str(r, "imageFit"));
+            f.ImageFit = fit;
+            f.ImageTf = ImageTransform.Parse(J.Raw(r, active ? "activeImageTransform" : "idleImageTransform"));
+
+            // 배경: 그 상태 값 → 기본 상태 값 → 기본값
+            Paint idleBg = Paint.FromFields(r, "backgroundColor", "backgroundGradient");
+            Paint activeBg = Paint.FromFields(r, "activeBackgroundColor", "activeBackgroundGradient");
+            Paint bgFromFile = active ? (activeBg ?? idleBg) : idleBg;
+            if (replace) f.Background = bgFromFile; // replace 모드는 파일에 값이 있을 때만
+            else f.Background = bgFromFile ?? Paint.Of(active ? DefActiveBg : DefIdleBg);
+
+            // 테두리
+            f.BorderWidth = Math.Max(0, J.Num(r, "borderWidth", 1));
+            Paint idleBorder = Paint.FromFields(r, "borderColor", "borderGradient");
+            Paint activeBorder = Paint.FromFields(r, "activeBorderColor", "activeBorderGradient");
+            Paint borderFromFile = active ? (activeBorder ?? idleBorder) : idleBorder;
+            if (borderFromFile != null) f.Border = borderFromFile;
+            else if (!replace) f.Border = Paint.Of(DefaultBorderGradient());
+            if (f.BorderWidth <= 0) f.Border = null;
+
+            f.Radius = Math.Max(0, J.Num(r, "borderRadius", 4));
+
+            // 그림자
+            bool idleSpec, activeSpec;
+            var idleSh = ParseShadow(J.Raw(r, "shadow"), out idleSpec);
+            var activeSh = ParseShadow(J.Raw(r, "activeShadow"), out activeSpec);
+            if (active)
+            {
+                if (activeSpec) f.Shadow = activeSh;
+                else if (idleSpec) f.Shadow = idleSh;
+                else f.Shadow = replace ? null : DefaultShadow(true);
+            }
+            else
+            {
+                if (idleSpec) f.Shadow = idleSh;
+                else f.Shadow = replace ? null : DefaultShadow(false);
+            }
+
+            // 글자색
+            Gradient idleFg = Gradient.Parse(J.Raw(r, "fontGradient"));
+            Gradient activeFg = Gradient.Parse(J.Raw(r, "activeFontGradient"));
+            RGBA c;
+            bool hasIdleColor = Css.TryParseColor(J.Str(r, "fontColor"), out c);
+            RGBA idleColor = hasIdleColor ? c : DefIdleText;
+            bool hasActiveColor = Css.TryParseColor(J.Str(r, "activeFontColor"), out c);
+            RGBA activeColor = c;
+            if (!active)
+            {
+                f.TextGradient = idleFg;
+                f.TextColor = idleColor;
+            }
+            else if (activeFg != null) { f.TextGradient = activeFg; f.TextColor = activeFg.Average(); }
+            else if (hasActiveColor) f.TextColor = activeColor;
+            else if (idleFg != null) { f.TextGradient = idleFg; f.TextColor = idleFg.Average(); }
+            else if (hasIdleColor) f.TextColor = idleColor;
+            else if (activeImg != null) f.TextColor = DefIdleText;
+            else f.TextColor = DefActiveText;
+            if (f.TextGradient != null && !active) f.TextColor = f.TextGradient.Average();
+
+            f.ShowText = !replace;
+            return f;
+        }
+
+        public static TextStyle ResolveText(KeyElement k)
+        {
+            var r = k.Raw;
+            var t = new TextStyle();
+            string dt = J.Str(r, "displayText");
+            t.Text = !string.IsNullOrEmpty(dt) ? dt : KeyLabels.DisplayFor(k);
+            t.FontSize = J.Num(r, "fontSize", 16);
+            float w = J.Num(r, "fontWeight", 400);
+            bool? bold = J.BoolOpt(r, "fontBold");
+            if (!bold.HasValue && Math.Abs(w - 700) < 0.5f) w = 400; // 예전 파일: fontWeight 700 = 400 + 굵게
+            bool isBold = bold ?? true;
+            t.Weight = (int)Math.Min(1000, w + (isBold ? 300 : 0));
+            t.Italic = J.Bool(r, "fontItalic", false);
+            t.Underline = J.Bool(r, "fontUnderline", false);
+            t.Strikethrough = J.Bool(r, "fontStrikethrough", false);
+            t.FontFamily = J.Str(r, "fontFamily");
+            if (string.IsNullOrEmpty(t.FontFamily)) t.FontFamily = null;
+            bool sp;
+            t.Shadow = ParseShadow(J.Raw(r, "textShadow"), out sp);
+            return t;
+        }
+    }
+}

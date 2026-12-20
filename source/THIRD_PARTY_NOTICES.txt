@@ -1,0 +1,43 @@
+THIRD-PARTY NOTICES
+===================
+
+DM Note 키뷰어 (얼불춤 UMM 모드)에 들어 있거나 쓰는 다른 저작물의 안내예요.
+
+
+DM Note
+-------
+
+이 모드는 DM Note의 2차 저작물이에요.
+Copyright (C) 2024 DM NOTE
+License: GPL-3.0-only
+https://github.com/DmNote-App/DmNote
+
+DM Note의 LICENSE와 THIRD_PARTY_NOTICES.txt를 원본 그대로
+licenses/DM_Note/ 폴더에 넣어 두었어요. 수정 내역은 NOTICE.md를 보세요.
+(DM Note의 THIRD_PARTY_NOTICES.txt에 나오는 ASIO SDK 등은 DM Note 앱에
+들어 있는 것이고, 이 모드에는 들어 있지 않아요.)
+
+
+Brotli (압축 풀기 고정 사전·변환 표)
+-----------------------------------
+
+src/Core/BrotliData.cs의 표는 google/brotli에서 가져왔어요.
+Copyright (c) 2009, 2010, 2013-2016 by the Brotli Authors.
+License: MIT — 전문은 licenses/BROTLI_LICENSE.txt
+
+
+실행 중에 내려받는 글꼴 (모드에 들어 있지 않음)
+-------------------------------------------
+
+DM Note 내장 폰트 목록을 고르면 아래 글꼴을 jsDelivr에서 내려받아
+모드 폴더의 FontCache에 저장해요. 각 글꼴은 자기 라이선스를 따라요.
+
+- Pretendard — SIL Open Font License 1.1 (https://github.com/orioncactus/pretendard)
+- SUIT, DungGeunMo, 이서윤체 등 눈누(projectnoonnu) 배포 글꼴 — 각 글꼴 제작자의 라이선스
+
+
+게임·모드 로더 (모드에 들어 있지 않음)
+-----------------------------------
+
+빌드할 때 A Dance of Fire and Ice, Unity, Unity Mod Manager, Harmony의 DLL을
+참조하지만 이 모드에 넣어 배포하지 않아요.

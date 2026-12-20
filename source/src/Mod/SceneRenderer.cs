@@ -1,0 +1,391 @@
+// DM Note 키뷰어 (얼불춤 UMM 모드) - Copyright (C) 2026 라이즈 llized
+// 이 파일에는 DM Note (Copyright (C) 2024 DM NOTE, GPL-3.0-only,
+// https://github.com/DmNote-App/DmNote, 커밋 d4c8a32 2026-12-17)의 코드·규칙을
+// C#으로 옮기고 고친 부분이 있어요. 수정: 2026-12-19 ~ 2026-12-20, 라이즈 llized. 자세한 건 NOTICE.md
+// SPDX-License-Identifier: GPL-3.0-only
+using System;
+using System.Collections.Generic;
+using DMNoteKeyViewer.Core;
+using UnityEngine;
+
+namespace DMNoteKeyViewer
+{
+    /// <summary>
+    /// 장면 그리기 명령을 IMGUI로 그려요. 오버레이와 편집 화면 캔버스가 같이 써요.
+    /// 화면 좌표 = (baseX, baseY) + 원래 px × s. GUI.BeginClip 안에서도 맞게
+    /// GUIUtility.RotateAroundPivot / ScaleAroundPivot 만 써요.
+    /// </summary>
+    public sealed class SceneRenderer
+    {
+        GUIStyle textStyle;
+        OutlineFont outline;   // 파일 글꼴이면 직접 그려요
+        bool outlineBold;
+        struct MKey : IEquatable<MKey>
+        {
+            public string Text, Font; public float Size; public bool Bold;
+            public bool Equals(MKey o) { return Size == o.Size && Bold == o.Bold && string.Equals(Text, o.Text) && string.Equals(Font, o.Font); }
+            public override bool Equals(object o) { return o is MKey && Equals((MKey)o); }
+            public override int GetHashCode()
+            {
+                unchecked { return ((Text != null ? Text.GetHashCode() : 0) * 397) ^ (Font != null ? Font.GetHashCode() : 0) ^ Size.GetHashCode() * 31 ^ (Bold ? 1 : 0); }
+            }
+        }
+        readonly Dictionary<MKey, float[]> measureCache = new Dictionary<MKey, float[]>();
+        float measureScale = -1;
+        Func<string, float, bool, string, float[]> measureFn;
+        int fontVersion = -1;
+        readonly List<DrawCmd> cmds = new List<DrawCmd>();
+        /// <summary>게임 화면용: 같은 텍스처를 모아 한 번에 그려요 (편집 창은 잘라내기 때문에 IMGUI 그대로).</summary>
+        public bool UseGL;
+        static GUIStyle camStyle;
+        public int LastDrawCalls;
+        readonly List<FileText.Quad> quads = new List<FileText.Quad>();
+
+        static Vector2 RotP(Vector2 p, Vector2 pv, float cs, float sn)
+        {
+            float dx = p.x - pv.x, dy = p.y - pv.y;
+            return new Vector2(pv.x + dx * cs - dy * sn, pv.y + dx * sn + dy * cs);
+        }
+
+        /// <summary>GL로 사각형 하나 (회전·배율 반영).</summary>
+        static void GlRect(Texture tex, Rect r, Rect uv, Color c, bool rot, Vector2 pv, float cs, float sn, float scale, Vector2 sc)
+        {
+            Vector2 tl = new Vector2(r.xMin, r.yMin), tr = new Vector2(r.xMax, r.yMin), br = new Vector2(r.xMax, r.yMax), bl = new Vector2(r.xMin, r.yMax);
+            if (scale != 1f)
+            {
+                tl = sc + (tl - sc) * scale; tr = sc + (tr - sc) * scale; br = sc + (br - sc) * scale; bl = sc + (bl - sc) * scale;
+            }
+            if (rot) { tl = RotP(tl, pv, cs, sn); tr = RotP(tr, pv, cs, sn); br = RotP(br, pv, cs, sn); bl = RotP(bl, pv, cs, sn); }
+            GlBatch.Quad(tex, tl, tr, br, bl, uv, c, c, c, c);
+        }
+
+        /// <summary>파일 글꼴 글자를 GL로 (그라데이션은 꼭짓점 색으로).</summary>
+        void GlText(Rect rect, DrawCmd c, float opacity, bool rot, Vector2 pv, float cs, float sn)
+        {
+            Rect box;
+            if (!FileText.Emit(rect, c.Text, outline, textStyle.fontSize, outlineBold, TextAnchor.MiddleCenter, quads, out box)) return;
+            float scale = c.TextScale > 0 && Math.Abs(c.TextScale - 1f) > 1e-3f ? c.TextScale : 1f;
+            var sc = rect.center;
+            var g = c.TextGrad;
+            var tint = new Color(c.Tint.R, c.Tint.G, c.Tint.B, c.Tint.A * opacity);
+            foreach (var q in quads)
+            {
+                if (g == null) { GlRect(q.Tex, q.Dst, q.Uv, tint, rot, pv, cs, sn, scale, sc); continue; }
+                // 글리프를 4조각으로 나눠 조각 끝마다 그 자리 색
+                const int N = 4;
+                for (int i = 0; i < N; i++)
+                {
+                    float t0 = i / (float)N;
+                    var d = new Rect(q.Dst.x + q.Dst.width * t0, q.Dst.y, q.Dst.width / N, q.Dst.height);
+                    var uv = new Rect(q.Uv.x + q.Uv.width * t0, q.Uv.y, q.Uv.width / N, q.Uv.height);
+                    Color ctl = GradAt(g, box, d.xMin, d.yMin, opacity), ctr = GradAt(g, box, d.xMax, d.yMin, opacity);
+                    Color cbr = GradAt(g, box, d.xMax, d.yMax, opacity), cbl = GradAt(g, box, d.xMin, d.yMax, opacity);
+                    Vector2 tl = new Vector2(d.xMin, d.yMin), tr = new Vector2(d.xMax, d.yMin), br = new Vector2(d.xMax, d.yMax), bl = new Vector2(d.xMin, d.yMax);
+                    if (scale != 1f) { tl = sc + (tl - sc) * scale; tr = sc + (tr - sc) * scale; br = sc + (br - sc) * scale; bl = sc + (bl - sc) * scale; }
+                    if (rot) { tl = RotP(tl, pv, cs, sn); tr = RotP(tr, pv, cs, sn); br = RotP(br, pv, cs, sn); bl = RotP(bl, pv, cs, sn); }
+                    GlBatch.Quad(q.Tex, tl, tr, br, bl, uv, ctl, ctr, cbr, cbl);
+                }
+            }
+        }
+
+        /// <summary>글자 그림자 (GL): 흐린 글리프를 옮겨서.</summary>
+        void GlShadow(Rect rect, DrawCmd c, float s, float opacity, bool rot, Vector2 pv, float cs, float sn)
+        {
+            var sh = c.Shadow;
+            var r2 = new Rect(rect.x + sh.OffsetX * s, rect.y + sh.OffsetY * s, rect.width, rect.height);
+            Rect box;
+            if (!FileText.Emit(r2, c.Text, outline, textStyle.fontSize, outlineBold, TextAnchor.MiddleCenter, quads, out box, Mathf.RoundToInt(sh.Blur * s))) return;
+            float scale = c.TextScale > 0 && Math.Abs(c.TextScale - 1f) > 1e-3f ? c.TextScale : 1f;
+            var col = new Color(sh.Color.R, sh.Color.G, sh.Color.B, sh.Color.A * opacity);
+            foreach (var q in quads) GlRect(q.Tex, q.Dst, q.Uv, col, rot, pv, cs, sn, scale, rect.center);
+        }
+
+        /// <summary>글자 그림자 (IMGUI): 파일 글꼴은 흐린 글리프, OS 글꼴은 여러 번 겹쳐 그려 흐림 흉내.</summary>
+        void ImguiShadow(Rect rect, DrawCmd c, float s)
+        {
+            var sh = c.Shadow;
+            var r2 = new Rect(rect.x + sh.OffsetX * s, rect.y + sh.OffsetY * s, rect.width, rect.height);
+            var col = new Color(sh.Color.R, sh.Color.G, sh.Color.B, sh.Color.A);
+            int blur = Mathf.RoundToInt(sh.Blur * s);
+            if (outline != null) { FileText.Draw(r2, c.Text, outline, textStyle.fontSize, outlineBold, col, TextAnchor.MiddleCenter, blur); return; }
+            var save = textStyle.normal.textColor;
+            if (blur <= 1) { textStyle.normal.textColor = col; GUI.Label(r2, c.Text, textStyle); }
+            else
+            {
+                float rr = blur * 0.5f;
+                textStyle.normal.textColor = new Color(col.r, col.g, col.b, col.a * 0.22f);
+                GUI.Label(r2, c.Text, textStyle);
+                for (int i = 0; i < 8; i++)
+                {
+                    float a = i * Mathf.PI / 4f;
+                    GUI.Label(new Rect(r2.x + Mathf.Cos(a) * rr, r2.y + Mathf.Sin(a) * rr, r2.width, r2.height), c.Text, textStyle);
+                }
+            }
+            textStyle.normal.textColor = save;
+        }
+
+        static Color GradAt(DMNoteKeyViewer.Core.Gradient g, Rect box, float x, float y, float opacity)
+        {
+            var p = g.At(Mathf.Clamp(x - box.x, 0, box.width), Mathf.Clamp(y - box.y, 0, box.height), box.width, box.height);
+            if (p.A <= 0.0001f) return new Color(0, 0, 0, 0);
+            return new Color(p.R / p.A, p.G / p.A, p.B / p.A, p.A * opacity);
+        }
+
+        void EnsureStyle()
+        {
+            if (textStyle != null) return;
+            textStyle = new GUIStyle(GUI.skin.label);
+            textStyle.alignment = TextAnchor.MiddleCenter;
+            textStyle.wordWrap = false;
+            textStyle.clipping = TextClipping.Overflow;
+            textStyle.richText = false;
+            textStyle.padding = new RectOffset(0, 0, 0, 0);
+            textStyle.margin = new RectOffset(0, 0, 0, 0);
+        }
+
+        /// <summary>글꼴·굵기를 글자 스타일에 맞춰요. 굵은 파일을 골랐으면 가짜 굵게를 안 씌워요.</summary>
+        void SetFont(string family, int weight, bool bold, bool italic)
+        {
+            bool realBold;
+            var f = FontLib.Get(family, weight > 0 ? weight : (bold ? 700 : 400), out realBold, out outline);
+            textStyle.font = f;
+            bool b = bold && !realBold;
+            outlineBold = b;
+            textStyle.fontStyle = b ? (italic ? FontStyle.BoldAndItalic : FontStyle.Bold) : (italic ? FontStyle.Italic : FontStyle.Normal);
+        }
+
+        /// <summary>
+        /// 글자 그라데이션 (CSS background-clip: text): 글자 상자를 그라데이션 방향으로 얇게 나눠
+        /// 띠마다 그 위치 색으로 같은 글자를 잘라 그려요. 회전된 키는 대표 색으로.
+        /// </summary>
+        void Label(Rect rect, string text)
+        {
+            if (outline != null) FileText.Draw(rect, text, outline, textStyle.fontSize, outlineBold, textStyle.normal.textColor, TextAnchor.MiddleCenter);
+            else GUI.Label(rect, text, textStyle);
+        }
+
+        Vector2 CalcSize(string text)
+        {
+            if (outline != null) return FileText.Measure(outline, textStyle.fontSize, outlineBold, text);
+            return textStyle.CalcSize(new GUIContent(text));
+        }
+
+        void GradientLabel(Rect rect, DrawCmd c)
+        {
+            Vector2 sz = CalcSize(c.Text);
+            // 글자 상자 (가운데 정렬)
+            var box = new Rect(rect.x + (rect.width - sz.x) / 2, rect.y + (rect.height - sz.y) / 2, sz.x, sz.y);
+            var g = c.TextGrad;
+            double rad = g.Angle * Math.PI / 180.0;
+            bool vertStrips = Math.Abs(Math.Sin(rad)) >= Math.Abs(Math.Cos(rad)); // 가로로 변하면 세로 띠
+            const int N = 18;
+            for (int i = 0; i < N; i++)
+            {
+                Rect clip;
+                float t0 = (float)i / N, t1 = (float)(i + 1) / N;
+                if (vertStrips) clip = new Rect(Mathf.Floor(box.x + box.width * t0), box.y - 2, Mathf.Ceil(box.width / N) + 1, box.height + 4);
+                else clip = new Rect(box.x - 2, Mathf.Floor(box.y + box.height * t0), box.width + 4, Mathf.Ceil(box.height / N) + 1);
+                float sx = vertStrips ? box.width * (t0 + t1) / 2 : box.width / 2;
+                float sy = vertStrips ? box.height / 2 : box.height * (t0 + t1) / 2;
+                var p = g.At(sx, sy, box.width, box.height);
+                if (p.A <= 0.001f) continue;
+                textStyle.normal.textColor = new Color(p.R / p.A, p.G / p.A, p.B / p.A, p.A);
+                GUI.BeginClip(clip);
+                Label(new Rect(rect.x - clip.x, rect.y - clip.y, rect.width, rect.height), c.Text);
+                GUI.EndClip();
+            }
+        }
+
+        float[] Measure(string text, float size, bool bold, string font)
+        {
+            var key = new MKey { Text = text, Size = size, Bold = bold, Font = font };
+            float[] r;
+            if (measureCache.TryGetValue(key, out r)) return r;
+            float s = measureScale;
+            textStyle.fontSize = Mathf.Max(1, Mathf.RoundToInt(size * s));
+            SetFont(font, 0, bold, false);
+            Vector2 v = CalcSize(text);
+            r = new[] { v.x / s, v.y / s };
+            if (measureCache.Count > 512) measureCache.Clear();
+            measureCache[key] = r;
+            return r;
+        }
+
+        /// <summary>그리기 텍스처: 구운 이미지 또는 캠 영상.</summary>
+        /// <summary>편집 창 캔버스용이면 true (캠은 초당 10장 사본).</summary>
+        public bool EditorView;
+        /// <summary>GL로 그리는 캠용: 클립 안 좌표 → 화면 좌표 (편집 창 캔버스), 잘라낼 화면 사각형.</summary>
+        public Vector2 ScreenOffset;
+        public Rect ScreenClip = new Rect(0, 0, 100000, 100000);
+
+        Texture TexOf(object o)
+        {
+            var h = o as TexHandle;
+            if (h != null) return h.Tex;
+            var cr = o as CamRef;
+            return cr != null ? CamManager.Get(cr, EditorView) : null;
+        }
+
+        /// <summary>캠: 영상 비율을 지키고 상자를 꽉 채워요 (남는 쪽을 가운데 기준으로 잘라요, 늘리지 않음).</summary>
+        static Rect CoverUV(Rect uv, Texture t, float bw, float bh)
+        {
+            if (t == null || bw <= 0 || bh <= 0) return uv;
+            float rw = Mathf.Abs(uv.width) * t.width, rh = Mathf.Abs(uv.height) * t.height;
+            if (rw <= 0 || rh <= 0) return uv;
+            float ra = rw / rh, ba = bw / bh;
+            if (ra > ba) { float nw = uv.width * ba / ra; uv.x += (uv.width - nw) / 2; uv.width = nw; }
+            else if (ra < ba) { float nh = uv.height * ra / ba; uv.y += (uv.height - nh) / 2; uv.height = nh; }
+            return uv;
+        }
+
+        static Vector2 Aff(DrawCmd c, float u, float v, float bx, float by, float s)
+        {
+            return new Vector2(bx + (c.A * u + c.B * v + c.E) * s, by + (c.C * u + c.D * v + c.F) * s);
+        }
+
+        /// <summary>GL로 그릴 수 있으면 그리고 true.</summary>
+        bool GlDraw(DrawCmd c, float baseX, float baseY, float s, float opacity)
+        {
+            if (c.Kind == CmdKind.Texture)
+            {
+                var tx = TexOf(c.Tex);
+                if (tx == null) return true;
+                var col = new Color(c.Tint.R, c.Tint.G, c.Tint.B, c.Tint.A * opacity);
+                var uv = new Rect(c.U, c.V, c.UW, c.VH);
+                if (c.Affine)
+                {
+                    GlBatch.Quad(tx, Aff(c, c.X, c.Y, baseX, baseY, s), Aff(c, c.X + c.W, c.Y, baseX, baseY, s), Aff(c, c.X + c.W, c.Y + c.H, baseX, baseY, s), Aff(c, c.X, c.Y + c.H, baseX, baseY, s), uv, col, col, col, col);
+                    return true;
+                }
+                var rect = new Rect(baseX + c.X * s, baseY + c.Y * s, c.W * s, c.H * s);
+                if (c.Snap && c.Rotation == 0)
+                {
+                    float x0 = Mathf.Floor(rect.x + 0.01f), x1 = Mathf.Ceil(rect.xMax - 0.01f);
+                    if (x1 <= x0) x1 = x0 + 1;
+                    rect.x = x0; rect.width = x1 - x0;
+                }
+                if (c.Tex is CamRef && c.Extra is Scene.CamVis)
+                {
+                    uv = CoverUV(uv, tx, c.W, c.H);
+                    CamDraw.Draw(tx, new Rect(rect.x + ScreenOffset.x, rect.y + ScreenOffset.y, rect.width, rect.height), c.Rotation, s, uv, (Scene.CamVis)c.Extra, opacity, ScreenClip);
+                    return true;
+                }
+                bool rot = c.Rotation != 0;
+                float rad = c.Rotation * Mathf.Deg2Rad;
+                GlRect(tx, rect, uv, col, rot, new Vector2(baseX + c.PivotX * s, baseY + c.PivotY * s), Mathf.Cos(rad), Mathf.Sin(rad), 1f, Vector2.zero);
+                return true;
+            }
+            // 글자: 파일 글꼴이면 GL, 아니면 IMGUI
+            textStyle.fontSize = Mathf.Max(1, Mathf.RoundToInt(c.FontSize * s));
+            SetFont(c.Font, c.Weight, c.Bold, c.Italic);
+            if (outline == null) return false;
+            {
+                var rect = new Rect(baseX + c.X * s, baseY + c.Y * s, c.W * s, c.H * s);
+                bool rot = c.Rotation != 0;
+                float rad = c.Rotation * Mathf.Deg2Rad;
+                var pv = new Vector2(baseX + c.PivotX * s, baseY + c.PivotY * s);
+                if (c.Shadow != null) GlShadow(rect, c, s, opacity, rot, pv, Mathf.Cos(rad), Mathf.Sin(rad));
+                GlText(rect, c, opacity, rot, pv, Mathf.Cos(rad), Mathf.Sin(rad));
+            }
+            return true;
+        }
+
+        /// <summary>Repaint 때만 부르세요.</summary>
+        public void Draw(Scene scene, double now, float baseX, float baseY, float s, float opacity)
+        {
+            EnsureStyle();
+            if (Math.Abs(measureScale - s) > 1e-4f || fontVersion != FontLib.Version) { measureCache.Clear(); measureScale = s; fontVersion = FontLib.Version; }
+            if (measureFn == null) measureFn = Measure;
+            scene.Measure = measureFn;
+            scene.BuildCommands(now, cmds);
+
+            Matrix4x4 baseMatrix = GUI.matrix;
+            Color baseColor = GUI.color;
+            bool gl = UseGL && baseMatrix.isIdentity && GlBatch.Begin();
+            int imguiDraws = 0;
+            try
+            {
+                foreach (var c in cmds)
+                {
+                    if (gl && GlDraw(c, baseX, baseY, s, opacity)) continue;
+                    if (gl) { GlBatch.Break(); imguiDraws++; } // 이건 IMGUI로 (OS 글꼴 글자 등)
+                    GUI.matrix = baseMatrix;
+                    if (c.Affine)
+                    {
+                        // 이 모드의 아핀은 항상 회전 × 같은 배율 → 회전·배율 두 번으로 그려요
+                        var ht = TexOf(c.Tex);
+                        if (ht == null) continue;
+                        float k = (float)Math.Sqrt(c.A * c.A + c.C * c.C);
+                        float deg = (float)(Math.Atan2(c.C, c.A) * 180.0 / Math.PI);
+                        var r = new Rect(baseX + c.E * s, baseY + c.F * s, c.W * s, c.H * s);
+                        var pv = new Vector2(r.x, r.y);
+                        if (Math.Abs(deg) > 1e-3f) GUIUtility.RotateAroundPivot(deg, pv);
+                        if (Math.Abs(k - 1f) > 1e-4f) GUIUtility.ScaleAroundPivot(new Vector2(k, k), pv);
+                        GUI.color = new Color(c.Tint.R, c.Tint.G, c.Tint.B, c.Tint.A * opacity);
+                        GUI.DrawTextureWithTexCoords(r, ht, new Rect(c.U, c.V, c.UW, c.VH));
+                        continue;
+                    }
+                    var rect = new Rect(baseX + c.X * s, baseY + c.Y * s, c.W * s, c.H * s);
+                    if (c.Snap && c.Rotation == 0)
+                    {
+                        // 노트 레인: 왼쪽은 내림, 오른쪽은 올림 → 이웃 레인과 1px 안쪽 틈은 항상 메워져요
+                        float x0 = Mathf.Floor(rect.x + 0.01f), x1 = Mathf.Ceil(rect.xMax - 0.01f);
+                        if (x1 <= x0) x1 = x0 + 1;
+                        rect.x = x0; rect.width = x1 - x0;
+                    }
+                    if (c.Rotation != 0)
+                        GUIUtility.RotateAroundPivot(c.Rotation, new Vector2(baseX + c.PivotX * s, baseY + c.PivotY * s));
+                    if (c.Kind == CmdKind.Texture)
+                    {
+                        var ht = TexOf(c.Tex);
+                        if (ht == null && c.Tex is CamRef && EditorView)
+                        {
+                            // 편집 창: 캠이 없거나 아직 켜지는 중이면 자리 표시
+                            GUI.color = new Color(0.16f, 0.16f, 0.18f, 0.9f * opacity);
+                            GUI.DrawTexture(rect, Texture2D.whiteTexture);
+                            GUI.color = new Color(1, 1, 1, 0.5f * opacity);
+                            if (camStyle == null) camStyle = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter };
+                            var ps = camStyle; ps.fontSize = Mathf.Max(8, Mathf.RoundToInt(14 * s));
+                            GUI.Label(rect, CamManager.Status(c.Tex as CamRef), ps);
+                            continue;
+                        }
+                        if (ht == null) continue;
+                        GUI.color = new Color(c.Tint.R, c.Tint.G, c.Tint.B, c.Tint.A * opacity);
+                        var huv = new Rect(c.U, c.V, c.UW, c.VH);
+                        if (c.Tex is CamRef && c.Extra is Scene.CamVis && GlBatch.Begin())
+                        {
+                            // 캠: 둥근 모서리·그림자·외곽선은 GL로 (회전도 직접)
+                            huv = CoverUV(huv, ht, c.W, c.H);
+                            var r0 = new Rect(baseX + c.X * s + ScreenOffset.x, baseY + c.Y * s + ScreenOffset.y, c.W * s, c.H * s);
+                            CamDraw.Draw(ht, r0, c.Rotation, s, huv, (Scene.CamVis)c.Extra, opacity, ScreenClip);
+                            GlBatch.End();
+                            continue;
+                        }
+                        if (c.Tex is CamRef) huv = CoverUV(huv, ht, c.W, c.H);
+                        GUI.DrawTextureWithTexCoords(rect, ht, huv);
+                    }
+                    else
+                    {
+                        GUI.color = new Color(1, 1, 1, opacity);
+                        // 튀는 효과는 그림 배율로 (글자 크기를 매 프레임 바꾸면 글꼴 텍스처를 계속 다시 만들어 렉이 생겨요)
+                        if (c.TextScale > 0 && Math.Abs(c.TextScale - 1f) > 1e-3f)
+                            GUIUtility.ScaleAroundPivot(new Vector2(c.TextScale, c.TextScale), rect.center);
+                        textStyle.fontSize = Mathf.Max(1, Mathf.RoundToInt(c.FontSize * s));
+                        SetFont(c.Font, c.Weight, c.Bold, c.Italic);
+                        if (c.Shadow != null) ImguiShadow(rect, c, s);
+                        textStyle.normal.textColor = new Color(c.Tint.R, c.Tint.G, c.Tint.B, c.Tint.A);
+                        if (c.TextGrad != null && c.Rotation == 0) GradientLabel(rect, c);
+                        else Label(rect, c.Text);
+                    }
+                }
+            }
+            finally
+            {
+                if (gl) { GlBatch.End(); LastDrawCalls = GlBatch.DrawCalls + imguiDraws; }
+                else LastDrawCalls = cmds.Count;
+                GUI.matrix = baseMatrix;
+                GUI.color = baseColor;
+            }
+        }
+    }
+}

@@ -1,0 +1,338 @@
+// DM Note 키뷰어 (얼불춤 UMM 모드) - Copyright (C) 2026 라이즈 llized
+// 이 파일에는 DM Note (Copyright (C) 2024 DM NOTE, GPL-3.0-only,
+// https://github.com/DmNote-App/DmNote, 커밋 d4c8a32 2026-12-17)의 코드·규칙을
+// C#으로 옮기고 고친 부분이 있어요. 수정: 2026-12-19 ~ 2026-12-20, 라이즈 llized. 자세한 건 NOTICE.md
+// SPDX-License-Identifier: GPL-3.0-only
+using System;
+
+namespace DMNoteKeyViewer.Core
+{
+    /// <summary>구운 그림 하나. 키 상자(원래 px) 기준으로 (−PadX, −PadY)에서 시작해 (W/Scale, H/Scale) 크기를 덮어요.</summary>
+    public sealed class Baked
+    {
+        public Canvas Canvas;
+        public float Scale;
+        public float PadX, PadY;   // 원래 px 단위
+        public float DrawW { get { return Canvas.W / Scale; } }
+        public float DrawH { get { return Canvas.H / Scale; } }
+    }
+
+    public static class KeyBaker
+    {
+        /// <summary>키 면 한 상태를 구워요 (그림자·배경·이미지·테두리. 글자는 Unity에서 따로).</summary>
+        public static Baked Bake(FaceStyle f, float w, float h, float scale, Img image)
+        {
+            if (f.Invisible) return null;
+            float pad = 1f / scale * 2f;
+            if (f.Shadow != null)
+                pad += Math.Max(Math.Abs(f.Shadow.OffsetX), Math.Abs(f.Shadow.OffsetY)) + f.Shadow.Blur * 1.5f;
+            int cw = (int)Math.Ceiling((w + pad * 2) * scale);
+            int ch = (int)Math.Ceiling((h + pad * 2) * scale);
+            var cv = new Canvas(cw, ch);
+
+            float r = Math.Min(f.Radius, Math.Min(w, h) / 2f);
+            float bw = f.Border != null ? Math.Min(f.BorderWidth, Math.Min(w, h) / 2f) : 0f;
+            float ir = Math.Max(0, r - bw);
+            float iw = w - bw * 2, ih = h - bw * 2;
+
+            // 이미지 배치 계산 (안쪽 상자 기준)
+            ImagePlacement place = null;
+            if (image != null && image.W > 0 && image.H > 0)
+                place = ImagePlacement.Compute(f.ImageFit, f.ImageTf, bw, bw, iw, ih, image.W, image.H);
+
+            for (int py = 0; py < ch; py++)
+            {
+                float y = (py + 0.5f) / scale - pad;
+                for (int px = 0; px < cw; px++)
+                {
+                    float x = (px + 0.5f) / scale - pad;
+                    float dOuter = Sdf.RoundRect(x, y, 0, 0, w, h, r) * scale;
+                    float covOuter = Sdf.Cov(dOuter);
+
+                    // 1. 그림자 (요소 바깥에만)
+                    if (f.Shadow != null && covOuter < 1f)
+                    {
+                        float ds = Sdf.RoundRect(x - f.Shadow.OffsetX, y - f.Shadow.OffsetY, 0, 0, w, h, r) * scale;
+                        float sc = Sdf.Blurred(ds, f.Shadow.Blur * 0.5f * scale) * (1f - covOuter);
+                        if (sc > 0) cv.Over(px, py, PRGBA.From(f.Shadow.Color), sc);
+                    }
+                    if (covOuter <= 0) continue;
+
+                    float covInner = bw > 0
+                        ? Sdf.Cov(Sdf.RoundRect(x, y, bw, bw, iw, ih, ir) * scale)
+                        : covOuter;
+
+                    // 2. 배경 (테두리 안쪽)
+                    if (f.Background != null && covInner > 0)
+                        cv.Over(px, py, f.Background.At(x, y, w, h), covInner);
+
+                    // 3. 이미지
+                    if (place != null && covInner > 0)
+                    {
+                        float u, v;
+                        if (place.Map(x, y, out u, out v))
+                        {
+                            var c = image.Sample(u, v);
+                            if (f.ImageBrightness != 1f) c = new PRGBA(c.R * f.ImageBrightness, c.G * f.ImageBrightness, c.B * f.ImageBrightness, c.A);
+                            // 이미지 가장자리 안티앨리어싱
+                            float edge = place.EdgeCoverage(x, y, scale);
+                            cv.Over(px, py, c, covInner * edge);
+                        }
+                    }
+
+                    // 4. 테두리 띠
+                    if (bw > 0)
+                    {
+                        float band = Math.Max(0, covOuter - covInner);
+                        if (band > 0) cv.Over(px, py, f.Border.At(x, y, w, h), band);
+                    }
+                }
+            }
+            return new Baked { Canvas = cv, Scale = scale, PadX = pad, PadY = pad };
+        }
+    }
+
+    /// <summary>이미지 맞춤(fit) + 변환(이동→회전→크기)을 역으로 풀어 uv를 구해요.</summary>
+    public sealed class ImagePlacement
+    {
+        float cx, cy, dw, dh, cos, sin, scale;
+
+        public static ImagePlacement Compute(string fit, ImageTransform tf, float bx, float by, float bw, float bh, int nw, int nh)
+        {
+            float dw, dh, dx, dy;
+            switch (fit)
+            {
+                case "fill": dw = bw; dh = bh; dx = bx; dy = by; break;
+                case "contain":
+                case "cover":
+                case "scale-down":
+                case "none":
+                    {
+                        float k;
+                        if (fit == "none") k = 1f;
+                        else if (fit == "contain") k = Math.Min(bw / nw, bh / nh);
+                        else if (fit == "cover") k = Math.Max(bw / nw, bh / nh);
+                        else k = Math.Min(1f, Math.Min(bw / nw, bh / nh));
+                        dw = nw * k; dh = nh * k;
+                        dx = bx + (bw - dw) / 2f; dy = by + (bh - dh) / 2f;
+                        break;
+                    }
+                default:
+                    // 값이 없으면: 원래 비율로 키 너비에 맞추고 위쪽에 붙임
+                    dw = bw; dh = bw * nh / nw; dx = bx; dy = by;
+                    break;
+            }
+            var p = new ImagePlacement
+            {
+                dw = dw, dh = dh,
+                cx = dx + dw / 2f, cy = dy + dh / 2f,
+                cos = 1, sin = 0, scale = 1,
+            };
+            if (tf != null)
+            {
+                p.cx += tf.OffsetX;
+                p.cy += tf.OffsetY;
+                double rad = tf.Rotation * Math.PI / 180.0;
+                p.cos = (float)Math.Cos(rad);
+                p.sin = (float)Math.Sin(rad);
+                p.scale = Math.Abs(tf.Scale) < 1e-4f ? 1e-4f : tf.Scale;
+            }
+            return p;
+        }
+
+        public bool Map(float x, float y, out float u, out float v)
+        {
+            float qx = x - cx, qy = y - cy;
+            float rx = qx * cos + qy * sin;      // 회전 역
+            float ry = -qx * sin + qy * cos;
+            rx /= scale; ry /= scale;
+            u = rx / dw + 0.5f;
+            v = ry / dh + 0.5f;
+            return u > -0.01f && u < 1.01f && v > -0.01f && v < 1.01f;
+        }
+
+        /// <summary>변환된 이미지 사각형 가장자리의 덮임 (1px AA).</summary>
+        public float EdgeCoverage(float x, float y, float pxScale)
+        {
+            float qx = x - cx, qy = y - cy;
+            float rx = (qx * cos + qy * sin) / scale;
+            float ry = (-qx * sin + qy * cos) / scale;
+            float d = Math.Max(Math.Abs(rx) - dw / 2f, Math.Abs(ry) - dh / 2f) * scale * pxScale;
+            return Sdf.Cov(d);
+        }
+    }
+
+    /// <summary>노트 트랙 하나의 텍스처들. 모두 첫 줄 = 트랙 먼 끝(위).</summary>
+    public sealed class TrackTextures
+    {
+        public Canvas Body;        // W × H, 본체 색 × 페이드 (+ 옆 테두리)
+        public Canvas BodyCap;     // W × capH, 먼 끝 둥근 모서리 마스크 (흰색, 틴트용) 또는 열 색
+        public bool BodyCapColored;// true면 캡에 색이 구워져 있음 (가로 성분 그라데이션)
+        public Canvas BorderCap;   // 테두리 캡 마스크 (없으면 null)
+        public float CapH;         // 원래 px
+        public Canvas Glow;        // (W+2g) × H
+        public Canvas GlowCap;     // (W+2g) × g, 먼 끝 바깥쪽 마스크 (흰색)
+        public float GlowSize;
+        public float Scale;
+    }
+
+    public static class NoteBaker
+    {
+        static float Fade(float s, float h, float fadeTop)
+        {
+            if (fadeTop <= 0) return 1f;
+            float flow = 1f - Css.Clamp01(s / h);
+            return Css.Clamp01(flow / (fadeTop / h));
+        }
+
+        public static TrackTextures Bake(NoteStyle n, float w, float h, float fadeTop, float scale)
+        {
+            var t = new TrackTextures { Scale = scale };
+            int wp = Math.Max(1, (int)Math.Ceiling(w * scale));
+            int hp = Math.Max(1, (int)Math.Ceiling(h * scale));
+            float bw = n.BorderWidth;
+            bool sideV = bw > 0 && (n.BorderSide == "all" || n.BorderSide == "vertical");
+            bool sideH = bw > 0 && (n.BorderSide == "all" || n.BorderSide == "horizontal");
+
+            // 본체
+            t.Body = new Canvas(wp, hp);
+            for (int py = 0; py < hp; py++)
+            {
+                float s = h - (py + 0.5f) / scale;
+                float fade = Fade(s, h, fadeTop);
+                for (int px = 0; px < wp; px++)
+                {
+                    float p = (px + 0.5f) / scale;
+                    var c = n.BodyAt(p, s, w, h);
+                    if (sideV)
+                    {
+                        // 테두리를 먼저 겹친 뒤 페이드를 한 번만 (전엔 페이드가 두 번 곱해져 가장자리만 진했어요)
+                        float dEdge = Math.Min(p, w - p); // 가장자리까지 거리
+                        float cov = Css.Clamp01((bw - dEdge) * scale + 0.5f);
+                        if (cov > 0)
+                        {
+                            var bc = PRGBA.From(n.BorderColor).Scale(cov); // 페이드 전에 겹쳐요 (CSS처럼 테두리가 본체 위)
+                            float k = 1f - bc.A;
+                            c = new PRGBA(bc.R + c.R * k, bc.G + c.G * k, bc.B + c.B * k, bc.A + c.A * k);
+                        }
+                    }
+                    t.Body.Set(px, py, c.Scale(fade));
+                }
+            }
+
+            // 본체 끝 모서리 (먼 끝 기준, 가까운 끝은 뒤집어 씀)
+            float r = Math.Min(n.Radius, w / 2f);
+            float capH = Math.Max(r, sideH ? bw : 0);
+            if (capH > 0)
+            {
+                t.CapH = capH;
+                int cp = Math.Max(1, (int)Math.Ceiling(capH * scale));
+                bool horizontalPaint = n.BodyGradient != null && Math.Abs(Math.Sin(n.BodyGradient.Angle * Math.PI / 180.0)) > 0.05;
+                t.BodyCapColored = horizontalPaint;
+                t.BodyCap = new Canvas(wp, cp);
+                if (bw > 0) t.BorderCap = new Canvas(wp, cp);
+                // 캡 로컬: y=0 이 노트 끝, 아래로 갈수록 노트 안쪽. 노트는 아래로 충분히 길다고 봄
+                float tall = capH * 4 + 2;
+                for (int py = 0; py < cp; py++)
+                {
+                    float y = (py + 0.5f) / scale;
+                    for (int px = 0; px < wp; px++)
+                    {
+                        float x = (px + 0.5f) / scale;
+                        float dOuter = Sdf.RoundRect(x, y, 0, 0, w, tall, r) * scale;
+                        float covO = Sdf.Cov(dOuter);
+                        if (covO <= 0) continue;
+                        PRGBA col = horizontalPaint ? n.BodyAt(x, h * 0.5f, w, h) : new PRGBA(1, 1, 1, 1);
+                        if (horizontalPaint && col.A > 1e-4f) col = col.Scale(1f / col.A); // 알파는 틴트로
+                        float band = 0;
+                        if (t.BorderCap != null)
+                        {
+                            float ix = sideV ? bw : 0, iy = sideH ? bw : 0;
+                            float dIn = Sdf.RoundRect(x, y, ix, iy, w - ix * 2, tall, Math.Max(0, r - bw)) * scale;
+                            band = Math.Max(0, covO - Sdf.Cov(dIn));
+                            if (band > 0) t.BorderCap.Over(px, py, new PRGBA(1, 1, 1, 1), band);
+                        }
+                        // 본체 캡은 테두리에 가려지는 만큼 빼요 (둘 다 페이드되면 겹친 곳만 진해지니까)
+                        float inner = covO - band * n.BorderColor.A;
+                        if (inner > 0) t.BodyCap.Over(px, py, col, inner);
+                    }
+                }
+            }
+
+            // 빛 번짐
+            if (n.Glow && n.GlowSize > 0)
+            {
+                float g = n.GlowSize;
+                t.GlowSize = g;
+                int gw = Math.Max(1, (int)Math.Ceiling((w + 2 * g) * scale));
+                t.Glow = new Canvas(gw, hp);
+                for (int py = 0; py < hp; py++)
+                {
+                    float s = h - (py + 0.5f) / scale;
+                    float fade = Fade(s, h, fadeTop);
+                    for (int px = 0; px < gw; px++)
+                    {
+                        float p = (px + 0.5f) / scale - g;
+                        float outside = Math.Max(0, Math.Max(-p, p - w));
+                        float fall = Css.Clamp01(1f - outside / g);
+                        fall *= fall;
+                        if (fall <= 0) continue;
+                        float pc = Math.Max(0, Math.Min(w, p));
+                        float bodyA = n.BodyAt(pc, s, w, h).A;
+                        var c = n.GlowAt(pc, s, w, h, bodyA);
+                        t.Glow.Set(px, py, c.Scale(fall * fade));
+                    }
+                }
+                int gc = Math.Max(1, (int)Math.Ceiling(g * scale));
+                t.GlowCap = new Canvas(gw, gc);
+                for (int py = 0; py < gc; py++)
+                {
+                    // py=0 이 가장 바깥(끝에서 g 떨어진 곳), 마지막 줄이 노트 끝
+                    float dy = g - (py + 0.5f) / scale;
+                    for (int px = 0; px < gw; px++)
+                    {
+                        float p = (px + 0.5f) / scale - g;
+                        float qx = Math.Abs(p - w / 2f) - (w / 2f - r);
+                        float qy = dy + r;
+                        float ox = Math.Max(qx, 0), oy = Math.Max(qy, 0);
+                        float dist = (float)Math.Sqrt(ox * ox + oy * oy) + Math.Min(Math.Max(qx, qy), 0) - r;
+                        float fall = Css.Clamp01(1f - Math.Max(0, dist) / g);
+                        fall *= fall;
+                        if (fall > 0) t.GlowCap.Set(px, py, new PRGBA(fall, fall, fall, fall));
+                    }
+                }
+            }
+            return t;
+        }
+
+        /// <summary>캡 틴트용: 트랙 가운데 열에서 s 위치의 본체 색 (straight, 페이드 포함).</summary>
+        public static RGBA BodyTint(NoteStyle n, float s, float w, float h, float fadeTop, bool coloredCap)
+        {
+            s = Math.Max(0, Math.Min(h, s));
+            float fade = Fade(s, h, fadeTop);
+            if (coloredCap)
+            {
+                // 색은 캡에 구워져 있고, 알파만 (가운데 열 기준)
+                float a = n.BodyAt(w / 2f, s, w, h).A;
+                return new RGBA(1, 1, 1, a * fade);
+            }
+            var c = n.BodyAt(w / 2f, s, w, h).ToStraight();
+            return c.WithAlpha(c.A * fade);
+        }
+
+        public static RGBA BorderTint(NoteStyle n, float s, float h, float fadeTop)
+        {
+            s = Math.Max(0, Math.Min(h, s));
+            return n.BorderColor.WithAlpha(n.BorderColor.A * Fade(s, h, fadeTop));
+        }
+
+        public static RGBA GlowTint(NoteStyle n, float s, float w, float h, float fadeTop)
+        {
+            s = Math.Max(0, Math.Min(h, s));
+            float fade = Fade(s, h, fadeTop);
+            float bodyA = n.BodyAt(w / 2f, s, w, h).A;
+            var c = n.GlowAt(w / 2f, s, w, h, bodyA).ToStraight();
+            return c.WithAlpha(c.A * fade);
+        }
+    }
+}

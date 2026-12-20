@@ -1,0 +1,1158 @@
+// DM Note 키뷰어 (얼불춤 UMM 모드) - Copyright (C) 2026 라이즈 llized
+// 이 파일에는 DM Note (Copyright (C) 2024 DM NOTE, GPL-3.0-only,
+// https://github.com/DmNote-App/DmNote, 커밋 d4c8a32 2026-12-17)의 코드·규칙을
+// C#으로 옮기고 고친 부분이 있어요. 수정: 2026-12-19 ~ 2026-12-20, 라이즈 llized. 자세한 건 NOTICE.md
+// SPDX-License-Identifier: GPL-3.0-only
+using System;
+using System.Collections.Generic;
+
+namespace DMNoteKeyViewer.Core
+{
+    /// <summary>캠 영상 자리표 (DrawCmd.Tex). Device "" = 기본 캠.</summary>
+    public sealed class CamRef { public string Device; }
+
+    /// <summary>텍스처 올리기·이미지 디코드를 맡는 쪽 (Unity 또는 미리보기 도구).</summary>
+    public interface IGfx
+    {
+        object Upload(Canvas c);
+        void Free(object tex);
+        /// <summary>png/jpg 디코드. 못 하면 null.</summary>
+        Img Decode(byte[] data, string ext);
+    }
+
+    public enum CmdKind { Texture, Text }
+
+    /// <summary>
+    /// 그리기 명령 하나. 좌표는 "원래 px"(프리셋 기준, 좌표 정리 뒤).
+    /// UV는 Unity 순서(아래가 0). Rotation은 (PivotX, PivotY) 기준 시계 방향 도.
+    /// </summary>
+    public struct DrawCmd
+    {
+        public CmdKind Kind;
+        public object Tex;
+        public float X, Y, W, H;
+        public float U, V, UW, VH;
+        public RGBA Tint;
+        public float Rotation, PivotX, PivotY;
+        // 아핀 변환 (Affine = true 일 때 Rotation 대신): 그림 로컬 (x,y) → 원래 px
+        //   X' = A*x + B*y + E,  Y' = C*x + D*y + F.  그림 상자는 (X,Y,W,H) 로컬 좌표
+        public bool Affine;
+        public float A, B, C, D, E, F;
+        // 글자
+        public string Text;
+        public float FontSize;
+        public bool Bold, Italic;
+        public string Font;       // fontFamily (null = 기본)
+        public Gradient TextGrad; // 글자 그라데이션 (글자 모양에만)
+        public object Extra;      // 캠: 모양 (Scene.CamVis)
+        public ShadowSpec Shadow; // 글자 그림자
+        public bool Snap;
+        public float TextScale;   // 카운터 튀는 효과: 글자 크기 대신 그림을 키워요 (0 = 1배)         // 노트: 좌우 끝을 화면 픽셀에 맞춰 그려요 (이웃 레인 사이 틈 없게)
+        public int Weight;        // 100~1000
+    }
+
+    /// <summary>편집 화면용 요소 정보 (좌표는 정리된 원래 px). Kind: 0 키, 1 통계 칸, 2 스프라이트.</summary>
+    public struct ElemInfo
+    {
+        public int Kind, Index;
+        public float X, Y, W, H, Rotation, Z;
+    }
+
+    public sealed class InputEvent
+    {
+        public string[] Labels;
+        public bool Down;
+        public double Time;
+    }
+
+    /// <summary>
+    /// 장면 사이에서 같이 쓰는 구운 그림 저장소. 편집할 때 바뀐 키만 다시 구워요.
+    /// 키에는 배율과 스타일이 다 들어 있어요. 새 장면으로 바꾼 뒤 안 쓰는 것은 Prune으로 지워요.
+    /// </summary>
+    public sealed class BakeCache
+    {
+        internal readonly object Gate = new object();
+        internal readonly Dictionary<string, object> Values = new Dictionary<string, object>();
+        internal readonly Dictionary<string, List<object>> Tex = new Dictionary<string, List<object>>();
+
+        public int Count { get { lock (Gate) return Values.Count; } }
+
+        /// <summary>메인 스레드에서: keep에 없는 것 지우기.</summary>
+        public void Prune(HashSet<string> keep, IGfx gfx)
+        {
+            lock (Gate)
+            {
+                var drop = new List<string>();
+                foreach (var k in Values.Keys) if (!keep.Contains(k)) drop.Add(k);
+                foreach (var k in drop)
+                {
+                    List<object> list;
+                    if (Tex.TryGetValue(k, out list)) foreach (var t in list) gfx.Free(t);
+                    Tex.Remove(k);
+                    Values.Remove(k);
+                }
+            }
+        }
+
+        public void Clear(IGfx gfx) { Prune(new HashSet<string>(), gfx); }
+    }
+
+    public sealed class Scene : IDisposable
+    {
+        sealed class KeyVis
+        {
+            public KeyElement Key;
+            public Baked Idle, Active;
+            public object IdleTex, ActiveTex;
+            public Anim IdleAnim, ActiveAnim;
+            public FaceStyle IdleFace, ActiveFace;
+            public TextStyle Text;
+            public bool HasText;
+            public bool IsStat;
+            public string StatType;
+            public string Label;          // 표시할 이름 (키: 표시명, 칸: KPS/Total…)
+            public CounterSettings Counter;
+            public int LastCount = -1;
+            public bool NotePressed; // 노트용 눌림 (키 표시 지연과 상관없이 바로)
+            public int TextCount = int.MinValue; public string CountText; // 숫자 글자는 바뀔 때만 만들어요
+            public double PopStart = -10;
+            public bool Pressed;
+            public TrackGeom Track;
+            public NoteStyle Note;
+            public TrackTextures TrackTex;
+            public object BodyTex, BodyCapTex, BorderCapTex, GlowTex, GlowCapTex;
+            public object BodyCapFlipTex, BorderCapFlipTex, GlowCapFlipTex; // 가까운 끝용 (위아래 뒤집음)
+            public NoteLane Lane;
+        }
+
+        readonly IGfx gfx;
+        readonly List<KeyVis> keys = new List<KeyVis>();
+        readonly List<KeyVis> drawOrder = new List<KeyVis>();
+        readonly Dictionary<string, List<KeyVis>> byLabel = new Dictionary<string, List<KeyVis>>();
+        readonly Dictionary<string, int> held = new Dictionary<string, int>();     // 키 모양·카운터용 (지연 반영)
+        readonly Dictionary<string, int> heldN = new Dictionary<string, int>();    // 노트·소리용 (바로)
+        readonly Queue<InputEvent> delayed = new Queue<InputEvent>();
+        readonly List<KeyVis> touched = new List<KeyVis>();
+
+        double KeyDelay { get { return Preset.Notes.KeyDisplayDelayMs / 1000.0; } }
+        readonly List<KeyValuePair<float, float>> spans = new List<KeyValuePair<float, float>>();
+        readonly HashSet<object> ownedTex = new HashSet<object>();
+        readonly BakeCache cache;
+        readonly bool ownsCache;
+        /// <summary>이 장면이 쓰는 캐시 키 (Prune에 넘겨요).</summary>
+        public readonly HashSet<string> UsedKeys = new HashSet<string>();
+        List<object> texSink; // Cached() 안에서 만든 텍스처가 들어갈 곳
+
+        sealed class SpriteVis
+        {
+            public SpriteRuntime Rt;
+            public readonly Dictionary<string, object> Tex = new Dictionary<string, object>();
+            public readonly Dictionary<string, Anim> Anims = new Dictionary<string, Anim>();
+        }
+
+        // 그리는 순서: zIndex 오름차순, 같으면 키 → 통계 칸 → 스프라이트, 그 안에서는 배열 순서
+        sealed class Elem
+        {
+            public float Z;
+            public int Kind, Order;
+            public KeyVis Key;
+            public SpriteVis Sprite;
+            public CamVis Cam;
+        }
+
+        /// <summary>캠 (camPositions[tab][i], 이 모드 전용). 실제 영상 텍스처는 그리는 쪽이 Device로 찾아요.</summary>
+        public sealed class CamVis
+        {
+            public int Order;
+            public float X, Y, W, H, Rotation, Z;
+            public CamRef Ref;
+            public float CropL, CropR, CropT, CropB; // 0~0.9 (비율)
+            public bool FlipX, FlipY;
+            public float Radius, BorderW;            // 라운딩·외곽선 (px)
+            public RGBA BorderColor = RGBA.White;
+            public ShadowSpec Shadow;
+        }
+
+        readonly List<CamVis> cams = new List<CamVis>();
+        /// <summary>이 장면이 쓰는 캠 장치 이름 ("" = 기본 캠).</summary>
+        public readonly List<string> CamDevices = new List<string>();
+
+        readonly List<Elem> elems = new List<Elem>();
+        readonly List<SpriteVis> sprites = new List<SpriteVis>();
+        readonly List<KeyVis> statVis = new List<KeyVis>();
+        readonly HashSet<string> pressedIds = new HashSet<string>();
+
+        sealed class FaceBake
+        {
+            public FaceStyle IdleFace, ActiveFace; public Baked Idle, Active; public object IdleTex, ActiveTex;
+            public Anim IdleAnim, ActiveAnim;
+        }
+
+        /// <summary>움직이는 이미지: 프레임별 텍스처 + 시간.</summary>
+        sealed class Anim
+        {
+            public object[] Tex; public int[] Delays; public int Total;
+            public object At(double now) { return Tex[Img.FrameIndex(Delays, Total, now * 1000.0)]; }
+        }
+
+        /// <summary>키 모양을 굽고 (이미지가 움직이면 프레임마다) 올려요.</summary>
+        void BakeFace(FaceStyle face, KeyElement k, Img img, out Baked baked, out object tex, out Anim anim)
+        {
+            anim = null;
+            baked = KeyBaker.Bake(face, k.W, k.H, Scale, img);
+            tex = baked != null ? Up(baked.Canvas) : null;
+            if (baked == null || img == null || !img.Animated) return;
+            anim = new Anim { Tex = new object[img.Frames.Length], Delays = img.Delays, Total = img.TotalMs };
+            anim.Tex[0] = tex;
+            for (int i = 1; i < img.Frames.Length; i++)
+            {
+                var b = KeyBaker.Bake(face, k.W, k.H, Scale, img.Frames[i]);
+                anim.Tex[i] = b != null ? Up(b.Canvas) : tex;
+            }
+        }
+        sealed class TrackBake { public TrackTextures Tex; public object Body, BodyCap, BorderCap, Glow, GlowCap, BodyCapFlip, BorderCapFlip, GlowCapFlip; }
+
+        // 모양이 같은 키·트랙은 텍스처를 한 번만 구워요
+        static readonly HashSet<string> NotFaceKeys = new HashSet<string> {
+            "dx", "dy", "id", "count", "zIndex", "displayText", "counter", "className", "hidden", "rotation",
+            "soundEnabled", "soundPath", "soundVolume", "fontSize", "fontColor", "activeFontColor", "fontGradient",
+            "activeFontGradient", "fontWeight", "fontBold", "fontItalic", "fontUnderline", "fontStrikethrough", "fontFamily", "textShadow" };
+
+        static string StyleKey(Dictionary<string, object> raw, bool notes)
+        {
+            var keys = new List<string>();
+            foreach (var kv in raw)
+            {
+                bool isNote = kv.Key.StartsWith("note");
+                if (notes ? !isNote : (isNote || NotFaceKeys.Contains(kv.Key))) continue;
+                keys.Add(kv.Key);
+            }
+            keys.Sort(StringComparer.Ordinal);
+            var sb = new System.Text.StringBuilder();
+            foreach (var k in keys) sb.Append(k).Append('=').Append(Json.Write(raw[k])).Append(';');
+            return sb.ToString();
+        }
+
+        object Up(Canvas c)
+        {
+            var t = gfx.Upload(c);
+            if (texSink != null) texSink.Add(t); else ownedTex.Add(t);
+            return t;
+        }
+
+        T Cached<T>(string key, Func<T> make) where T : class
+        {
+            key = Scale.ToString("R", System.Globalization.CultureInfo.InvariantCulture) + "|" + key;
+            UsedKeys.Add(key);
+            lock (cache.Gate)
+            {
+                object v;
+                if (cache.Values.TryGetValue(key, out v)) return (T)v;
+            }
+            var sink = new List<object>();
+            var prev = texSink;
+            texSink = sink;
+            T made;
+            try { made = make(); }
+            finally { texSink = prev; }
+            lock (cache.Gate)
+            {
+                object v;
+                if (cache.Values.TryGetValue(key, out v))
+                {
+                    foreach (var t in sink) gfx.Free(t); // 다른 작업이 먼저 넣음
+                    return (T)v;
+                }
+                cache.Values[key] = made;
+                cache.Tex[key] = sink;
+            }
+            return made;
+        }
+
+        public readonly Preset Preset;
+        public readonly TabLayout Layout;
+        public readonly float Scale;
+        public bool NotesEnabled = true;
+        /// <summary>false면 눌린 키도 기본 모습으로 그려요 (편집 캔버스).</summary>
+        public bool PressVisible = true;
+        /// <summary>여러 요소를 같이 끌 때: kind * 1000000 + index.</summary>
+        public HashSet<int> OffMany;
+        /// <summary>편집 중 드래그: 이 요소를 (OffX, OffY)만큼 옮겨 그려요. OffKind &lt; 0 이면 없음.</summary>
+        public int OffKind = -1, OffIndex;
+        public float OffX, OffY;
+        /// <summary>편집 중 회전 미리보기: (OffCX, OffCY)를 중심으로 OffRot도 더 돌려 그려요.</summary>
+        public float OffRot, OffCX, OffCY;
+        /// <summary>0보다 크면 프리셋 노트 속도 대신 이 값 (px/초).</summary>
+        public float NoteSpeedOverride;
+        public bool BackgroundEnabled = true;
+
+        /// <summary>그릴 범위 (원래 px, 트랙·그림자·빛 번짐 포함). 화면 배치에 써요.</summary>
+        public float BoundsX, BoundsY, BoundsW, BoundsH;
+
+        public readonly List<string> Warnings = new List<string>();
+        public readonly StatsTracker Stats = new StatsTracker();
+        /// <summary>키 칸에도 누른 횟수를 보여줄지 (DM Note 설정 '키 카운터 표시', 기본 꺼짐).</summary>
+        public bool KeyCountersEnabled;
+        /// <summary>글자 크기 재기: (글자, 크기px, 굵게) → [너비, 높이] (원래 px). 없으면 어림값.</summary>
+        public Func<string, float, bool, string, float[]> Measure;
+        readonly HashSet<string> tabKeyNames = new HashSet<string>();
+        readonly object whiteTex;
+
+        public Scene(Preset preset, string tabId, float scale, IGfx gfx) : this(preset, tabId, scale, gfx, null) { }
+
+        public Scene(Preset preset, string tabId, float scale, IGfx gfx, BakeCache sharedCache)
+        {
+            this.gfx = gfx;
+            cache = sharedCache ?? new BakeCache();
+            ownsCache = sharedCache == null;
+            Preset = preset;
+            var white = new Canvas(4, 4);
+            for (int y = 0; y < 4; y++) for (int x = 0; x < 4; x++) white.Set(x, y, new PRGBA(1, 1, 1, 1));
+            whiteTex = Up(white);
+            Scale = Math.Max(0.1f, scale);
+            Layout = preset.BuildTab(tabId);
+
+            var decoded = new Dictionary<string, Img>();
+            Func<EmbeddedResource, Img> decode = res =>
+            {
+                if (res == null) return null;
+                Img img;
+                if (decoded.TryGetValue(res.Id, out img)) return img;
+                img = null;
+                try { img = gfx.Decode(res.Data, res.Extension); } catch (Exception) { }
+                if (img == null) Warnings.Add("이미지를 읽지 못했어요: " + res.Id + "." + res.Extension);
+                decoded[res.Id] = img;
+                return img;
+            };
+
+            var tracks = TrackLayout.Compute(Layout, preset.Notes);
+            var trackByKey = new Dictionary<KeyElement, TrackGeom>();
+            foreach (var t in tracks) trackByKey[t.Key] = t;
+
+            foreach (var k in Layout.Keys)
+            {
+                var v = new KeyVis { Key = k };
+                string fk = "face|" + StyleKey(k.Raw, false) + "|" + k.W + "x" + k.H;
+                var kk = k;
+                var fb = Cached(fk, () =>
+                {
+                    var f = new FaceBake();
+                    f.IdleFace = KeyStyle.Resolve(kk, false, preset);
+                    f.ActiveFace = KeyStyle.Resolve(kk, true, preset);
+                    BakeFace(f.IdleFace, kk, decode(f.IdleFace.Image), out f.Idle, out f.IdleTex, out f.IdleAnim);
+                    BakeFace(f.ActiveFace, kk, decode(f.ActiveFace.Image), out f.Active, out f.ActiveTex, out f.ActiveAnim);
+                    return f;
+                });
+                // 글자색은 키마다 다를 수 있어서 따로 정리
+                v.IdleFace = KeyStyle.Resolve(k, false, preset);
+                v.ActiveFace = KeyStyle.Resolve(k, true, preset);
+                v.Idle = fb.Idle; v.Active = fb.Active;
+                v.IdleTex = fb.IdleTex; v.ActiveTex = fb.ActiveTex;
+                v.IdleAnim = fb.IdleAnim; v.ActiveAnim = fb.ActiveAnim;
+                v.Text = KeyStyle.ResolveText(k);
+                v.HasText = !string.IsNullOrEmpty(v.Text.Text) && v.Text.Text.Trim().Length > 0;
+
+                TrackGeom tg;
+                if (trackByKey.TryGetValue(k, out tg))
+                {
+                    v.Track = tg;
+                    v.Note = NoteStyle.Resolve(k);
+                    string tk = "track|" + StyleKey(k.Raw, true) + "|" + tg.Width + "x" + tg.Length + "|" + preset.Notes.FadeTopPx;
+                    var note = v.Note;
+                    var tgg = tg;
+                    var tb = Cached(tk, () =>
+                    {
+                        var b = new TrackBake();
+                        b.Tex = NoteBaker.Bake(note, tgg.Width, tgg.Length, preset.Notes.FadeTopPx, Scale);
+                        b.Body = Up(b.Tex.Body);
+                        if (b.Tex.BodyCap != null) { b.BodyCap = Up(b.Tex.BodyCap); b.BodyCapFlip = Up(b.Tex.BodyCap.FlippedY()); }
+                        if (b.Tex.BorderCap != null) { b.BorderCap = Up(b.Tex.BorderCap); b.BorderCapFlip = Up(b.Tex.BorderCap.FlippedY()); }
+                        if (b.Tex.Glow != null) b.Glow = Up(b.Tex.Glow);
+                        if (b.Tex.GlowCap != null) { b.GlowCap = Up(b.Tex.GlowCap); b.GlowCapFlip = Up(b.Tex.GlowCap.FlippedY()); }
+                        return b;
+                    });
+                    v.TrackTex = tb.Tex;
+                    v.BodyTex = tb.Body; v.BodyCapTex = tb.BodyCap; v.BorderCapTex = tb.BorderCap;
+                    v.GlowTex = tb.Glow; v.GlowCapTex = tb.GlowCap;
+                    v.BodyCapFlipTex = tb.BodyCapFlip; v.BorderCapFlipTex = tb.BorderCapFlip; v.GlowCapFlipTex = tb.GlowCapFlip;
+                    v.Lane = new NoteLane();
+                }
+
+                v.Label = v.Text.Text;
+                v.Counter = CounterSettings.Parse(J.Raw(k.Raw, "counter"));
+                foreach (var name in k.Names) tabKeyNames.Add(name);
+                keys.Add(v);
+                foreach (var name in k.Names)
+                {
+                    List<KeyVis> list;
+                    if (!byLabel.TryGetValue(name, out list)) byLabel[name] = list = new List<KeyVis>();
+                    list.Add(v);
+                }
+            }
+
+            // KPS·AVG·MAX·Total 칸 (키와 같은 모양 규칙, 눌림 상태 없음)
+            var statList = J.Arr(J.Obj(preset.Root, "statPositions"), tabId);
+            if (statList != null)
+                for (int i = 0; i < statList.Count; i++)
+                {
+                    var raw = statList[i] as Dictionary<string, object>;
+                    if (raw == null || J.Bool(raw, "hidden", false)) continue;
+                    var k = new KeyElement
+                    {
+                        Index = i, Raw = raw, Id = J.Str(raw, "id"),
+                        X = J.Num(raw, "dx", 0) - Layout.OffsetX, Y = J.Num(raw, "dy", 0) - Layout.OffsetY,
+                        W = J.Num(raw, "width", 60), H = J.Num(raw, "height", 60),
+                        Rotation = J.Num(raw, "rotation", 0), Z = J.Num(raw, "zIndex", 0),
+                    };
+                    if (k.W <= 0 || k.H <= 0) continue;
+                    var v = new KeyVis { Key = k, IsStat = true, StatType = J.Str(raw, "statType", "kps") };
+                    string fk = "stat|" + StyleKey(raw, false) + "|" + k.W + "x" + k.H;
+                    var kk = k;
+                    var fb = Cached(fk, () =>
+                    {
+                        var f = new FaceBake();
+                        f.IdleFace = KeyStyle.Resolve(kk, false, preset);
+                        BakeFace(f.IdleFace, kk, decode(f.IdleFace.Image), out f.Idle, out f.IdleTex, out f.IdleAnim);
+                        return f;
+                    });
+                    v.IdleFace = v.ActiveFace = KeyStyle.Resolve(k, false, preset);
+                    v.Idle = v.Active = fb.Idle;
+                    v.IdleTex = v.ActiveTex = fb.IdleTex;
+                    v.IdleAnim = v.ActiveAnim = fb.IdleAnim;
+                    v.Text = KeyStyle.ResolveText(k);
+                    string dt = (J.Str(raw, "displayText") ?? "").Trim();
+                    v.Label = dt.Length > 0 ? dt : StatsTracker.Label(v.StatType);
+                    v.HasText = true;
+                    v.Counter = CounterSettings.Parse(J.Raw(raw, "counter"));
+                    elems.Add(new Elem { Z = k.Z, Kind = 1, Order = i, Key = v });
+                    statVis.Add(v);
+                }
+
+            // 스프라이트
+            var spl = J.Arr(J.Obj(preset.Root, "spritePositions"), tabId);
+            if (spl != null)
+                for (int i = 0; i < spl.Count; i++)
+                {
+                    var raw = spl[i] as Dictionary<string, object>;
+                    if (raw == null || J.Bool(raw, "hidden", false)) continue;
+                    var def = SpriteDef.Parse(raw, i);
+                    if (def.W <= 0 || def.H <= 0) continue;
+                    def.X -= Layout.OffsetX;
+                    def.Y -= Layout.OffsetY;
+                    var sv = new SpriteVis { Rt = new SpriteRuntime(def) };
+                    // 쓰일 수 있는 이미지마다 텍스처 (보이는 크기 × 배율에 맞춤)
+                    var targets = new List<SpriteDef.Target> { def.Resolve(new HashSet<string>()) };
+                    foreach (var pose in def.Poses)
+                    {
+                        var hs = new HashSet<string>(pose.Triggers);
+                        targets.Add(def.Resolve(hs));
+                    }
+                    float maxScale = def.MaxScale();
+                    foreach (var t in targets)
+                    {
+                        if (t.Image == null || sv.Tex.ContainsKey(t.Image)) continue;
+                        var res = preset.ResolveImage(t.Image);
+                        var img = decode(res);
+                        if (img == null) continue;
+                        float rx, ry, rw, rh;
+                        def.Place(t, out rx, out ry, out rw, out rh);
+                        int tw = (int)Math.Ceiling(Math.Min(img.W, Math.Min(2048f, rw * Scale * maxScale)));
+                        int th = (int)Math.Ceiling(Math.Min(img.H, Math.Min(2048f, rh * Scale * maxScale)));
+                        string ck = "spr|" + t.Image + "|" + tw + "x" + th;
+                        var im = img; int w0 = tw, h0 = th;
+                        var holder = Cached(ck, () =>
+                        {
+                            if (!im.Animated) return new object[] { Up(im.Resample(w0, h0)) };
+                            var a = new Anim { Tex = new object[im.Frames.Length], Delays = im.Delays, Total = im.TotalMs };
+                            for (int fi = 0; fi < im.Frames.Length; fi++) a.Tex[fi] = Up(im.Frames[fi].Resample(w0, h0));
+                            return new object[] { a.Tex[0], a };
+                        });
+                        sv.Tex[t.Image] = holder[0];
+                        if (holder.Length > 1) sv.Anims[t.Image] = (Anim)holder[1];
+                    }
+                    sprites.Add(sv);
+                    elems.Add(new Elem { Z = def.Z, Kind = 2, Order = i, Sprite = sv });
+                }
+
+            // 캠
+            var cpl = J.Arr(J.Obj(preset.Root, "camPositions"), tabId);
+            if (cpl != null)
+                for (int i = 0; i < cpl.Count; i++)
+                {
+                    var raw = cpl[i] as Dictionary<string, object>;
+                    if (raw == null || J.Bool(raw, "hidden", false)) continue;
+                    var cv = new CamVis
+                    {
+                        Order = i,
+                        X = J.Num(raw, "dx", 0) - Layout.OffsetX, Y = J.Num(raw, "dy", 0) - Layout.OffsetY,
+                        W = J.Num(raw, "width", 320), H = J.Num(raw, "height", 180),
+                        Rotation = J.Num(raw, "rotation", 0), Z = J.Num(raw, "zIndex", 0),
+                        CropL = Clamp01(J.Num(raw, "cropLeft", 0) / 100f), CropR = Clamp01(J.Num(raw, "cropRight", 0) / 100f),
+                        CropT = Clamp01(J.Num(raw, "cropTop", 0) / 100f), CropB = Clamp01(J.Num(raw, "cropBottom", 0) / 100f),
+                        FlipX = J.Bool(raw, "flipX", false), FlipY = J.Bool(raw, "flipY", false),
+                        Radius = Math.Max(0, J.Num(raw, "radius", 0)), BorderW = Math.Max(0, J.Num(raw, "borderWidth", 0)),
+                        BorderColor = Css.ParseOr(J.Str(raw, "borderColor"), RGBA.White),
+                    };
+                    bool shSpec;
+                    cv.Shadow = KeyStyle.ParseShadow(J.Raw(raw, "shadow"), out shSpec);
+                    if (cv.CropL + cv.CropR > 0.95f) cv.CropR = 0.95f - cv.CropL;
+                    if (cv.CropT + cv.CropB > 0.95f) cv.CropB = 0.95f - cv.CropT;
+                    if (cv.W <= 0 || cv.H <= 0) continue;
+                    string dev = J.Str(raw, "device", "") ?? "";
+                    cv.Ref = new CamRef { Device = dev };
+                    if (!CamDevices.Contains(dev)) CamDevices.Add(dev);
+                    cams.Add(cv);
+                    elems.Add(new Elem { Z = cv.Z, Kind = 3, Order = i, Cam = cv });
+                }
+
+            drawOrder.AddRange(keys);
+            // zIndex 오름차순, 같으면 배열 순서 (안정 정렬)
+            var idx = new Dictionary<KeyVis, int>();
+            for (int i = 0; i < drawOrder.Count; i++) idx[drawOrder[i]] = i;
+            drawOrder.Sort((a, b) =>
+            {
+                int c = a.Key.Z.CompareTo(b.Key.Z);
+                return c != 0 ? c : idx[a].CompareTo(idx[b]);
+            });
+            foreach (var v in keys) elems.Add(new Elem { Z = v.Key.Z, Kind = 0, Order = v.Key.Index, Key = v });
+            elems.Sort((a, b) =>
+            {
+                int c = a.Z.CompareTo(b.Z);
+                if (c != 0) return c;
+                c = a.Kind.CompareTo(b.Kind);
+                return c != 0 ? c : a.Order.CompareTo(b.Order);
+            });
+
+            ComputeBounds();
+        }
+
+        static float Clamp01(float v) { return v < 0 ? 0 : v > 0.9f ? 0.9f : v; }
+
+        void ComputeBounds()
+        {
+            float minX = 0, minY = 0, maxX = Layout.Width, maxY = Layout.Height;
+            Action<float, float> grow = (x, y) =>
+            {
+                minX = Math.Min(minX, x); minY = Math.Min(minY, y);
+                maxX = Math.Max(maxX, x); maxY = Math.Max(maxY, y);
+            };
+            foreach (var v in AllFaces())
+            {
+                var k = v.Key;
+                foreach (var b in new[] { v.Idle, v.Active })
+                {
+                    if (b == null) continue;
+                    GrowRotated(grow, k.X - b.PadX, k.Y - b.PadY, b.DrawW, b.DrawH, k.Rotation, k.X + k.W / 2f, k.Y + k.H / 2f);
+                }
+                if (v.Track != null && NotesEnabled)
+                {
+                    var t = v.Track;
+                    float g = v.TrackTex.GlowSize;
+                    GrowRotated(grow, t.OriginX - g, t.OriginY - t.Length - g, t.Width + 2 * g, t.Length + 2 * g, t.Rotation, t.PivotX, t.PivotY);
+                }
+            }
+            foreach (var cv in cams)
+            {
+                float pad = cv.BorderW + (cv.Shadow != null ? cv.Shadow.Blur + Math.Max(Math.Abs(cv.Shadow.OffsetX), Math.Abs(cv.Shadow.OffsetY)) : 0);
+                GrowRotated(grow, cv.X - pad, cv.Y - pad, cv.W + 2 * pad, cv.H + 2 * pad, cv.Rotation, cv.X + cv.W / 2f, cv.Y + cv.H / 2f);
+            }
+            foreach (var sv in sprites)
+            {
+                var def = sv.Rt.Def;
+                var all = new List<SpriteDef.Target> { def.Resolve(new HashSet<string>()) };
+                foreach (var pose in def.Poses) all.Add(def.Resolve(new HashSet<string>(pose.Triggers)));
+                foreach (var t in all)
+                {
+                    float rx, ry, rw, rh;
+                    def.Place(t, out rx, out ry, out rw, out rh);
+                    var m = SpriteAffine(def, t, t.Tf, rx, ry, rw, rh);
+                    float[] us = { 0, rw, rw, 0 }, vs = { 0, 0, rh, rh };
+                    for (int i = 0; i < 4; i++) grow(m[0] * us[i] + m[1] * vs[i] + m[4], m[2] * us[i] + m[3] * vs[i] + m[5]);
+                }
+            }
+            BoundsX = minX; BoundsY = minY; BoundsW = maxX - minX; BoundsH = maxY - minY;
+        }
+
+        /// <summary>
+        /// 스프라이트 이미지 로컬 (u,v) → 원래 px. CSS: 상자 회전(가운데 기준) ∘ 이미지 translate·rotate·scale(기준점 기준).
+        /// 반환 [A,B,C,D,E,F].
+        /// </summary>
+        static float[] SpriteAffine(SpriteDef d, SpriteDef.Target t, SpriteTf tf, float rx, float ry, float rw, float rh)
+        {
+            float a, b, c, dd, e, f;
+            SpriteAffine(d, t, tf, rx, ry, rw, rh, out a, out b, out c, out dd, out e, out f);
+            return new[] { a, b, c, dd, e, f };
+        }
+
+        /// <summary>매 프레임용 (배열을 안 만들어요).</summary>
+        static void SpriteAffine(SpriteDef d, SpriteDef.Target t, SpriteTf tf, float rx, float ry, float rw, float rh, out float A, out float B, out float C, out float D, out float E, out float F)
+        {
+            double ri = tf.Rotation * Math.PI / 180.0, rb = d.Rotation * Math.PI / 180.0;
+            float s = tf.Scale;
+            float ia = (float)Math.Cos(ri) * s, ib = -(float)Math.Sin(ri) * s, ic = (float)Math.Sin(ri) * s, id = (float)Math.Cos(ri) * s;
+            float ba = (float)Math.Cos(rb), bb = -(float)Math.Sin(rb), bc = (float)Math.Sin(rb), bd = (float)Math.Cos(rb);
+            float ox = rx + t.PivotX * rw, oy = ry + t.PivotY * rh;
+            // p1 = Ri·(u,v) + k,  k = Ri·(rx,ry) − Ri·O + O + T
+            float kx = ia * (rx - ox) + ib * (ry - oy) + ox + tf.X;
+            float ky = ic * (rx - ox) + id * (ry - oy) + oy + tf.Y;
+            // 상자 좌표 → 원래 px: q = (X,Y) + p1,  회전 중심 C
+            float cx = d.X + d.W / 2f, cy = d.Y + d.H / 2f;
+            float qx = d.X + kx - cx, qy = d.Y + ky - cy;
+            A = ba * ia + bb * ic; B = ba * ib + bb * id;
+            C = bc * ia + bd * ic; D = bc * ib + bd * id;
+            E = ba * qx + bb * qy + cx; F = bc * qx + bd * qy + cy;
+        }
+
+        /// <summary>그리는 순서대로 요소 목록.</summary>
+        public List<ElemInfo> Elements()
+        {
+            var list = new List<ElemInfo>();
+            foreach (var el in elems)
+            {
+                if (el.Sprite != null)
+                {
+                    var d = el.Sprite.Rt.Def;
+                    list.Add(new ElemInfo { Kind = 2, Index = d.Order, X = d.X, Y = d.Y, W = d.W, H = d.H, Rotation = d.Rotation, Z = d.Z });
+                }
+                else if (el.Cam != null)
+                {
+                    var c = el.Cam;
+                    list.Add(new ElemInfo { Kind = 3, Index = c.Order, X = c.X, Y = c.Y, W = c.W, H = c.H, Rotation = c.Rotation, Z = c.Z });
+                }
+                else
+                {
+                    var k = el.Key.Key;
+                    list.Add(new ElemInfo { Kind = el.Key.IsStat ? 1 : 0, Index = k.Index, X = k.X, Y = k.Y, W = k.W, H = k.H, Rotation = k.Rotation, Z = k.Z });
+                }
+            }
+            return list;
+        }
+
+        IEnumerable<KeyVis> AllFaces()
+        {
+            foreach (var v in keys) yield return v;
+            foreach (var v in statVis) yield return v;
+        }
+
+        static void GrowRotated(Action<float, float> grow, float x, float y, float w, float h, float rot, float cx, float cy)
+        {
+            if (rot == 0) { grow(x, y); grow(x + w, y + h); return; }
+            double rad = rot * Math.PI / 180.0;
+            float c = (float)Math.Cos(rad), s = (float)Math.Sin(rad);
+            float[] xs = { x, x + w, x + w, x }, ys = { y, y, y + h, y + h };
+            for (int i = 0; i < 4; i++)
+            {
+                float dx = xs[i] - cx, dy = ys[i] - cy;
+                grow(cx + dx * c - dy * s, cy + dx * s + dy * c);
+            }
+        }
+
+        /// <summary>입력 이벤트를 순서대로 반영해요 (노트 시작·끝 시각은 이벤트 시각).</summary>
+        readonly HashSet<string> changedIds = new HashSet<string>();
+        readonly HashSet<string> pressedEdges = new HashSet<string>();
+
+        public void Apply(InputEvent e)
+        {
+            if (KeyDelay > 0 || delayed.Count > 0)
+            {
+                // 키 표시 지연: 노트·소리는 바로, 키 모양·카운터·스프라이트는 나중에 (Pump)
+                ApplyKeys(e, false, true);
+                delayed.Enqueue(e);
+                return;
+            }
+            ApplyVisual(e, e.Time, true);
+        }
+
+        /// <summary>매 프레임: 지연된 키 표시를 때가 되면 반영해요.</summary>
+        public void Pump(double now)
+        {
+            double d = KeyDelay;
+            while (delayed.Count > 0 && delayed.Peek().Time + d <= now)
+            {
+                var e = delayed.Dequeue();
+                ApplyVisual(e, e.Time + d, false);
+            }
+        }
+
+        void ApplyVisual(InputEvent e, double t, bool notesToo)
+        {
+            changedIds.Clear();
+            pressedEdges.Clear();
+            if (e.Down) Stats.Press(t);
+            ApplyKeys(e, true, notesToo);
+            if (changedIds.Count == 0 || sprites.Count == 0) return;
+            foreach (var sv in sprites)
+            {
+                bool hit = false, edge = false;
+                foreach (var id in sv.Rt.TriggerIds)
+                {
+                    if (changedIds.Contains(id)) hit = true;
+                    if (pressedEdges.Contains(id)) edge = true;
+                }
+                if (!hit) continue;
+                if (sv.Rt.Def.OnPress) { if (edge) sv.Rt.OnPressEdge(pressedIds, t); }
+                else sv.Rt.OnHeldChanged(pressedIds, t, t);
+            }
+        }
+
+        static bool Count(Dictionary<string, int> h, string label, bool down)
+        {
+            int n;
+            h.TryGetValue(label, out n);
+            bool edge = down && n == 0;
+            n = down ? n + 1 : Math.Max(0, n - 1);
+            if (n == 0) h.Remove(label); else h[label] = n;
+            return edge;
+        }
+
+        static bool IsOn(KeyVis v, Dictionary<string, int> h)
+        {
+            if (v.Key.MatchAll)
+            {
+                if (v.Key.Names.Count == 0) return false;
+                foreach (var name in v.Key.Names) if (!h.ContainsKey(name)) return false;
+                return true;
+            }
+            foreach (var name in v.Key.Names) if (h.ContainsKey(name)) return true;
+            return false;
+        }
+
+        /// <summary>vis: 키 모양·카운터·눌린 id. note: 노트·소리.</summary>
+        void ApplyKeys(InputEvent e, bool vis, bool note)
+        {
+            touched.Clear();
+            foreach (var raw in e.Labels)
+            {
+                string label = raw.ToUpperInvariant();
+                if (vis && Count(held, label, e.Down) && tabKeyNames.Contains(label)) Stats.CountKey(label);
+                if (note) Count(heldN, label, e.Down);
+                List<KeyVis> list;
+                if (byLabel.TryGetValue(label, out list)) touched.AddRange(list);
+            }
+            foreach (var v in touched)
+            {
+                if (vis)
+                {
+                    bool now = IsOn(v, held);
+                    if (now != v.Pressed)
+                    {
+                        v.Pressed = now;
+                        if (v.Key.Id != null)
+                        {
+                            if (now) pressedIds.Add(v.Key.Id); else pressedIds.Remove(v.Key.Id);
+                            changedIds.Add(v.Key.Id);
+                            if (now) pressedEdges.Add(v.Key.Id);
+                        }
+                    }
+                }
+                if (note)
+                {
+                    bool nowN = IsOn(v, heldN);
+                    if (nowN == v.NotePressed) continue;
+                    v.NotePressed = nowN;
+                    if (v.Lane != null)
+                    {
+                        if (nowN) v.Lane.Press(e.Time, Preset.Notes, NoteSpeedOverride > 0 ? NoteSpeedOverride : Preset.Notes.Speed);
+                        else v.Lane.Release(e.Time);
+                    }
+                    if (nowN && KeyPressed != null) KeyPressed(v.Key);
+                }
+            }
+        }
+
+        public event Action<KeyElement> KeyPressed;
+
+        /// <summary>모든 키를 뗀 상태로 (창 포커스를 잃었을 때 등).</summary>
+        public void ReleaseAll(double time)
+        {
+            held.Clear(); heldN.Clear(); delayed.Clear();
+            foreach (var v in keys)
+            {
+                if (v.NotePressed && v.Lane != null) v.Lane.Release(time);
+                v.Pressed = false; v.NotePressed = false;
+            }
+            pressedIds.Clear();
+            foreach (var sv in sprites) sv.Rt.OnHeldChanged(pressedIds, time, time);
+        }
+
+        public void ClearNotes() { foreach (var v in keys) if (v.Lane != null) v.Lane.Clear(); }
+
+        static DrawCmd Tex(object tex, float x, float y, float w, float h, RGBA tint, float rot, float px, float py)
+        {
+            return new DrawCmd { Kind = CmdKind.Texture, Tex = tex, X = x, Y = y, W = w, H = h, U = 0, V = 0, UW = 1, VH = 1, Tint = tint, Rotation = rot, PivotX = px, PivotY = py };
+        }
+
+        public void BuildCommands(double now, List<DrawCmd> cmds)
+        {
+            cmds.Clear();
+            Stats.Tick(now);
+            // 0. 배경색 (요소들이 차지하는 상자)
+            if (BackgroundEnabled && Preset.Background.HasValue)
+                cmds.Add(Tex(whiteTex, 0, 0, Layout.Width, Layout.Height, Preset.Background.Value, 0, 0, 0));
+            // 1. 노트 트랙: 기본은 모든 요소보다 아래.
+            //    다만 노트가 나오는 키보다 아래(zIndex)에 있는 스프라이트는 노트에 가려지게,
+            //    그 키 아래쪽 마지막 스프라이트 바로 위에 그 키의 노트를 그려요.
+            float speed = NoteSpeedOverride > 0 ? NoteSpeedOverride : Preset.Notes.Speed;
+            if (NotesEnabled) DrawNoteGroup(-1, now, speed, cmds);
+            // 2. 키·스프라이트 (zIndex 순), 사이사이 그 자리의 노트
+            for (int ei = 0; ei < elems.Count; ei++)
+            {
+                var el = elems[ei];
+                int before = cmds.Count;
+                BuildElement(el, now, cmds);
+                if (OffKind >= 0 || OffMany != null)
+                {
+                    int kind = el.Cam != null ? 3 : el.Sprite != null ? 2 : (el.Key.IsStat ? 1 : 0);
+                    int idx = el.Cam != null ? el.Cam.Order : el.Sprite != null ? el.Sprite.Rt.Def.Order : el.Key.Key.Index;
+                    if ((kind == OffKind && idx == OffIndex) || (OffMany != null && OffMany.Contains(kind * 1000000 + idx)))
+                        for (int i = before; i < cmds.Count; i++)
+                        {
+                            var c = cmds[i];
+                            if (c.Affine) { c.E += OffX; c.F += OffY; }
+                            else { c.X += OffX; c.Y += OffY; c.PivotX += OffX; c.PivotY += OffY; }
+                            if (OffRot != 0) RotateCmd(ref c);
+                            cmds[i] = c;
+                        }
+                }
+                if (NotesEnabled && el.Sprite != null) DrawNoteGroup(ei, now, speed, cmds);
+            }
+        }
+
+        void RotateCmd(ref DrawCmd c)
+        {
+            double r = OffRot * Math.PI / 180.0;
+            float cs = (float)Math.Cos(r), sn = (float)Math.Sin(r);
+            if (c.Affine)
+            {
+                float ex = c.E - OffCX, fy = c.F - OffCY;
+                c.E = OffCX + ex * cs - fy * sn; c.F = OffCY + ex * sn + fy * cs;
+                float a = c.A, cc = c.C;
+                c.A = a * cs - cc * sn; c.C = a * sn + cc * cs;
+                float b = c.B, dd = c.D;
+                c.B = b * cs - dd * sn; c.D = b * sn + dd * cs;
+                return;
+            }
+            if (c.Rotation == 0) { c.PivotX = OffCX; c.PivotY = OffCY; }
+            else
+            {
+                float px = c.PivotX - OffCX, py = c.PivotY - OffCY;
+                float nx = OffCX + px * cs - py * sn, ny = OffCY + px * sn + py * cs;
+                c.X += nx - c.PivotX; c.Y += ny - c.PivotY;
+                c.PivotX = nx; c.PivotY = ny;
+            }
+            c.Rotation += OffRot;
+        }
+
+        Dictionary<KeyVis, int> noteSlot;
+        readonly HashSet<int> usedSlots = new HashSet<int>();
+
+        /// <summary>키마다 노트를 그릴 자리: 그 키보다 아래 있는 마지막 스프라이트의 번호 (없으면 -1 = 맨 아래).</summary>
+        int NoteSlot(KeyVis v)
+        {
+            if (noteSlot == null)
+            {
+                noteSlot = new Dictionary<KeyVis, int>();
+                int lastSprite = -1;
+                for (int i = 0; i < elems.Count; i++)
+                {
+                    if (elems[i].Sprite != null) lastSprite = i;
+                    else if (elems[i].Key != null) { noteSlot[elems[i].Key] = lastSprite; usedSlots.Add(lastSprite); }
+                }
+            }
+            int slot;
+            return v != null && noteSlot.TryGetValue(v, out slot) ? slot : -1;
+        }
+
+        /// <summary>그 자리에 속한 키들의 노트 (빛 번짐 먼저, 본체 나중).</summary>
+        void DrawNoteGroup(int slot, double now, float speed, List<DrawCmd> cmds)
+        {
+            if (noteSlot == null) NoteSlot(null);
+            if (!usedSlots.Contains(slot)) return;
+            for (int pass = 0; pass < 2; pass++)
+                foreach (var v in drawOrder)
+                {
+                    if (v.Lane == null || v.Lane.Notes.Count == 0) continue;
+                    if (NoteSlot(v) != slot) continue;
+                    var t = v.Track;
+                    v.Lane.Visible(now, speed, t.Length, spans);
+                    if (spans.Count == 0) continue;
+                    // 같은 조각끼리 모아 그려요 (같은 텍스처가 이어지면 한 번에 그려져요).
+                    // 한 레인의 노트끼리는 겹치지 않아서 순서를 바꿔도 결과가 같아요.
+                    int pieces = pass == 0 ? 3 : 5;
+                    for (int pc = 0; pc < pieces; pc++)
+                        foreach (var sp in spans)
+                        {
+                            if (pass == 0) AddGlow(v, sp.Key, sp.Value, cmds, pc);
+                            else AddBody(v, sp.Key, sp.Value, cmds, pc);
+                        }
+                }
+        }
+
+        void BuildElement(Elem el, double now, List<DrawCmd> cmds)
+        {
+            {
+                if (el.Sprite != null) { AddSprite(el.Sprite, now, cmds); return; }
+                if (el.Cam != null) { AddCam(el.Cam, cmds); return; }
+                var v = el.Key;
+                var k = v.Key;
+                bool pr = v.Pressed && PressVisible;
+                var b = pr ? v.Active : v.Idle;
+                var an = pr ? v.ActiveAnim : v.IdleAnim;
+                var tex = an != null ? an.At(now) : (pr ? v.ActiveTex : v.IdleTex);
+                var face = pr ? v.ActiveFace : v.IdleFace;
+                float cx = k.X + k.W / 2f, cy = k.Y + k.H / 2f;
+                if (b != null && tex != null)
+                    cmds.Add(Tex(tex, k.X - b.PadX, k.Y - b.PadY, b.DrawW, b.DrawH, RGBA.White, k.Rotation, cx, cy));
+                if (!face.Invisible) AddTextAndCounter(v, face, now, cmds);
+            }
+        }
+
+        float[] MeasureText(string text, float size, bool bold, string font)
+        {
+            if (string.IsNullOrEmpty(text)) return new[] { 0f, size * 1.2f };
+            if (Measure != null) return Measure(text, size, bold, font);
+            return new[] { text.Length * size * (bold ? 0.62f : 0.58f), size * 1.2f };
+        }
+
+        DrawCmd TextCmd(KeyElement k, float x, float y, float w, float h, string text, float size, bool bold, bool italic, RGBA color, string font, int weight)
+        {
+            return new DrawCmd
+            {
+                Kind = CmdKind.Text, X = x, Y = y, W = w, H = h, Tint = color,
+                Rotation = k.Rotation, PivotX = k.X + k.W / 2f, PivotY = k.Y + k.H / 2f,
+                Text = text, FontSize = size, Bold = bold, Italic = italic, Font = font, Weight = weight,
+            };
+        }
+
+        int CountFor(KeyVis v)
+        {
+            if (v.IsStat) return Stats.Value(v.StatType);
+            int sum = 0, c;
+            if (v.Key.Names.Count > 0 && Stats.KeyCounts.TryGetValue(v.Key.Names[0], out c)) sum = c;
+            return sum;
+        }
+
+        /// <summary>DM Note InsideCounterLayout / OutsideCounter 와 같은 배치.</summary>
+        void AddTextAndCounter(KeyVis v, FaceStyle face, double now, List<DrawCmd> cmds)
+        {
+            var k = v.Key;
+            var cs = v.Counter;
+            bool counterOn = (v.IsStat || KeyCountersEnabled) && cs != null && cs.Enabled;
+            bool inside = counterOn && cs.Placement != "outside";
+            bool outside = counterOn && cs.Placement == "outside";
+            string label = face.ShowText && v.HasText ? (v.Label ?? "") : "";
+            if (label.Trim().Length == 0) label = "";
+            bool lBold = v.Text.Weight >= 600;
+
+            int count = counterOn ? CountFor(v) : 0;
+            float pop = 1f;
+            bool editView = !PressVisible;  // 편집 창: 통계 칸은 0으로 고정, 튀는 효과 없음
+            if (editView && v.IsStat) count = 0;
+            if (counterOn && !editView)
+            {
+                if (v.LastCount >= 0 && count != v.LastCount && cs.AnimEnabled) v.PopStart = now;
+                v.LastCount = count;
+                if (cs.AnimEnabled)
+                {
+                    float x = (float)((now - v.PopStart) * 1000.0 / cs.AnimMs);
+                    if (x >= 0 && x < 1) pop = 1 + (cs.AnimScale - 1) * (1 - cs.AnimEase.Eval(x));
+                }
+            }
+            RGBA fill = v.Pressed && PressVisible && !v.IsStat ? cs.FillActive : cs.FillIdle;
+            if (v.TextCount != count || v.CountText == null) { v.TextCount = count; v.CountText = count.ToString(System.Globalization.CultureInfo.InvariantCulture); }
+            string countText = v.CountText;
+
+            if (!inside)
+            {
+                if (label.Length > 0)
+                {
+                    var tc = TextCmd(k, k.X, k.Y, k.W, k.H, label, v.Text.FontSize, lBold, v.Text.Italic, face.TextColor, v.Text.FontFamily, v.Text.Weight);
+                    tc.TextGrad = face.TextGradient;
+                    tc.Shadow = v.Text.Shadow;
+                    cmds.Add(tc);
+                }
+            }
+            else
+            {
+                var lm = MeasureText(label, v.Text.FontSize, lBold, v.Text.FontFamily);
+                var cm = MeasureText(countText, cs.FontSize, cs.Bold, cs.FontFamily ?? v.Text.FontFamily);
+                bool horizontal = cs.Align == "left" || cs.Align == "right";
+                bool counterFirst = cs.Align == "left" || cs.Align == "top";
+                bool between = cs.AlignMode == "between";
+                float gap = cs.Gap;
+                float[] first = counterFirst ? cm : lm, second = counterFirst ? lm : cm;
+                float fx, fy, sx, sy;
+                if (horizontal)
+                {
+                    if (between) { fx = k.X + gap; sx = k.X + k.W - gap - second[0]; }
+                    else { float tot = first[0] + gap + second[0]; fx = k.X + (k.W - tot) / 2f; sx = fx + first[0] + gap; }
+                    fy = k.Y + (k.H - first[1]) / 2f; sy = k.Y + (k.H - second[1]) / 2f;
+                }
+                else
+                {
+                    if (between) { fy = k.Y + gap; sy = k.Y + k.H - gap - second[1]; }
+                    else { float tot = first[1] + gap + second[1]; fy = k.Y + (k.H - tot) / 2f; sy = fy + first[1] + gap; }
+                    fx = k.X + (k.W - first[0]) / 2f; sx = k.X + (k.W - second[0]) / 2f;
+                }
+                float lx = counterFirst ? sx : fx, ly = counterFirst ? sy : fy;
+                float cx = counterFirst ? fx : sx, cy = counterFirst ? fy : sy;
+                if (label.Length > 0)
+                {
+                    var tc2 = TextCmd(k, lx, ly, lm[0], lm[1], label, v.Text.FontSize, lBold, v.Text.Italic, face.TextColor, v.Text.FontFamily, v.Text.Weight);
+                    tc2.TextGrad = face.TextGradient;
+                    tc2.Shadow = v.Text.Shadow;
+                    cmds.Add(tc2);
+                }
+                {
+                    var pc = TextCmd(k, cx, cy, cm[0], cm[1], countText, cs.FontSize, cs.Bold, cs.Italic, fill, cs.FontFamily ?? v.Text.FontFamily, cs.Bold ? 700 : 400);
+                    pc.TextScale = pop;
+                    pc.Shadow = cs.Shadow;
+                    cmds.Add(pc);
+                }
+            }
+
+            if (outside)
+            {
+                var cm = MeasureText(countText, cs.FontSize, cs.Bold, cs.FontFamily ?? v.Text.FontFamily);
+                float ax, ay, tx, ty;
+                switch (cs.Align)
+                {
+                    case "bottom": ax = k.X + k.W / 2f; ay = k.Y + k.H + cs.Gap; tx = -cm[0] / 2f; ty = 0; break;
+                    case "left": ax = k.X - cs.Gap; ay = k.Y + k.H / 2f; tx = -cm[0]; ty = -cm[1] / 2f; break;
+                    case "right": ax = k.X + k.W + cs.Gap; ay = k.Y + k.H / 2f; tx = 0; ty = -cm[1] / 2f; break;
+                    default: ax = k.X + k.W / 2f; ay = k.Y - cs.Gap; tx = -cm[0] / 2f; ty = -cm[1]; break;
+                }
+                var c = TextCmd(k, ax + tx, ay + ty, cm[0], cm[1], countText, cs.FontSize, cs.Bold, cs.Italic, fill, cs.FontFamily ?? v.Text.FontFamily, cs.Bold ? 700 : 400);
+                c.TextScale = pop;
+                c.Shadow = cs.Shadow;
+                cmds.Add(c); // 회전은 키 가운데 기준 (기준점을 돌리고 글자도 같이 돌림과 같음)
+            }
+        }
+
+        /// <summary>캠: 자르기·반전은 텍스처 좌표로 (그리는 쪽이 CamRef를 실제 영상으로 바꿔요).</summary>
+        void AddCam(CamVis cv, List<DrawCmd> cmds)
+        {
+            var c = Tex(cv.Ref, cv.X, cv.Y, cv.W, cv.H, RGBA.White, cv.Rotation, cv.X + cv.W / 2f, cv.Y + cv.H / 2f);
+            c.U = cv.CropL; c.UW = 1 - cv.CropL - cv.CropR;
+            c.V = cv.CropB; c.VH = 1 - cv.CropT - cv.CropB; // 텍스처 v는 아래가 0
+            if (cv.FlipX) { c.U += c.UW; c.UW = -c.UW; }
+            if (cv.FlipY) { c.V += c.VH; c.VH = -c.VH; }
+            c.Extra = cv;
+            cmds.Add(c);
+        }
+
+        void AddSprite(SpriteVis sv, double now, List<DrawCmd> cmds)
+        {
+            var rt = sv.Rt;
+            var tf = PressVisible ? rt.TfAt(now) : rt.IdleTarget.Tf;
+            var t = PressVisible ? rt.Current : rt.IdleTarget;
+            object tex;
+            if (t.Image == null || !sv.Tex.TryGetValue(t.Image, out tex)) return;
+            Anim an;
+            if (sv.Anims.TryGetValue(t.Image, out an)) tex = an.At(now);
+            float rx, ry, rw, rh;
+            rt.Def.Place(t, out rx, out ry, out rw, out rh);
+            float ma, mb, mc, md, me, mf;
+            SpriteAffine(rt.Def, t, tf, rx, ry, rw, rh, out ma, out mb, out mc, out md, out me, out mf);
+            cmds.Add(new DrawCmd
+            {
+                Kind = CmdKind.Texture, Tex = tex,
+                X = 0, Y = 0, W = rw, H = rh, U = 0, V = 0, UW = 1, VH = 1,
+                Tint = RGBA.White,
+                Affine = true, A = ma, B = mb, C = mc, D = md, E = me, F = mf,
+            });
+        }
+
+        /// <summary>piece: 0 가운데, 1 먼 끝, 2 가까운 끝, 3 먼 끝 테두리, 4 가까운 끝 테두리.</summary>
+        void AddBody(KeyVis v, float lo, float hi, List<DrawCmd> cmds, int piece)
+        {
+            var t = v.Track;
+            var tt = v.TrackTex;
+            float H = t.Length, len = hi - lo;
+            if (len <= 0.01f) return;
+            float fade = Preset.Notes.FadeTopPx;
+            float cap = Math.Min(tt.CapH, len / 2f);
+            switch (piece)
+            {
+                case 0:
+                    {
+                        float midLo = lo + cap, midHi = hi - cap;
+                        if (midHi > midLo)
+                        {
+                            var c = Tex(v.BodyTex, t.OriginX, t.OriginY - midHi, t.Width, midHi - midLo, RGBA.White, t.Rotation, t.PivotX, t.PivotY);
+                            c.V = midLo / H; c.VH = (midHi - midLo) / H;
+                            c.Snap = true; cmds.Add(c);
+                        }
+                        break;
+                    }
+                case 1: // 먼 끝 (위): 사각형 위 = 노트 끝
+                    if (cap > 0 && v.BodyCapTex != null)
+                        CapSlices(v.BodyCapTex, t, t.OriginY - hi, cap, hi, cmds, sv => NoteBaker.BodyTint(v.Note, sv, t.Width, H, fade, tt.BodyCapColored));
+                    break;
+                case 2: // 가까운 끝 (아래, 뒤집기): 사각형 아래 = 노트 끝
+                    if (cap > 0 && v.BodyCapTex != null)
+                        CapSlices(v.BodyCapFlipTex, t, t.OriginY - lo - cap, cap, lo + cap, cmds, sv => NoteBaker.BodyTint(v.Note, sv, t.Width, H, fade, tt.BodyCapColored));
+                    break;
+                case 3:
+                    if (cap > 0 && v.BodyCapTex != null && v.BorderCapTex != null)
+                        CapSlices(v.BorderCapTex, t, t.OriginY - hi, cap, hi, cmds, sv => NoteBaker.BorderTint(v.Note, sv, H, fade));
+                    break;
+                case 4:
+                    if (cap > 0 && v.BodyCapTex != null && v.BorderCapTex != null)
+                        CapSlices(v.BorderCapFlipTex, t, t.OriginY - lo - cap, cap, lo + cap, cmds, sv => NoteBaker.BorderTint(v.Note, sv, H, fade));
+                    break;
+            }
+        }
+
+        /// <summary>
+        /// 노트 끝 모서리 조각. 페이드 구간에서는 높이를 몇 줄로 나눠 줄마다 그 자리 투명도로 (한 덩어리로 칠하면 끝만 진하게 떠 보여요).
+        /// y: 사각형 위쪽(화면), sTop: 사각형 위쪽의 트랙 거리 s (아래로 갈수록 s가 줄어요).
+        /// </summary>
+        void CapSlices(object tex, TrackGeom t, float y, float cap, float sTop, List<DrawCmd> cmds, Func<float, RGBA> tint)
+        {
+            var a = tint(sTop); var b = tint(sTop - cap);
+            int n = Math.Abs(a.A - b.A) < 0.01f ? 1 : Math.Min(24, Math.Max(2, (int)Math.Ceiling(cap * 1.5f)));
+            for (int k = 0; k < n; k++)
+            {
+                float y0 = cap * k / n, y1 = cap * (k + 1) / n;
+                var c = Tex(tex, t.OriginX, y + y0, t.Width, y1 - y0, tint(sTop - (y0 + y1) / 2f), t.Rotation, t.PivotX, t.PivotY);
+                c.V = 1 - y1 / cap; c.VH = (y1 - y0) / cap; // 텍스처 v는 아래가 0, 사각형 위 = v 1
+                c.Snap = true;
+                cmds.Add(c);
+            }
+        }
+
+        /// <summary>piece: 0 몸통, 1 먼 끝, 2 가까운 끝.</summary>
+        void AddGlow(KeyVis v, float lo, float hi, List<DrawCmd> cmds, int piece)
+        {
+            var tt = v.TrackTex;
+            if (v.GlowTex == null) return;
+            var t = v.Track;
+            float H = t.Length, g = tt.GlowSize;
+            float fade = Preset.Notes.FadeTopPx;
+            if (piece == 0)
+            {
+                if (hi > lo)
+                {
+                    var c = Tex(v.GlowTex, t.OriginX - g, t.OriginY - hi, t.Width + 2 * g, hi - lo, RGBA.White, t.Rotation, t.PivotX, t.PivotY);
+                    c.V = lo / H; c.VH = (hi - lo) / H;
+                    cmds.Add(c);
+                }
+            }
+            else if (v.GlowCapTex != null)
+            {
+                if (piece == 1) cmds.Add(Tex(v.GlowCapTex, t.OriginX - g, t.OriginY - hi - g, t.Width + 2 * g, g, NoteBaker.GlowTint(v.Note, hi, t.Width, H, fade), t.Rotation, t.PivotX, t.PivotY));
+                else cmds.Add(Tex(v.GlowCapFlipTex, t.OriginX - g, t.OriginY - lo, t.Width + 2 * g, g, NoteBaker.GlowTint(v.Note, lo, t.Width, H, fade), t.Rotation, t.PivotX, t.PivotY));
+            }
+        }
+
+        public void Dispose()
+        {
+            foreach (var tex in ownedTex) gfx.Free(tex);
+            ownedTex.Clear();
+            if (ownsCache) cache.Clear(gfx);
+            keys.Clear();
+            drawOrder.Clear();
+        }
+    }
+}

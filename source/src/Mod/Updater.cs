@@ -1,0 +1,360 @@
+// DM Note 키뷰어 (얼불춤 UMM 모드) - Copyright (C) 2026 라이즈 llized
+// 이 파일에는 DM Note (Copyright (C) 2024 DM NOTE, GPL-3.0-only,
+// https://github.com/DmNote-App/DmNote, 커밋 d4c8a32 2026-12-17)의 코드·규칙을
+// C#으로 옮기고 고친 부분이 있어요. 수정: 2026-12-19 ~ 2026-12-20, 라이즈 llized. 자세한 건 NOTICE.md
+// SPDX-License-Identifier: GPL-3.0-only
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.IO.Compression;
+using System.Net;
+using System.Reflection;
+using System.Threading;
+using DMNoteKeyViewer.Core;
+using UnityEngine;
+
+namespace DMNoteKeyViewer
+{
+    /// <summary>
+    /// GitHub 저장소의 repository.json을 보고 새 버전을 받아 모드 폴더에 풀어요.
+    /// 순서: 버전 비교(더 높을 때만) → zip 받기 → zip 안 Info.json 버전 확인(캐시) → 풀기(dll은 .dll.old로 비키기) → 재시작 안내.
+    /// </summary>
+    public static class Updater
+    {
+        public enum State { Idle, Checking, UpToDate, Available, Downloading, Ready, Error, Disabled }
+
+        static volatile State state = State.Idle;
+        static volatile string message = "";
+        static string readyVersion;
+        static string availableVersion, availableUrl;
+        public static string AvailableVersion { get { return availableVersion; } }
+
+        public static State Current { get { return state; } }
+        public static string Message { get { return message; } }
+        public static string ReadyVersion { get { return readyVersion; } }
+
+        // 업데이트로 덮어쓰지 않는 사용자 파일
+        static readonly HashSet<string> UserFiles = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "Settings.xml", "counters.json" };
+
+        public static void CleanupOld()
+        {
+            try
+            {
+                foreach (var f in Directory.GetFiles(Main.Mod.Path, "*.old", SearchOption.AllDirectories))
+                    try { File.Delete(f); } catch (Exception) { }
+            }
+            catch (Exception) { }
+        }
+
+        /// <summary>새 버전 확인. autoDownload면 있을 때 바로 받아요.</summary>
+        public static void CheckAsync(bool autoDownload)
+        {
+            if (state == State.Checking || state == State.Downloading || state == State.Ready) return;
+            string repo = Main.Mod.Info.Repository;
+            if (string.IsNullOrEmpty(repo)) { state = State.Disabled; message = "업데이트 주소가 없어요"; return; }
+            state = State.Checking;
+            message = "확인 중…";
+            Main.Log("업데이트 확인 시작");
+            StartThread(() =>
+            {
+                Check(repo);
+                if (state == State.Available && autoDownload) Download();
+            });
+        }
+
+        /// <summary>확인해 둔 새 버전을 받아요.</summary>
+        public static void DownloadAsync()
+        {
+            if (state != State.Available) return;
+            state = State.Downloading;
+            StartThread(Download);
+        }
+
+        static void StartThread(Action work)
+        {
+            var t = new Thread(() =>
+            {
+                try { work(); }
+                catch (Exception e)
+                {
+                    state = State.Error;
+                    message = "실패했어요: " + e.Message;
+                    Main.Log("Update failed: " + e);
+                }
+            }) { IsBackground = true, Name = "DMNoteKeyViewer.Updater" };
+            t.Start();
+        }
+
+        /// <summary>응답이 없으면 20초 뒤 포기 (계속 '확인 중'에 멈추지 않게).</summary>
+        sealed class TimeoutWebClient : WebClient
+        {
+            protected override WebRequest GetWebRequest(Uri address)
+            {
+                var r = base.GetWebRequest(address);
+                if (r != null) r.Timeout = 20000;
+                var h = r as HttpWebRequest;
+                if (h != null) { h.ReadWriteTimeout = 20000; h.CachePolicy = new System.Net.Cache.RequestCachePolicy(System.Net.Cache.RequestCacheLevel.NoCacheNoStore); }
+                return r;
+            }
+        }
+
+        static readonly System.Text.RegularExpressions.Regex RawRx = new System.Text.RegularExpressions.Regex(@"^https://raw\.githubusercontent\.com/([^/]+)/([^/]+)/([^/]+)/(.+?)(\?.*)?$");
+
+        /// <summary>
+        /// GitHub raw 주소(main)는 올린 뒤 몇 분 동안 예전 파일을 줄 때가 있어요.
+        /// 1) git 저장소에서 main의 최신 커밋 번호를 읽어(횟수 제한 없음) 그 커밋 주소로 받아요 → 항상 최신.
+        /// 2) 안 되면 GitHub API (한 시간 60번 제한), 3) 그래도 안 되면 raw main.
+        /// </summary>
+        static byte[] Fetch(string url)
+        {
+            var m = RawRx.Match(url);
+            if (m.Success)
+            {
+                string owner = m.Groups[1].Value, repo = m.Groups[2].Value, branch = m.Groups[3].Value, path = m.Groups[4].Value;
+                try
+                {
+                    string sha = HeadSha(owner, repo, branch);
+                    if (sha != null)
+                        using (var wc = new TimeoutWebClient())
+                        {
+                            wc.Headers["User-Agent"] = "DMNoteKeyViewer";
+                            return wc.DownloadData("https://raw.githubusercontent.com/" + owner + "/" + repo + "/" + sha + "/" + path);
+                        }
+                }
+                catch (Exception e) { Main.Log("커밋 주소로 못 받았어요: " + e.Message); }
+                try
+                {
+                    using (var wc = new TimeoutWebClient())
+                    {
+                        wc.Headers["User-Agent"] = "DMNoteKeyViewer";
+                        wc.Headers["Accept"] = "application/vnd.github.raw";
+                        return wc.DownloadData("https://api.github.com/repos/" + owner + "/" + repo + "/contents/" + path + "?ref=" + branch);
+                    }
+                }
+                catch (Exception e) { Main.Log("GitHub API로 못 받아서 raw로 받아요: " + e.Message); }
+            }
+            return Get(url);
+        }
+
+        /// <summary>git 스마트 HTTP로 브랜치의 최신 커밋 번호 (API 횟수 제한 없음).</summary>
+        static string HeadSha(string owner, string repo, string branch)
+        {
+            string text;
+            using (var wc = new TimeoutWebClient())
+            {
+                wc.Headers["User-Agent"] = "git/2.40 DMNoteKeyViewer";
+                text = System.Text.Encoding.ASCII.GetString(wc.DownloadData("https://github.com/" + owner + "/" + repo + ".git/info/refs?service=git-upload-pack"));
+            }
+            string want = " refs/heads/" + branch;
+            int at = text.IndexOf(want + "\n", StringComparison.Ordinal);
+            if (at < 0) at = text.IndexOf(want + "\0", StringComparison.Ordinal);
+            if (at < 40) return null;
+            string sha = text.Substring(at - 40, 40);
+            foreach (char c in sha) if (!Uri.IsHexDigit(c)) return null;
+            return sha;
+        }
+
+        static byte[] Get(string url)
+        {
+            try { ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072; } catch (Exception) { } // TLS 1.2
+            using (var wc = new TimeoutWebClient())
+            {
+                wc.Headers["User-Agent"] = "DMNoteKeyViewer";
+                wc.Headers["Cache-Control"] = "no-cache";
+                // GitHub raw 캐시를 피하려고 쿼리를 붙여요
+                string sep = url.Contains("?") ? "&" : "?";
+                return wc.DownloadData(url + sep + "t=" + DateTime.UtcNow.Ticks);
+            }
+        }
+
+        public static int Compare(string a, string b)
+        {
+            var pa = (a ?? "0").Split('.');
+            var pb = (b ?? "0").Split('.');
+            for (int i = 0; i < Math.Max(pa.Length, pb.Length); i++)
+            {
+                int x = 0, y = 0;
+                if (i < pa.Length) int.TryParse(pa[i], out x);
+                if (i < pb.Length) int.TryParse(pb[i], out y);
+                if (x != y) return x.CompareTo(y);
+            }
+            return 0;
+        }
+
+        static void Check(string repoUrl)
+        {
+            string id = Main.Mod.Info.Id, cur = Main.Mod.Info.Version;
+            var repo = Json.Parse(System.Text.Encoding.UTF8.GetString(Fetch(repoUrl)));
+            string latest = null, url = null;
+            var releases = J.Arr(repo, "Releases");
+            if (releases != null)
+                foreach (var r in releases)
+                    if (J.Str(r, "Id") == id) { latest = J.Str(r, "Version"); url = J.Str(r, "DownloadUrl"); }
+            if (latest == null || url == null) { state = State.UpToDate; message = "저장소에 이 모드 정보가 없어요"; return; }
+            if (Compare(latest, cur) <= 0)
+            {
+                state = State.UpToDate;
+                message = "최신 버전이에요 (v" + cur + ") · " + DateTime.Now.ToString("HH:mm:ss") + " 확인";
+                Main.Log("업데이트 확인: 최신 (저장소 v" + latest + ", 지금 v" + cur + ")");
+                return;
+            }
+            availableVersion = latest;
+            availableUrl = url;
+            state = State.Available;
+            message = "새 버전 v" + latest + " 이 있어요 (지금 v" + cur + ")";
+            Main.Log("Update available: " + latest);
+        }
+
+        static void Download()
+        {
+            string latest = availableVersion;
+            state = State.Downloading;
+            message = "v" + latest + " 받는 중…";
+            byte[] zip = Fetch(availableUrl);
+
+            using (var za = new ZipArchive(new MemoryStream(zip), ZipArchiveMode.Read))
+            {
+                // zip 안 Info.json 버전이 예고된 버전과 같은지 (GitHub 캐시 때문에 예전 zip일 수 있음)
+                string zipVersion = null;
+                foreach (var e in za.Entries)
+                    if (Rel(e.FullName) == "Info.json")
+                        using (var sr = new StreamReader(e.Open())) zipVersion = J.Str(Json.Parse(sr.ReadToEnd()), "Version");
+                if (zipVersion != latest)
+                {
+                    state = State.Available;
+                    message = "GitHub에 올라간 직후라 아직 예전 파일이 받아져요. 1~3분 뒤 [업데이트]를 다시 눌러 주세요";
+                    return;
+                }
+
+                string root = Main.Mod.Path;
+                foreach (var e in za.Entries)
+                {
+                    string rel = Rel(e.FullName);
+                    if (string.IsNullOrEmpty(rel) || rel.EndsWith("/")) continue;
+                    if (UserFiles.Contains(Path.GetFileName(rel))) continue;
+                    if (rel.StartsWith("Presets/", StringComparison.OrdinalIgnoreCase)) continue; // 사용자 프리셋
+                    string dest = Path.GetFullPath(Path.Combine(root, rel.Replace('/', Path.DirectorySeparatorChar)));
+                    if (!dest.StartsWith(Path.GetFullPath(root), StringComparison.OrdinalIgnoreCase)) continue; // 폴더 밖으로 못 나가게
+                    Directory.CreateDirectory(Path.GetDirectoryName(dest));
+                    string tmp = dest + ".tmp";
+                    using (var src = e.Open())
+                    using (var fs = File.Create(tmp)) src.CopyTo(fs);
+                    if (File.Exists(dest))
+                    {
+                        if (dest.EndsWith(".dll", StringComparison.OrdinalIgnoreCase))
+                        {
+                            // 실행 중인 dll은 덮어쓸 수 없어서 이름을 바꿔 비켜요. .old는 다음 실행 때 지워요
+                            string old = dest + ".old";
+                            if (File.Exists(old)) File.Delete(old);
+                            File.Move(dest, old);
+                        }
+                        else File.Delete(dest);
+                    }
+                    File.Move(tmp, dest);
+                }
+            }
+            readyVersion = latest;
+            toastUntil = -1;
+            state = State.Ready;
+            message = "v" + latest + " 업데이트 준비됨. 재시작하면 적용돼요";
+            Main.Log("Update ready: " + latest);
+        }
+
+        /// <summary>zip 안 경로에서 맨 앞 모드 폴더 이름을 떼요 ("DMNoteKeyViewer/Info.json" → "Info.json").</summary>
+        static string Rel(string full)
+        {
+            full = full.Replace('\\', '/');
+            int i = full.IndexOf('/');
+            return i < 0 ? full : full.Substring(i + 1);
+        }
+
+        // ── 재시작 ──
+        static bool HasUnsavedLevel()
+        {
+            try
+            {
+                foreach (var asm in AppDomain.CurrentDomain.GetAssemblies())
+                {
+                    if (asm.GetName().Name != "Assembly-CSharp") continue;
+                    var t = asm.GetType("scnEditor");
+                    if (t == null) return false;
+                    const BindingFlags F = BindingFlags.Public | BindingFlags.NonPublic;
+                    object inst = null;
+                    var fi = t.GetField("instance", F | BindingFlags.Static);
+                    if (fi != null) inst = fi.GetValue(null);
+                    if (inst is UnityEngine.Object && (UnityEngine.Object)inst == null) return false;
+                    if (inst == null) return false;
+                    var f = t.GetField("unsavedChanges", F | BindingFlags.Instance);
+                    if (f != null && f.GetValue(inst) is bool) return (bool)f.GetValue(inst);
+                    var p = t.GetProperty("unsavedChanges", F | BindingFlags.Instance);
+                    if (p != null && p.GetValue(inst, null) is bool) return (bool)p.GetValue(inst, null);
+                }
+            }
+            catch (Exception) { }
+            return false;
+        }
+
+        /// <summary>true면 경고 중 (4초 안에 한 번 더 누르면 진행).</summary>
+
+        /// <summary>
+        /// 게임 재시작. 저장 안 한 레벨이 있어도 강제로 (게임이 종료를 막으면 프로세스를 끝내요).
+        /// 도우미 PowerShell: 게임이 3초 안에 안 꺼지면 강제 종료 → 꺼지면 Steam으로 다시 켜기.
+        /// </summary>
+        public static void Restart()
+        {
+            int pid = Process.GetCurrentProcess().Id;
+            try
+            {
+                string cmd = "$p = Get-Process -Id " + pid + " -ErrorAction SilentlyContinue; " +
+                             "if ($p) { if (-not $p.WaitForExit(3000)) { Stop-Process -Id " + pid + " -Force -ErrorAction SilentlyContinue; $p.WaitForExit(5000) | Out-Null } }; " +
+                             "Start-Sleep -Milliseconds 500; Start-Process 'steam://rungameid/977950'";
+                var psi = new ProcessStartInfo("powershell.exe", "-NoProfile -WindowStyle Hidden -Command \"" + cmd + "\"")
+                { UseShellExecute = false, CreateNoWindow = true };
+                Process.Start(psi);
+            }
+            catch (Exception e) { Main.Log("Restart helper failed: " + e.Message); }
+            Main.SaveSettings();
+            if (HasUnsavedLevel())
+            {
+                // 게임이 "저장 안 한 레벨" 때문에 종료를 막으니 바로 끝내요
+                try { Process.GetCurrentProcess().Kill(); } catch (Exception) { }
+            }
+            Application.Quit();
+        }
+
+        // ── 화면 알림 (준비되면 오른쪽 위에 잠깐) ──
+        static double toastUntil = -1;  // 상태가 바뀌면 다시 띄워요
+        static GUIStyle toastBox, toastText, toastBtn;
+
+        public static void DrawToast()
+        {
+            bool avail = state == State.Available || state == State.Downloading;
+            if (state != State.Ready && !avail) { toastUntil = -1; return; }
+            if (toastUntil < 0) toastUntil = InputHook.Now + 15.0;
+            if (InputHook.Now > toastUntil) return;
+            if (toastBox == null)
+            {
+                toastBox = new GUIStyle(GUI.skin.box);
+                toastText = new GUIStyle(GUI.skin.label) { fontSize = 14, wordWrap = true };
+                toastText.normal.textColor = new Color(0.95f, 0.95f, 0.97f, 1);
+                toastBtn = new GUIStyle(GUI.skin.button) { fontSize = 13 };
+            }
+            float x = Screen.width - 340, y = 20;
+            GUI.Box(new Rect(x, y, 320, 82), GUIContent.none, toastBox);
+            string title = state == State.Ready ? "DM Note 키뷰어 v" + readyVersion + " 업데이트 준비됨"
+                : state == State.Downloading ? "DM Note 키뷰어 v" + availableVersion + " 받는 중…"
+                : "DM Note 키뷰어 새 버전 v" + availableVersion + " 이 있어요";
+            GUI.Label(new Rect(x + 12, y + 8, 296, 36), title, toastText);
+            if (state == State.Ready)
+            {
+                if (GUI.Button(new Rect(x + 12, y + 46, 110, 26), "재시작", toastBtn)) Restart();
+            }
+            else if (state == State.Available)
+            {
+                if (GUI.Button(new Rect(x + 12, y + 46, 110, 26), "업데이트", toastBtn)) DownloadAsync();
+            }
+            if (GUI.Button(new Rect(x + 130, y + 46, 80, 26), "나중에", toastBtn)) toastUntil = 0;
+        }
+    }
+}

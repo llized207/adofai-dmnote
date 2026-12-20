@@ -1,0 +1,434 @@
+// DM Note 키뷰어 (얼불춤 UMM 모드) - Copyright (C) 2026 라이즈 llized
+// 이 파일에는 DM Note (Copyright (C) 2024 DM NOTE, GPL-3.0-only,
+// https://github.com/DmNote-App/DmNote, 커밋 d4c8a32 2026-12-17)의 코드·규칙을
+// C#으로 옮기고 고친 부분이 있어요. 수정: 2026-12-19 ~ 2026-12-20, 라이즈 llized. 자세한 건 NOTICE.md
+// SPDX-License-Identifier: GPL-3.0-only
+using System;
+using System.Collections.Generic;
+using DMNoteKeyViewer.Core;
+using UnityEngine;
+
+namespace DMNoteKeyViewer
+{
+    /// <summary>
+    /// 레이어 패널 (요소 목록·순서·숨기기), 아래 도구 막대 (지우개=초기화, 레이어, 캔버스 색, 추가),
+    /// 여러 개 고른 요소 정렬·분배.
+    /// </summary>
+    public sealed partial class EditorWindow
+    {
+        bool layerPage;
+        float layerScroll;
+
+        sealed class Layer { public int Kind, Index; public float Z; public string Name; public bool Hidden; public Dictionary<string, object> El; }
+
+        List<Layer> Layers()
+        {
+            var list = new List<Layer>();
+            for (int kind = 0; kind < 4; kind++)
+            {
+                var arr = ElemList(kind);
+                if (arr == null) continue;
+                for (int i = 0; i < arr.Count; i++)
+                {
+                    var el = arr[i] as Dictionary<string, object>;
+                    if (el == null) continue;
+                    list.Add(new Layer
+                    {
+                        Kind = kind, Index = i, El = el,
+                        Z = J.Num(el, "zIndex", kind == 0 ? i : 0),
+                        Hidden = J.Bool(el, "hidden", false),
+                        Name = LayerName(kind, i, el),
+                    });
+                }
+            }
+            // 위에 그려지는 것이 위로
+            list.Sort((a, b) =>
+            {
+                int c = b.Z.CompareTo(a.Z);
+                if (c != 0) return c;
+                c = b.Kind.CompareTo(a.Kind);
+                return c != 0 ? c : b.Index.CompareTo(a.Index);
+            });
+            return list;
+        }
+
+        string LayerName(int kind, int i, Dictionary<string, object> el)
+        {
+            string ln = J.Str(el, "layerName");
+            if (!string.IsNullOrEmpty(ln)) return ln;
+            if (kind == 1) return StatsTracker.Label(J.Str(el, "statType", "kps"));
+            if (kind == 2) return "스프라이트 " + (i + 1);
+            if (kind == 3) return "캠 " + (i + 1);
+            var keys = J.Arr(J.Obj(ov.CurrentPreset.Root, "keys"), Tab);
+            object slot = keys != null && i < keys.Count ? keys[i] : null;
+            var s = slot as string;
+            if (s != null) return s.Trim().Length > 0 ? KeyLabels.Display(s.Trim().ToUpperInvariant()) : "빈 키";
+            var m = J.Arr(slot, "keys");
+            if (m != null && m.Count > 0) return KeyLabels.Display(Convert.ToString(m[0]).ToUpperInvariant()) + " 외 " + (m.Count - 1);
+            return "빈 키";
+        }
+
+        /// <summary>목록 순서대로 zIndex를 다시 매기고 i번과 j번을 바꿔요.</summary>
+        void SwapLayers(List<Layer> list, int i, int j)
+        {
+            if (i < 0 || j < 0 || i >= list.Count || j >= list.Count) return;
+            var t = list[i]; list[i] = list[j]; list[j] = t;
+            for (int k = 0; k < list.Count; k++) list[k].El["zIndex"] = (double)(list.Count - 1 - k);
+            Changed(false);
+        }
+
+        int canvasTab;                 // 0 레이어, 1 그리드
+        int layerPress = -1;           // 누른 줄 (목록 번호)
+        bool layerDragging;
+        float layerPressY, layerDropAt = -1;
+
+        /// <summary>목록에서 from 줄을 to 자리로 옮기고 zIndex를 다시 매겨요 (위 = 앞).</summary>
+        void MoveLayer(List<Layer> list, int from, int to)
+        {
+            if (from < 0 || from >= list.Count) return;
+            to = Mathf.Clamp(to, 0, list.Count);
+            if (to == from || to == from + 1) return;
+            var L = list[from];
+            list.RemoveAt(from);
+            if (to > from) to--;
+            list.Insert(to, L);
+            for (int k = 0; k < list.Count; k++) list[k].El["zIndex"] = (double)(list.Count - 1 - k);
+            Changed(false);
+        }
+
+        /// <summary>캔버스 패널 (아무것도 안 골랐을 때): 레이어 / 그리드.</summary>
+        void DrawLayerPage(Event e)
+        {
+            Ui.Text(Ui.R(675 + DX, 42, 120, 22), "캔버스", 14, Ui.Value, TextAnchor.MiddleLeft, true);
+            var lr = Ui.R(842 + DX, 42, 22, 22);
+            if (selKind >= 0)
+            {
+                // 고른 요소가 있으면 속성으로 돌아가기
+                Ui.IconAt(Ui.R(845 + DX, 45, 16, 16), "sliders", Ui.Hover(lr) ? Ui.Value : Ui.Icon);
+                if (Ui.Click(lr)) { layerPage = false; return; }
+            }
+            Ui.IconAt(Ui.R(872 + DX, 45, 16, 16), "panel", Ui.Icon);
+            if (Ui.Click(Ui.R(869 + DX, 42, 22, 22))) { panelOpen = false; layerPage = false; return; }
+
+            // 탭
+            Ui.Box(Ui.R(674 + DX, 74, 216, 30), Ui.Card, 8);
+            for (int i = 0; i < 2; i++)
+            {
+                var r = Ui.R(676 + DX + i * 106, 76, 106, 26);
+                bool on = i == canvasTab;
+                if (on) Ui.Box(r, Ui.TabSel, 6, Ui.TabSelBorder, 1);
+                Ui.Text(r, i == 0 ? "레이어" : "그리드", 12, on ? Ui.Value : Ui.Label, TextAnchor.MiddleCenter, on);
+                if (Ui.Click(r)) { CommitEditIfAny(); canvasTab = i; }
+            }
+            if (canvasTab == 1) { DrawGridTab(e); return; }
+
+            var list = Layers();
+            float top = 112;
+            var box = Ui.R(674 + DX, top, 216, BarY - top - 8);
+            float rowH = 30, viewH = BarY - top - 8;
+            float contentH = list.Count * rowH + 4;
+            if (e.type == EventType.ScrollWheel && box.Contains(e.mousePosition) && !Ui.Blocked)
+            {
+                layerScroll = Mathf.Clamp(layerScroll + e.delta.y * 18f, 0, Mathf.Max(0, contentH - viewH));
+                e.Use();
+            }
+            layerScroll = Mathf.Clamp(layerScroll, 0, Mathf.Max(0, contentH - viewH));
+            GUI.BeginClip(box);
+            float saveOx = Ui.Ox, saveOy = Ui.Oy;
+            Ui.Ox = wx - box.x;
+            Ui.Oy = wy - box.y - layerScroll * K;
+            clipOrigin = new Vector2(box.x, box.y);
+            var m = e.mousePosition; // 클립 안 좌표
+            bool inView = m.y >= 0 && m.y <= box.height && m.x >= 0 && m.x <= box.width;
+            float y = top;
+            if (list.Count == 0) Ui.Text(Ui.R(678 + DX, y, 208, 30), "레이어 없음", 12, Ui.Dim, TextAnchor.MiddleCenter);
+
+            // 끌어서 순서 바꾸기
+            if (layerPress >= 0 && e.type == EventType.MouseDrag)
+            {
+                if (Mathf.Abs(m.y - layerPressY) > 4 * K) layerDragging = true;
+                if (layerDragging)
+                {
+                    float rel = (m.y / K + layerScroll - 0) ; // 클립 안 디자인 좌표
+                    layerDropAt = Mathf.Clamp(Mathf.Round(rel / rowH), 0, list.Count);
+                    // 가장자리면 저절로 스크롤
+                    if (m.y < 12 * K) layerScroll = Mathf.Max(0, layerScroll - 6);
+                    else if (m.y > box.height - 12 * K) layerScroll = Mathf.Min(Mathf.Max(0, contentH - viewH), layerScroll + 6);
+                }
+                e.Use();
+            }
+            if (layerPress >= 0 && (e.type == EventType.MouseUp || e.rawType == EventType.MouseUp))
+            {
+                if (layerDragging && layerDropAt >= 0) MoveLayer(list, layerPress, (int)layerDropAt);
+                else if (layerPress < list.Count)
+                {
+                    var L = list[layerPress];
+                    if (e.control || e.command) ToggleSelect(L.Kind, L.Index);
+                    else SelectSingle(L.Kind, L.Index);
+                }
+                layerPress = -1; layerDragging = false; layerDropAt = -1;
+                if (e.type == EventType.MouseUp) e.Use();
+                list = Layers();
+            }
+
+            for (int i = 0; i < list.Count; i++)
+            {
+                var L = list[i];
+                var r = Ui.R(678 + DX, y, 208, rowH - 2);
+                if (r.yMax >= 0 && r.y <= box.height)
+                {
+                    int enc = Enc(L.Kind, L.Index);
+                    bool on = (Multi && sel.Contains(enc)) || (!Multi && selKind == L.Kind && selIndex == L.Index);
+                    bool dragged = layerDragging && i == layerPress;
+                    bool hov = !layerDragging && inView && r.Contains(m);
+                    if (on) Ui.Box(r, Ui.Hex("#3a2f5c"), 6);
+                    else if (hov || dragged) Ui.Box(r, Ui.Hex("#28282b"), 6);
+                    string icon = L.Kind == 3 ? "cam" : L.Kind == 2 ? "image" : L.Kind == 1 ? "stat" : "keycap";
+                    var col = L.Hidden ? Ui.Hex("#5a5a5e") : Ui.Icon;
+                    Ui.IconAt(Ui.R(686 + DX, y + 7.5f, 13, 13), icon, col);
+                    Ui.Text(Ui.R(708 + DX, y, 140, rowH - 2), L.Name, 12, L.Hidden ? Ui.Dim : Ui.Value, TextAnchor.MiddleLeft, on);
+                    // 눈: 숨긴 것은 늘, 나머지는 마우스를 올렸을 때
+                    var eye = Ui.R(858 + DX, y + 4, 22, 20);
+                    if (L.Hidden || hov || on)
+                    {
+                        Ui.IconAt(Ui.R(862 + DX, y + 6, 15, 15), "eye", L.Hidden ? Ui.Hex("#5a5a5e") : Ui.Icon);
+                        if (L.Hidden) Ui.Fill(Ui.R(861 + DX, y + 13, 17, 1.4f), Ui.Hex("#9a9aa0"));
+                    }
+                    if (inView && !layerDragging && e.type == EventType.MouseDown && e.button == 0 && r.Contains(m))
+                    {
+                        if (eye.Contains(m) && (L.Hidden || hov || on))
+                        {
+                            L.El["hidden"] = !L.Hidden;
+                            if (!L.Hidden && selKind == L.Kind && selIndex == L.Index) selKind = -1;
+                            Changed(false);
+                        }
+                        else { CommitEditIfAny(); layerPress = i; layerPressY = m.y; layerDragging = false; }
+                        e.Use();
+                    }
+                }
+                y += rowH;
+            }
+            // 놓을 자리 선
+            if (layerDragging && layerDropAt >= 0)
+            {
+                float ly = top + layerDropAt * rowH - 1;
+                Ui.Fill(Ui.R(678 + DX, ly - 1, 208, 2), Ui.Accent);
+            }
+            Ui.Ox = saveOx; Ui.Oy = saveOy;
+            GUI.EndClip();
+            clipOrigin = Vector2.zero;
+        }
+
+        float gridScroll;
+
+        void DrawGridTab(Event e)
+        {
+            var s = settings;
+            var cards = new List<CardDef>();
+            var a = new CardDef();
+            a.Rows.Add(new Row { Kind = RK.Number, Id = "gsnap", Label = "그리드 스냅 크기", Suffix = "px", GetN = () => s.GridSnap, SetN = v => { s.GridSnap = Mathf.Clamp(Mathf.Round(v), 0, 100); Main.SaveSettings(); } });
+            a.Rows.Add(new Row { Kind = RK.Number, Id = "uiscale", Label = "편집 창 크기", Suffix = "%", GetN = () => Mathf.Round(s.EditorScale * 100), SetN = v => { s.EditorScale = Mathf.Clamp(Mathf.Round(v), 50, 150) / 100f; Main.SaveSettings(); } });
+            a.Rows.Add(new Row { Kind = RK.Number, Id = "omargin", Label = "오버레이 여백", Suffix = "px", GetN = () => s.OverlayMargin, SetN = v => { s.OverlayMargin = Mathf.Clamp(Mathf.Round(v), 0, 300); Main.SaveSettings(); } });
+            cards.Add(a);
+            var b = new CardDef();
+            b.Rows.Add(new Row { Kind = RK.Toggle, Label = "미니맵 표시", GetB = () => s.ShowMinimap, SetB = v => { s.ShowMinimap = v; Main.SaveSettings(); } });
+            cards.Add(b);
+            var c = new CardDef();
+            c.Rows.Add(new Row { Kind = RK.Toggle, Label = "정렬 가이드", GetB = () => s.AlignGuide, SetB = v => { s.AlignGuide = v; Main.SaveSettings(); } });
+            c.Rows.Add(new Row { Kind = RK.Toggle, Label = "간격 일치 가이드", GetB = () => s.SpacingGuide, SetB = v => { s.SpacingGuide = v; Main.SaveSettings(); } });
+            c.Rows.Add(new Row { Kind = RK.Toggle, Label = "크기 일치 가이드", GetB = () => s.SizeGuide, SetB = v => { s.SizeGuide = v; Main.SaveSettings(); } });
+            cards.Add(c);
+            // 창이 작으면 스크롤 (패널 밖으로 넘치지 않게 잘라요)
+            float top = 112;
+            var box = Ui.R(670 + DX, top, 224, BarY - top - 6);
+            float contentH = 0;
+            foreach (var card in cards) contentH += card.Rows.Count * 32 + 8 + 10;
+            contentH += 40;
+            float viewH = BarY - top - 6;
+            if (e.type == EventType.ScrollWheel && box.Contains(e.mousePosition) && !Ui.Blocked)
+            {
+                gridScroll = Mathf.Clamp(gridScroll + e.delta.y * 18f, 0, Mathf.Max(0, contentH - viewH));
+                e.Use();
+            }
+            gridScroll = Mathf.Clamp(gridScroll, 0, Mathf.Max(0, contentH - viewH));
+            GUI.BeginClip(box);
+            float saveOx = Ui.Ox, saveOy = Ui.Oy;
+            Ui.Ox = wx - box.x;
+            Ui.Oy = wy - box.y - gridScroll * K;
+            clipOrigin = new Vector2(box.x, box.y);
+            float y = top;
+            foreach (var card in cards)
+            {
+                float h = card.Rows.Count * 32 + 8;
+                Ui.Box(Ui.R(674 + DX, y, 216, h), Ui.Card, 9);
+                float ry = y + 4;
+                foreach (var row in card.Rows) { DrawRow(row, 674 + DX, ry, 216, null); ry += 32; }
+                y += h + 10;
+            }
+            Ui.Text(Ui.R(678 + DX, y, 208, 30), "오버레이 여백 = 화면 가장자리와의 거리", 10.5f, Ui.Dim);
+            Ui.Ox = saveOx; Ui.Oy = saveOy;
+            GUI.EndClip();
+            clipOrigin = Vector2.zero;
+        }
+
+        // ── 아래 도구 ──
+        void ToolClick(int i, Rect r)
+        {
+            switch (i)
+            {
+                case 1: // 지우개: 초기화
+                    {
+                        var opts = Opts("카운터 초기화 (지금 탭)", "counts", "탭 초기화 (모든 요소 지우기)", "tab");
+                        float h = (opts.Count * 28 + 8) * K, w = 220 * K;
+                        OpenDropdown(new Rect(r.x, r.y - h - 4 * K, w, h), opts, v =>
+                        {
+                            if (v == "counts") { ov.ResetCounts(); Toast("카운터를 초기화했어요"); }
+                            else
+                            {
+                                var c = Opts("정말 지울까요? (Ctrl+Z로 되돌릴 수 있어요)", "", "지우기", "yes");
+                                OpenDropdown(new Rect(r.x, r.y - (c.Count * 28 + 8) * K - 4 * K, 280 * K, (c.Count * 28 + 8) * K), c, v2 =>
+                                {
+                                    if (v2 != "yes") return;
+                                    for (int kind = 0; kind < 4; kind++) { var arr = ElemList(kind); if (arr != null) arr.Clear(); }
+                                    var keys = J.Arr(J.Obj(ov.CurrentPreset.Root, "keys"), Tab);
+                                    if (keys != null) keys.Clear();
+                                    selKind = -1; sel.Clear();
+                                    Changed(false);
+                                    Toast("탭을 비웠어요");
+                                });
+                            }
+                        });
+                        break;
+                    }
+                case 2: // 레이어
+                    layerPage = !layerPage;
+                    if (layerPage) { panelOpen = true; fontPage = false; CloseSub(); }
+                    break;
+                case 3: // 캔버스 색 (배경색)
+                    {
+                        var root = ov.CurrentPreset.Root;
+                        var row = new Row
+                        {
+                            Kind = RK.ColorRow, Label = "캔버스 색상",
+                            Acc = _ => CAcc.Custom(
+                                () => Css.ParseOr(J.Str(root, "backgroundColor"), new RGBA(0, 0, 0, 0)),
+                                c => { root["backgroundColor"] = ColorString(c); Changed(false); }),
+                        };
+                        OpenColorPicker(r, row);
+                        popRect.x = Mathf.Clamp(r.x, wx, wx + (WW - PW) * K);
+                        popRect.y = r.y - popRect.height - 6 * K;
+                        if (!settings.ShowBackground) Toast("게임 화면에 보이려면 [표시] 탭 '배경색'을 켜 주세요");
+                        break;
+                    }
+                case 4: // 추가
+                    {
+                        var opts = Opts("키 추가", "key", "KPS 칸 추가", "stat", "스프라이트 추가 (이미지 고르기)", "sprite", "캠 추가", "cam");
+                        float h = (opts.Count * 28 + 8) * K, w = 230 * K;
+                        float cx = viewX + canvasRect.width / 2 / Z, cy = viewY + (BarY - TitleH) * K / 2 / Z;
+                        OpenDropdown(new Rect(r.x, r.y - h - 4 * K, w, h), opts, v =>
+                        {
+                            if (v == "key") AddKey(cx, cy);
+                            else if (v == "stat") AddStat(cx, cy);
+                            else if (v == "cam") AddCam(cx, cy);
+                            else AddSprite(cx, cy);
+                        });
+                        break;
+                    }
+            }
+        }
+
+        void AddCam(float cx, float cy)
+        {
+            var list = EnsureArr("camPositions");
+            float w = 320, h = 180;
+            float maxZ = 0;
+            foreach (var L in Layers()) maxZ = Mathf.Max(maxZ, L.Z);
+            list.Add(new Dictionary<string, object>
+            {
+                { "id", Guid.NewGuid().ToString() },
+                { "dx", Round(cx - w / 2) }, { "dy", Round(cy - h / 2) }, { "width", (double)w }, { "height", (double)h },
+                { "rotation", 0.0 }, { "hidden", false }, { "zIndex", (double)(maxZ + 1) },
+                { "device", "" },
+                { "cropLeft", 0.0 }, { "cropRight", 0.0 }, { "cropTop", 0.0 }, { "cropBottom", 0.0 },
+                { "flipX", false }, { "flipY", false },
+            });
+            SelectSingle(3, list.Count - 1);
+            panelOpen = true; layerPage = false;
+            Changed(false);
+            Toast(CamManager.DeviceNames().Length == 0 ? "캠을 추가했어요 (연결된 캠이 없어요)" : "캠을 추가했어요. 편집 중엔 한 장면만 보여요");
+        }
+
+        void AddSprite(float cx, float cy)
+        {
+            PickImageFile((reference, iw, ih) =>
+            {
+                var list = EnsureArr("spritePositions");
+                float w = 100, h = iw > 0 ? Mathf.Round(100f * ih / iw) : 100;
+                float maxZ = 0;
+                foreach (var L in Layers()) maxZ = Mathf.Max(maxZ, L.Z);
+                list.Add(new Dictionary<string, object>
+                {
+                    { "id", Guid.NewGuid().ToString() },
+                    { "dx", Round(cx - w / 2) }, { "dy", Round(cy - h / 2) }, { "width", (double)w }, { "height", (double)h },
+                    { "rotation", 0.0 }, { "hidden", false }, { "zIndex", (double)(maxZ + 1) },
+                    { "baseImage", reference },
+                    { "referenceNaturalSize", new Dictionary<string, object> { { "source", reference }, { "width", (double)iw }, { "height", (double)ih } } },
+                    { "pivot", new Dictionary<string, object> { { "x", 0.5 }, { "y", 0.5 } } },
+                    { "idleTransform", new Dictionary<string, object> { { "x", 0.0 }, { "y", 0.0 }, { "rotation", 0.0 }, { "scale", 1.0 } } },
+                    { "poses", new List<object>() },
+                    { "activation", "whileHeld" }, { "pressDurationMs", 300.0 }, { "transitionMs", 0.0 },
+                    { "transitionEasing", "cubic-bezier(0.4, 0, 0.2, 1)" },
+                });
+                SelectSingle(2, list.Count - 1);
+                panelOpen = true; layerPage = false;
+                Changed(false);
+                Toast("스프라이트를 추가했어요");
+            });
+        }
+
+        // ── 정렬·분배 (여러 개 선택) ──
+        void Align(string how)
+        {
+            var items = new List<Dictionary<string, object>>();
+            foreach (var e in sel) { var el = ElAt(e); if (el != null) items.Add(el); }
+            if (items.Count < 2) return;
+            float minX = float.MaxValue, minY = float.MaxValue, maxX = float.MinValue, maxY = float.MinValue;
+            foreach (var el in items)
+            {
+                float x = J.Num(el, "dx", 0), y = J.Num(el, "dy", 0), w = J.Num(el, "width", 60), h = J.Num(el, "height", 60);
+                minX = Mathf.Min(minX, x); minY = Mathf.Min(minY, y); maxX = Mathf.Max(maxX, x + w); maxY = Mathf.Max(maxY, y + h);
+            }
+            if (how == "dh" || how == "dv")
+            {
+                bool hz = how == "dh";
+                if (items.Count < 3) { Toast("분배는 3개 이상 골라야 해요"); return; }
+                items.Sort((a, b) => (hz ? J.Num(a, "dx", 0) + J.Num(a, "width", 60) / 2 : J.Num(a, "dy", 0) + J.Num(a, "height", 60) / 2)
+                    .CompareTo(hz ? J.Num(b, "dx", 0) + J.Num(b, "width", 60) / 2 : J.Num(b, "dy", 0) + J.Num(b, "height", 60) / 2));
+                float total = 0;
+                foreach (var el in items) total += hz ? J.Num(el, "width", 60) : J.Num(el, "height", 60);
+                float gap = ((hz ? maxX - minX : maxY - minY) - total) / (items.Count - 1);
+                float pos = hz ? minX : minY;
+                foreach (var el in items)
+                {
+                    el[hz ? "dx" : "dy"] = Round(pos);
+                    pos += (hz ? J.Num(el, "width", 60) : J.Num(el, "height", 60)) + gap;
+                }
+            }
+            else
+                foreach (var el in items)
+                {
+                    float w = J.Num(el, "width", 60), h = J.Num(el, "height", 60);
+                    switch (how)
+                    {
+                        case "l": el["dx"] = Round(minX); break;
+                        case "ch": el["dx"] = Round((minX + maxX) / 2 - w / 2); break;
+                        case "r": el["dx"] = Round(maxX - w); break;
+                        case "t": el["dy"] = Round(minY); break;
+                        case "cv": el["dy"] = Round((minY + maxY) / 2 - h / 2); break;
+                        case "b": el["dy"] = Round(maxY - h); break;
+                    }
+                }
+            Changed(false);
+        }
+    }
+}

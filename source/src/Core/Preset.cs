@@ -1,0 +1,408 @@
+// DM Note 키뷰어 (얼불춤 UMM 모드) - Copyright (C) 2026 라이즈 llized
+// 이 파일에는 DM Note (Copyright (C) 2024 DM NOTE, GPL-3.0-only,
+// https://github.com/DmNote-App/DmNote, 커밋 d4c8a32 2026-12-17)의 코드·규칙을
+// C#으로 옮기고 고친 부분이 있어요. 수정: 2026-12-19 ~ 2026-12-20, 라이즈 llized. 자세한 건 NOTICE.md
+// SPDX-License-Identifier: GPL-3.0-only
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+
+namespace DMNoteKeyViewer.Core
+{
+    public sealed class TabInfo
+    {
+        public string Id;
+        public string Name;
+    }
+
+    public sealed class NoteSettings
+    {
+        public float Speed = 400f;
+        public float TrackHeight = 300f;
+        public float FadeTopPx = 50f;
+        // 고급 (DM Note noteSettings와 같은 이름)
+        public bool DelayedNote;               // delayedNoteEnabled: 단노트 길이 일관성 유지
+        public float ShortNoteThresholdMs = 50; // shortNoteThresholdMs: 단노트 구분 시간
+        public float ShortNoteMinLengthPx = 30; // shortNoteMinLengthPx: 단노트 최소 길이
+        public float KeyDisplayDelayMs;        // keyDisplayDelayMs: 키 표시 지연
+
+        public static NoteSettings Parse(object o)
+        {
+            var n = new NoteSettings();
+            if (o == null) return n;
+            n.Speed = Clamp(J.Num(o, "speed", 400f), 70f, 9999f);
+            n.TrackHeight = Clamp(J.Num(o, "trackHeight", 300f), 20f, 2000f);
+            n.FadeTopPx = Clamp(J.Num(o, "fadeTopPx", 50f), 0f, 500f);
+            n.DelayedNote = J.Bool(o, "delayedNoteEnabled", false);
+            n.ShortNoteThresholdMs = Clamp(J.Num(o, "shortNoteThresholdMs", 50f), 0f, 2000f);
+            n.ShortNoteMinLengthPx = Clamp(J.Num(o, "shortNoteMinLengthPx", 30f), 1f, 9999f);
+            n.KeyDisplayDelayMs = Clamp(J.Num(o, "keyDisplayDelayMs", 0f), 0f, 30000f);
+            return n;
+        }
+
+        /// <summary>DM Note noteLengthPolicy: 단노트 최소 길이(ms).</summary>
+        public static double MinLengthMs(float minPx, float trackHeight, float speed)
+        {
+            float px = Math.Min(minPx, trackHeight);
+            return px <= 0 || speed <= 0 ? 0 : px * 1000.0 / speed;
+        }
+
+        /// <summary>노트가 나타나기까지의 지연 (ms).</summary>
+        public static double DisplayDelayMs(double minLengthMs, double thresholdMs) { return thresholdMs > minLengthMs ? (thresholdMs - minLengthMs) / 2 : 0; }
+
+        /// <summary>누른 시간(ms) → 그릴 노트 길이(ms). 짧으면 최소 길이, 길면 그대로, 사이는 부드럽게.</summary>
+        public static double NoteLengthMs(double holdMs, double minLengthMs, double thresholdMs)
+        {
+            double d = DisplayDelayMs(minLengthMs, thresholdMs);
+            double constantEnd = minLengthMs + d, ramp = thresholdMs - constantEnd;
+            if (thresholdMs <= minLengthMs) return Math.Max(minLengthMs, holdMs);
+            if (holdMs <= constantEnd) return minLengthMs;
+            if (holdMs >= thresholdMs) return holdMs;
+            double p = (holdMs - constantEnd) / ramp;
+            double sm = 3 * p * p - 2 * p * p * p;
+            return holdMs - d + d * sm;
+        }
+
+        /// <summary>'자동 계산' 추천 키 표시 지연 (ms).</summary>
+        public double RecommendedKeyDelayMs()
+        {
+            double travel = TrackHeight / Speed * 1000.0;
+            double minMs = MinLengthMs(ShortNoteMinLengthPx, TrackHeight, Speed);
+            return Math.Round(DelayedNote ? travel + DisplayDelayMs(minMs, ShortNoteThresholdMs) : travel);
+        }
+
+        private static float Clamp(float v, float a, float b) { return v < a ? a : (v > b ? b : v); }
+    }
+
+    public sealed class EmbeddedResource
+    {
+        public string Id;
+        public string Extension;
+        byte[] data;
+        string b64;
+        readonly object gate = new object();
+
+        /// <summary>파일 바이트. 프리셋에서 읽은 것은 처음 쓸 때 base64를 풀어요 (안 쓰는 이미지는 안 풀어서 빠르게).</summary>
+        public byte[] Data
+        {
+            get
+            {
+                if (data != null) return data;
+                lock (gate)
+                {
+                    if (data == null && b64 != null)
+                    {
+                        try { data = Convert.FromBase64String(b64); } catch (FormatException) { data = new byte[0]; }
+                        b64 = null;
+                    }
+                    return data;
+                }
+            }
+            set { data = value; }
+        }
+
+        public static EmbeddedResource Lazy(string id, string ext, string base64)
+        {
+            return new EmbeddedResource { Id = id, Extension = ext, b64 = base64 };
+        }
+    }
+
+    /// <summary>키 칸 하나 (keys[tab][i] + keyPositions[tab][i]).</summary>
+    public sealed class KeyElement
+    {
+        public int Index;
+        public string Id;
+        /// <summary>이 칸에 묶인 키 이름들 (대문자). 비어 있으면 패널용 키.</summary>
+        public readonly List<string> Names = new List<string>();
+        public float X, Y, W, H, Rotation;
+        public float Z;
+        public bool Hidden;
+        /// <summary>keyPositions 원본 객체.</summary>
+        public Dictionary<string, object> Raw;
+
+        public bool HasName { get { return Names.Count > 0; } }
+        /// <summary>동시 입력 (match: "all"): 묶인 키를 모두 눌러야 눌림.</summary>
+        public bool MatchAll;
+
+        /// <summary>노트를 가지는 키인지 (이름이 있고 noteEffectEnabled가 false가 아님).</summary>
+        public bool HasNotes { get { return HasName && J.Bool(Raw, "noteEffectEnabled", true); } }
+    }
+
+    /// <summary>스프라이트·통계 요소는 2단계에서 그려요. 지금은 좌표 정리에만 써요.</summary>
+    public sealed class BoxElement
+    {
+        public float X, Y, W, H, Rotation, Z;
+        public Dictionary<string, object> Raw;
+    }
+
+    public sealed class TabLayout
+    {
+        public string TabId;
+        public readonly List<KeyElement> Keys = new List<KeyElement>();
+        public readonly List<BoxElement> Sprites = new List<BoxElement>();
+        public readonly List<BoxElement> Stats = new List<BoxElement>();
+        /// <summary>좌표 정리 뒤 요소들이 차지하는 크기 (원래 px).</summary>
+        public float Width, Height;
+        /// <summary>좌표 정리에서 뺀 값 (원래 좌표 − 이 값 = 정리된 좌표).</summary>
+        public float OffsetX, OffsetY;
+    }
+
+    public sealed class Preset
+    {
+        public Dictionary<string, object> Root;
+        public string SelectedKeyType;
+        public readonly List<TabInfo> Tabs = new List<TabInfo>();
+        public RGBA? Background;
+        public NoteSettings Notes = new NoteSettings();
+        public readonly Dictionary<string, EmbeddedResource> Images = new Dictionary<string, EmbeddedResource>();
+        public readonly Dictionary<string, EmbeddedResource> Sounds = new Dictionary<string, EmbeddedResource>();
+
+        public const string ImagePrefix = "dmnote-local-image://";
+        public const string SoundPrefix = "dmnote-local-sound://";
+
+        public static Preset Load(string json)
+        {
+            return FromRoot(Json.Parse(json) as Dictionary<string, object>);
+        }
+
+        /// <summary>편집: 프리셋 안 이미지·소리 목록을 다시 읽어요 (새로 들어온 것만 더해요).</summary>
+        public void RefreshEmbedded()
+        {
+            ReadEmbedded(J.Arr(Root, "embeddedLocalImages"), "imageId", Images, true);
+            ReadEmbedded(J.Arr(Root, "embeddedLocalSounds"), "soundId", Sounds, true);
+        }
+
+        public static Preset FromRoot(Dictionary<string, object> root)
+        {
+            if (root == null) throw new FormatException("프리셋 파일의 맨 위가 JSON 객체가 아니에요");
+            var p = new Preset { Root = root };
+            p.SelectedKeyType = J.Str(root, "selectedKeyType");
+
+            string bg = J.Str(root, "backgroundColor");
+            RGBA bgc;
+            if (bg != null && Css.TryParseColor(bg, out bgc) && bgc.A > 0) p.Background = bgc;
+
+            p.Notes = NoteSettings.Parse(J.Raw(root, "noteSettings"));
+
+            ReadEmbedded(J.Arr(root, "embeddedLocalImages"), "imageId", p.Images);
+            ReadEmbedded(J.Arr(root, "embeddedLocalSounds"), "soundId", p.Sounds);
+
+            p.RefreshTabs();
+            return p;
+        }
+
+
+        /// <summary>탭 목록: keys 와 keyPositions 가 모두 배열이고 보이는 키가 하나 이상인 탭. 편집 뒤 다시 불러요.</summary>
+        /// <summary>편집 뒤: 배경색 다시 읽기.</summary>
+        public void RefreshBackground()
+        {
+            RGBA c;
+            string bg = J.Str(Root, "backgroundColor");
+            Background = bg != null && Css.TryParseColor(bg, out c) && c.A > 0 ? (RGBA?)c : null;
+        }
+
+        public void RefreshTabs()
+        {
+            var root = Root;
+            var p = this;
+            p.Tabs.Clear();
+            var names = new Dictionary<string, string>();
+            var custom = J.Arr(root, "customTabs");
+            if (custom != null)
+                foreach (var t in custom)
+                {
+                    string id = J.Str(t, "id"), name = J.Str(t, "name");
+                    if (id != null && !string.IsNullOrEmpty(name)) names[id] = name;
+                }
+
+            var keys = J.Obj(root, "keys");
+            var pos = J.Obj(root, "keyPositions");
+            if (keys != null && pos != null)
+            {
+                foreach (var kv in keys)
+                {
+                    var kl = kv.Value as List<object>;
+                    var pl = J.Arr(pos, kv.Key);
+                    if (kl == null || pl == null) continue;
+                    bool anyVisible = false;
+                    for (int i = 0; i < Math.Min(kl.Count, pl.Count); i++)
+                        if (!J.Bool(pl[i], "hidden", false)) { anyVisible = true; break; }
+                    if (!anyVisible) continue;
+                    string nm;
+                    if (!names.TryGetValue(kv.Key, out nm)) nm = DefaultTabName(kv.Key);
+                    p.Tabs.Add(new TabInfo { Id = kv.Key, Name = nm });
+                }
+            }
+            // 기본 탭(4/5/6/8버튼)은 숨겨요 — 사용자 탭이 하나라도 있으면
+            bool hasCustom = false;
+            foreach (var t in p.Tabs) if (!IsBuiltinTab(t.Id)) hasCustom = true;
+            if (hasCustom) p.Tabs.RemoveAll(t => IsBuiltinTab(t.Id));
+            // DM Note 탭 순서 (tabOrder → customTabs 순서)
+            var order = TabOrder();
+            p.Tabs.Sort((a, b) => order.IndexOf(a.Id).CompareTo(order.IndexOf(b.Id)));
+        }
+
+        public static bool IsBuiltinTab(string id) { return id == "4key" || id == "5key" || id == "6key" || id == "8key"; }
+
+        /// <summary>탭 id 순서: 4/5/6/8key, tabOrder, customTabs, keys 순.</summary>
+        public List<string> TabOrder()
+        {
+            var list = new List<string> { "4key", "5key", "6key", "8key" };
+            var to = J.Arr(Root, "tabOrder");
+            var order = new List<string>();
+            if (to != null) foreach (var o in to) { var s = o as string; if (s != null && !order.Contains(s)) order.Add(s); }
+            var custom = J.Arr(Root, "customTabs");
+            if (custom != null) foreach (var t in custom) { var id = J.Str(t, "id"); if (id != null && !order.Contains(id)) order.Add(id); }
+            var keys = J.Obj(Root, "keys");
+            if (keys != null) foreach (var k in keys.Keys) if (!order.Contains(k)) order.Add(k);
+            foreach (var s in order) if (!list.Contains(s)) list.Add(s);
+            return list;
+        }
+
+        private static string DefaultTabName(string id)
+        {
+            // "4key" → "4K"
+            if (id.EndsWith("key", StringComparison.OrdinalIgnoreCase))
+            {
+                string n = id.Substring(0, id.Length - 3);
+                int dummy;
+                if (int.TryParse(n, out dummy)) return n + "K";
+            }
+            return id;
+        }
+
+        private static void ReadEmbedded(List<object> list, string idKey, Dictionary<string, EmbeddedResource> into, bool skipExisting = false)
+        {
+            if (list == null) return;
+            foreach (var o in list)
+            {
+                string id = J.Str(o, idKey);
+                if (skipExisting && id != null && into.ContainsKey(id)) continue;
+                string b64 = J.Str(o, "dataBase64");
+                if (id == null || b64 == null) continue;
+                int comma = b64.IndexOf(',');
+                if (b64.StartsWith("data:") && comma > 0) b64 = b64.Substring(comma + 1);
+                into[id] = EmbeddedResource.Lazy(id, (J.Str(o, "extension") ?? "").TrimStart('.').ToLowerInvariant(), b64);
+            }
+        }
+
+        /// <summary>"dmnote-local-image://id" → 리소스. 다른 형식(만든 사람 PC 경로)은 null.</summary>
+        public EmbeddedResource ResolveImage(string reference)
+        {
+            if (string.IsNullOrEmpty(reference) || !reference.StartsWith(ImagePrefix)) return null;
+            EmbeddedResource r;
+            return Images.TryGetValue(reference.Substring(ImagePrefix.Length), out r) ? r : null;
+        }
+
+        public EmbeddedResource ResolveSound(string reference)
+        {
+            if (string.IsNullOrEmpty(reference) || !reference.StartsWith(SoundPrefix)) return null;
+            EmbeddedResource r;
+            return Sounds.TryGetValue(reference.Substring(SoundPrefix.Length), out r) ? r : null;
+        }
+
+        public string DefaultTabId()
+        {
+            if (SelectedKeyType != null)
+                foreach (var t in Tabs) if (t.Id == SelectedKeyType) return t.Id;
+            return Tabs.Count > 0 ? Tabs[0].Id : null;
+        }
+
+        public TabLayout BuildTab(string tabId)
+        {
+            var layout = new TabLayout { TabId = tabId };
+            var kl = J.Arr(J.Obj(Root, "keys"), tabId);
+            var pl = J.Arr(J.Obj(Root, "keyPositions"), tabId);
+            if (kl == null || pl == null) return layout;
+
+            for (int i = 0; i < Math.Min(kl.Count, pl.Count); i++)
+            {
+                var raw = pl[i] as Dictionary<string, object>;
+                if (raw == null) continue;
+                var k = new KeyElement
+                {
+                    Index = i,
+                    Raw = raw,
+                    Id = J.Str(raw, "id"),
+                    X = J.Num(raw, "dx", 0),
+                    Y = J.Num(raw, "dy", 0),
+                    W = J.Num(raw, "width", 60),
+                    H = J.Num(raw, "height", 60),
+                    Rotation = J.Num(raw, "rotation", 0),
+                    Hidden = J.Bool(raw, "hidden", false),
+                };
+                k.Z = J.Num(raw, "zIndex", i);
+                if (k.Hidden || k.W <= 0 || k.H <= 0) continue;
+
+                object slot = kl[i];
+                var s = slot as string;
+                if (s != null)
+                {
+                    if (s.Trim().Length > 0) k.Names.Add(s.Trim().ToUpperInvariant());
+                }
+                else
+                {
+                    var multi = J.Arr(slot, "keys");
+                    k.MatchAll = J.Str(slot, "match") == "all";
+                    if (multi != null)
+                        foreach (var m in multi)
+                        {
+                            var ms = m as string;
+                            if (!string.IsNullOrEmpty(ms) && ms.Trim().Length > 0) k.Names.Add(ms.Trim().ToUpperInvariant());
+                        }
+                }
+                layout.Keys.Add(k);
+            }
+
+            ReadBoxes(J.Arr(J.Obj(Root, "spritePositions"), tabId), layout.Sprites, 100);
+            ReadBoxes(J.Arr(J.Obj(Root, "camPositions"), tabId), layout.Sprites, 100); // 캠 (이 모드 전용)
+            ReadBoxes(J.Arr(J.Obj(Root, "statPositions"), tabId), layout.Stats, 0);
+
+            // 좌표 정리: 가장 왼쪽·가장 위를 0으로
+            float minX = float.MaxValue, minY = float.MaxValue, maxX = float.MinValue, maxY = float.MinValue;
+            foreach (var k in layout.Keys) Grow(ref minX, ref minY, ref maxX, ref maxY, k.X, k.Y, k.W, k.H);
+            foreach (var b in layout.Sprites) Grow(ref minX, ref minY, ref maxX, ref maxY, b.X, b.Y, b.W, b.H);
+            foreach (var b in layout.Stats) Grow(ref minX, ref minY, ref maxX, ref maxY, b.X, b.Y, b.W, b.H);
+            if (minX == float.MaxValue) return layout;
+
+            foreach (var k in layout.Keys) { k.X -= minX; k.Y -= minY; }
+            foreach (var b in layout.Sprites) { b.X -= minX; b.Y -= minY; }
+            foreach (var b in layout.Stats) { b.X -= minX; b.Y -= minY; }
+            layout.OffsetX = minX;
+            layout.OffsetY = minY;
+            layout.Width = maxX - minX;
+            layout.Height = maxY - minY;
+            return layout;
+        }
+
+        private static void ReadBoxes(List<object> list, List<BoxElement> into, int zBase)
+        {
+            if (list == null) return;
+            for (int i = 0; i < list.Count; i++)
+            {
+                var raw = list[i] as Dictionary<string, object>;
+                if (raw == null || J.Bool(raw, "hidden", false)) continue;
+                var b = new BoxElement
+                {
+                    Raw = raw,
+                    X = J.Num(raw, "dx", 0),
+                    Y = J.Num(raw, "dy", 0),
+                    W = J.Num(raw, "width", 0),
+                    H = J.Num(raw, "height", 0),
+                    Rotation = J.Num(raw, "rotation", 0),
+                };
+                b.Z = J.Num(raw, "zIndex", zBase + i);
+                if (b.W <= 0 || b.H <= 0) continue;
+                into.Add(b);
+            }
+        }
+
+        private static void Grow(ref float minX, ref float minY, ref float maxX, ref float maxY, float x, float y, float w, float h)
+        {
+            minX = Math.Min(minX, x);
+            minY = Math.Min(minY, y);
+            maxX = Math.Max(maxX, x + w);
+            maxY = Math.Max(maxY, y + h);
+        }
+    }
+}

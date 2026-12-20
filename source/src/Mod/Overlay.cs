@@ -1,0 +1,792 @@
+// DM Note 키뷰어 (얼불춤 UMM 모드) - Copyright (C) 2026 라이즈 llized
+// 이 파일에는 DM Note (Copyright (C) 2024 DM NOTE, GPL-3.0-only,
+// https://github.com/DmNote-App/DmNote, 커밋 d4c8a32 2026-12-17)의 코드·규칙을
+// C#으로 옮기고 고친 부분이 있어요. 수정: 2026-12-19 ~ 2026-12-20, 라이즈 llized. 자세한 건 NOTICE.md
+// SPDX-License-Identifier: GPL-3.0-only
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Threading;
+using DMNoteKeyViewer.Core;
+using UnityEngine;
+
+namespace DMNoteKeyViewer
+{
+    /// <summary>게임 화면 위에 키뷰어를 그리는 컴포넌트. 프리셋 불러오기도 여기서 관리해요.</summary>
+    public sealed class Overlay : MonoBehaviour
+    {
+        void Awake() { useGUILayout = false; } // GUILayout을 안 써요: 매 프레임 Layout 이벤트 생략
+
+        public static Overlay Instance;
+
+        enum Stage { Idle, Parsing, Decoding, Baking, Uploading }
+
+        Settings settings;
+        InputHook input;
+
+        // 불러오기 상태
+        Stage stage = Stage.Idle;
+        int generation;
+
+        /// <summary>작업 하나의 결과. 이전 작업 스레드가 늦게 끝나도 새 작업 결과를 건드리지 못해요.</summary>
+        sealed class Job
+        {
+            public volatile bool Done;
+            public Preset Preset;
+            public Scene Scene;
+            public Exception Error;
+        }
+        Job job;
+        string loadPath;
+        Preset loadedPreset;          // 지금 쓰는 프리셋 (다시 굽기용)
+        string loadedPath;
+        UnityGfx loadedGfx;
+        Preset workPreset;
+        UnityGfx workGfx;
+        Scene workScene;
+        string workTab;
+        float workScale;
+
+        Scene scene;
+        float lastScreenH;
+        BakeCache bakeCache = new BakeCache();
+
+        // ── 편집 화면용 ──
+        public Scene CurrentScene { get { return scene; } }
+        public int SceneVersion { get; private set; }
+        public string LoadedPath { get { return loadedPath; } }
+        public bool HasUnsavedEdits;
+        /// <summary>편집 화면이 키 입력을 받아 갈 때 (키 매핑). null이 아니면 입력 이벤트를 먼저 넘겨요.</summary>
+        public Action<InputEvent> InputCapture;
+
+        public string StatusText { get; private set; }
+        public void SetStatus(string s) { StatusText = s; }
+        public readonly List<string> Warnings = new List<string>();
+        public Preset CurrentPreset { get { return loadedPreset; } }
+        public string CurrentTab { get { return scene != null ? scene.Layout.TabId : null; } }
+        public string InputStatus { get { return input != null ? input.Status : "-"; } }
+        public bool IsBusy { get { return stage != Stage.Idle; } }
+
+        public void Init(Settings s)
+        {
+            settings = s;
+            Instance = this;
+            input = new InputHook();
+            input.Start();
+            if (GetComponent<SoundPlayer>() == null) gameObject.AddComponent<SoundPlayer>();
+            StatusText = "프리셋을 골라 주세요";
+            ReloadFromSettings();
+        }
+
+        public float PixelScale
+        {
+            get { return Mathf.Max(0.1f, settings.Size * Screen.height / 1080f); }
+        }
+
+        public static string ResolvePath(string presetFile)
+        {
+            return Path.Combine(Main.PresetDir, presetFile); // 전체 경로면 그대로
+        }
+
+        /// <summary>설정의 프리셋을 불러와요. force면 같은 파일이어도 다시 읽어요.</summary>
+        public void ReloadFromSettings(bool force = false)
+        {
+            if (string.IsNullOrEmpty(settings.PresetFile)) { StatusText = "프리셋을 골라 주세요"; return; }
+            string path = ResolvePath(settings.PresetFile);
+            if (!File.Exists(path)) { StatusText = "파일이 없어요: " + settings.PresetFile; return; }
+            if (!force && path == loadedPath && loadedPreset != null) StartBake(loadedPreset, loadedGfx, settings.TabId);
+            else StartParse(path);
+        }
+
+        /// <summary>파일을 고르면 바로 적용.</summary>
+        public void SelectPreset(string presetFile)
+        {
+            // 불러오는 화면 (취소하면 이 값으로 돌아가요)
+            if (!LoadingUi) { prevPresetFile = settings.PresetFile; prevTab = settings.TabId; }
+            LoadingUi = true;
+            LoadingName = Path.GetFileName(presetFile);
+            swapped = false;
+            InputBlock.SetLoading(true);
+            settings.PresetFile = presetFile;
+            settings.TabId = "";
+            Main.SaveSettings();
+            ReloadFromSettings(true);
+            if (stage == Stage.Idle) EndLoadingUi(); // 파일이 없을 때 등
+        }
+
+        // 불러온 파일이 바뀌면(다시 내보내기 등) 자동으로 다시 읽기
+        DateTime loadedMtime, pendingMtime;
+        double nextWatch;
+
+        volatile bool watchBusy;
+        string watchPath; DateTime watchMtime; volatile bool watchChanged;
+
+        /// <summary>프리셋 파일이 바뀌었는지 1초마다 (파일 확인은 다른 스레드에서: OneDrive 같은 곳은 느릴 수 있어요).</summary>
+        void WatchFile()
+        {
+            if (watchChanged)
+            {
+                watchChanged = false;
+                if (stage == Stage.Idle && watchPath == loadedPath && !HasUnsavedEdits && watchMtime != loadedMtime)
+                {
+                    Main.Log("Preset file changed, reloading: " + loadedPath);
+                    StartParse(loadedPath);
+                }
+            }
+            if (stage != Stage.Idle || loadedPath == null || InputHook.Now < nextWatch || HasUnsavedEdits || watchBusy) return;
+            nextWatch = InputHook.Now + (GameState.IsPlaying() ? 3.0 : 1.0);
+            string path = loadedPath; DateTime known = loadedMtime;
+            watchBusy = true;
+            ThreadPool.QueueUserWorkItem(_ =>
+            {
+                try
+                {
+                    if (File.Exists(path))
+                    {
+                        var m = File.GetLastWriteTimeUtc(path);
+                        if (m != known) { watchPath = path; watchMtime = m; watchChanged = true; }
+                    }
+                }
+                catch (Exception) { }
+                finally { watchBusy = false; }
+            });
+        }
+
+        // ── 누른 횟수 저장 (탭 id → 키 이름 → 횟수). counters.json, .tmp에 쓰고 옮겨요 ──
+        Dictionary<string, object> counterStore;
+        double lastCounterSave, nextCounterSave;
+        bool openEditorWhenReady; // F9를 눌렀는데 아직 불러오기 전이면 다 불러온 뒤 열기
+
+        string CounterPath { get { return Path.Combine(Main.Mod.Path, "counters.json"); } }
+
+        void LoadCounterStore()
+        {
+            if (counterStore != null) return;
+            counterStore = new Dictionary<string, object>();
+            try
+            {
+                if (File.Exists(CounterPath))
+                {
+                    var d = Json.Parse(File.ReadAllText(CounterPath)) as Dictionary<string, object>;
+                    if (d != null) counterStore = d;
+                }
+            }
+            catch (Exception e) { Main.Log("counters.json 읽기 실패: " + e.Message); }
+        }
+
+        void PushCountsToScene(Scene sc)
+        {
+            LoadCounterStore();
+            var counts = new Dictionary<string, int>();
+            var tab = J.Obj(counterStore, sc.Layout.TabId);
+            if (tab != null) foreach (var kv in tab) if (kv.Value is double) counts[kv.Key] = (int)(double)kv.Value;
+            sc.Stats.LoadCounts(counts);
+        }
+
+        static readonly object counterFileGate = new object();
+
+        void SaveCounts(bool force)
+        {
+            if (scene == null || (!scene.Stats.Dirty && !force)) return;
+            LoadCounterStore();
+            var tab = new Dictionary<string, object>();
+            foreach (var kv in scene.Stats.KeyCounts) tab[kv.Key] = (double)kv.Value;
+            counterStore[scene.Layout.TabId] = tab;
+            scene.Stats.Dirty = false;
+            string text = Json.Write(counterStore), path = CounterPath;
+            // 파일 쓰기는 따로 (게임 화면이 잠깐 멈추지 않게)
+            ThreadPool.QueueUserWorkItem(_ =>
+            {
+                lock (counterFileGate)
+                {
+                    try
+                    {
+                        string tmp = path + ".tmp";
+                        File.WriteAllText(tmp, text);
+                        if (File.Exists(path)) File.Delete(path);
+                        File.Move(tmp, path);
+                    }
+                    catch (Exception e) { Main.Log("counters.json 저장 실패: " + e.Message); }
+                }
+            });
+        }
+
+        /// <summary>지금 프리셋을 내려놓아요 (파일을 지웠을 때).</summary>
+        public void Unload(string status)
+        {
+            ++generation;
+            AbandonWork();
+            stage = Stage.Idle;
+            if (scene != null) { SaveCounts(false); scene.Dispose(); scene = null; }
+            loadedPreset = null; loadedGfx = null; loadedPath = null;
+            HasUnsavedEdits = false;
+            StatusText = status;
+        }
+
+        public void ResetCounts()
+        {
+            if (scene == null) return;
+            scene.Stats.ResetAll();
+            SaveCounts(true);
+        }
+
+        /// <summary>편집 화면: 값을 바꾼 뒤 다시 굽기 (짧게 모아서).</summary>
+        public void EditRebake(double delay = 0.08)
+        {
+            if (loadedPreset != null) { loadedPreset.RefreshTabs(); loadedPreset.RefreshBackground(); }
+            rebakeAt = InputHook.Now + delay;
+        }
+
+        /// <summary>편집: 이미지 파일을 프리셋 안에 넣고 참조 문자열(dmnote-local-image://id)을 돌려줘요.</summary>
+        public string AddImage(byte[] data, string ext)
+        {
+            var p = loadedPreset;
+            if (p == null || data == null) return null;
+            string id = "image-" + DateTime.UtcNow.Ticks.ToString("x");
+            var list = J.Arr(p.Root, "embeddedLocalImages");
+            if (list == null) { list = new List<object>(); p.Root["embeddedLocalImages"] = list; }
+            list.Add(new Dictionary<string, object> { { "imageId", id }, { "extension", ext }, { "dataBase64", Convert.ToBase64String(data) } });
+            var res = new EmbeddedResource { Id = id, Extension = ext, Data = data };
+            p.Images[id] = res;
+            if (loadedGfx != null) { try { loadedGfx.DecodeOnMainThread(res); } catch (Exception) { } }
+            return Preset.ImagePrefix + id;
+        }
+
+        /// <summary>편집: 소리 파일을 프리셋 안에 넣고 참조 문자열(dmnote-local-sound://id)을 돌려줘요.</summary>
+        public string AddSound(byte[] data, string ext, string baseName)
+        {
+            var p = loadedPreset;
+            if (p == null || data == null) return null;
+            var sb = new System.Text.StringBuilder();
+            foreach (char c in baseName ?? "sound") sb.Append(char.IsLetterOrDigit(c) || c == '-' || c == '_' || c == ' ' ? c : '_');
+            string id = sb.ToString().Trim() + "~" + DateTime.UtcNow.Ticks.ToString("x");
+            var list = J.Arr(p.Root, "embeddedLocalSounds");
+            if (list == null) { list = new List<object>(); p.Root["embeddedLocalSounds"] = list; }
+            list.Add(new Dictionary<string, object> { { "soundId", id }, { "extension", ext }, { "dataBase64", Convert.ToBase64String(data) } });
+            p.Sounds[id] = new EmbeddedResource { Id = id, Extension = ext, Data = data };
+            return Preset.SoundPrefix + id;
+        }
+
+        /// <summary>편집: 다른 프리셋에서 가져온 이미지·소리를 등록하고 이미지는 미리 디코드.</summary>
+        public void RegisterEmbedded()
+        {
+            var p = loadedPreset;
+            if (p == null) return;
+            var before = new HashSet<string>(p.Images.Keys);
+            p.RefreshEmbedded();
+            if (loadedGfx != null)
+                foreach (var kv in p.Images)
+                    if (!before.Contains(kv.Key)) { try { loadedGfx.DecodeOnMainThread(kv.Value); } catch (Exception) { } }
+        }
+
+        /// <summary>키 하나의 누른 횟수 지우기 (편집 화면 오른쪽 클릭).</summary>
+        public void ResetKeyCount(string name)
+        {
+            if (scene == null || string.IsNullOrEmpty(name)) return;
+            int n;
+            if (scene.Stats.KeyCounts.TryGetValue(name, out n))
+            {
+                scene.Stats.KeyCounts.Remove(name);
+                scene.Stats.Total -= n;
+                scene.Stats.Dirty = true;
+                SaveCounts(true);
+            }
+        }
+
+        bool backupMade;
+
+        /// <summary>편집한 프리셋을 원래 파일에 저장. 처음 한 번은 .bak 백업.</summary>
+        /// <summary>프리셋에서 탭 하나를 지우고 파일에 저장해요 (.bak 백업).</summary>
+        public bool DeleteTab(string id, out string error)
+        {
+            error = null;
+            var p = loadedPreset;
+            if (p == null) { error = "불러온 프리셋이 없어요"; return false; }
+            if (HasUnsavedEdits) { error = "편집 창에서 저장하지 않은 변경이 있어요. 먼저 저장해 주세요"; return false; }
+            var root = p.Root;
+            foreach (var m in new[] { "keys", "keyPositions", "statPositions", "spritePositions", "camPositions", "graphPositions", "knobPositions", "tabNoteOverrides", "tabCssOverrides" })
+            {
+                var map = J.Obj(root, m);
+                if (map != null) map.Remove(id);
+            }
+            var custom = J.Arr(root, "customTabs");
+            if (custom != null) custom.RemoveAll(t => J.Str(t, "id") == id);
+            var order = J.Arr(root, "tabOrder");
+            if (order != null) order.RemoveAll(o => (o as string) == id);
+            p.RefreshTabs();
+            string next = p.Tabs.Count > 0 ? p.Tabs[0].Id : null;
+            if (J.Str(root, "selectedKeyType") == id && next != null) root["selectedKeyType"] = next;
+            if (!SavePreset(out error)) return false;
+            if (CurrentTab == id || settings.TabId == id)
+            {
+                settings.TabId = next ?? "";
+                Main.SaveSettings();
+                Rebake();
+            }
+            return true;
+        }
+
+        public bool SavePreset(out string error)
+        {
+            error = null;
+            if (loadedPreset == null || loadedPath == null) { error = "불러온 프리셋이 없어요"; return false; }
+            try
+            {
+                if (!backupMade && File.Exists(loadedPath))
+                {
+                    File.Copy(loadedPath, loadedPath + ".bak", true);
+                    backupMade = true;
+                }
+                string tmp = loadedPath + ".tmp";
+                File.WriteAllText(tmp, Json.Write(loadedPreset.Root), new System.Text.UTF8Encoding(false));
+                if (File.Exists(loadedPath)) File.Delete(loadedPath);
+                File.Move(tmp, loadedPath);
+                loadedMtime = File.GetLastWriteTimeUtc(loadedPath); // 내 저장으로 다시 읽지 않게
+                HasUnsavedEdits = false;
+                Main.Log("Saved preset: " + loadedPath);
+                return true;
+            }
+            catch (Exception e) { error = e.Message; return false; }
+        }
+
+        /// <summary>파일에서 다시 읽기 (편집 취소).</summary>
+        public void RevertPreset()
+        {
+            HasUnsavedEdits = false;
+            if (loadedPath != null) StartParse(loadedPath);
+        }
+
+        public void SwitchTab(string tabId)
+        {
+            settings.TabId = tabId;
+            Main.SaveSettings();
+            Rebake();
+        }
+
+        double rebakeAt = -1;
+
+        /// <summary>슬라이더를 움직이는 동안 계속 굽지 않게, 멈춘 뒤 0.4초 후 다시 구워요.</summary>
+        public void RequestRebake() { rebakeAt = InputHook.Now + 0.4; }
+
+        /// <summary>크기나 탭만 바뀌었을 때: 이미 읽은 프리셋으로 다시 구워요.</summary>
+        public void Rebake()
+        {
+            // 새 프리셋을 읽는 중이면 끝난 뒤 굽기에서 지금 설정을 그대로 써요
+            if (stage == Stage.Parsing) return;
+            if (loadedPreset != null) StartBake(loadedPreset, loadedGfx, settings.TabId);
+        }
+
+        void AbandonWork()
+        {
+            if (workScene != null) { workScene.Dispose(); workScene = null; }
+            if (job != null && stage == Stage.Baking)
+            {
+                // 아직 굽는 중인 스레드: 끝나면 그 결과를 버리게 표시
+                var old = job;
+                abandoned.Add(old);
+            }
+        }
+
+        readonly List<Job> abandoned = new List<Job>();
+
+        void CleanupAbandoned()
+        {
+            for (int i = abandoned.Count - 1; i >= 0; i--)
+            {
+                var j = abandoned[i];
+                if (!j.Done) continue;
+                if (j.Scene != null) j.Scene.Dispose();
+                abandoned.RemoveAt(i);
+            }
+        }
+
+        void StartParse(string path)
+        {
+            AbandonWork();
+            ++generation;
+            stage = Stage.Parsing;
+            loadPath = path;
+            try { pendingMtime = File.GetLastWriteTimeUtc(path); } catch (Exception) { }
+            StatusText = "프리셋 읽는 중…";
+            var j = job = new Job();
+            new Thread(() =>
+            {
+                try { j.Preset = Preset.Load(File.ReadAllText(path)); }
+                catch (Exception e) { j.Error = e; }
+                j.Done = true;
+            }) { IsBackground = true }.Start();
+        }
+
+        void StartBake(Preset preset, UnityGfx gfx, string tab)
+        {
+            AbandonWork();
+            ++generation;
+            stage = Stage.Baking;
+            StatusText = "키뷰어 굽는 중…";
+            workGfx = gfx;
+            workPreset = preset;
+            workTab = tab;
+            bool found = false;
+            foreach (var t in preset.Tabs) if (t.Id == tab) found = true;
+            if (!found && !(EditorWindow.IsOpen && !string.IsNullOrEmpty(tab))) workTab = preset.DefaultTabId();
+            if (workTab == null)
+            {
+                stage = Stage.Idle;
+                EndLoadingUi();
+                StatusText = "고를 수 있는 탭이 없어요 (보이는 키가 있는 탭이 없음)";
+                return;
+            }
+            Main.LoadPlacement(settings.PresetFile, workTab); // 키뷰어마다 위치·크기
+            workScale = PixelScale;
+            bool notes = settings.ShowNotes, bg = settings.ShowBackground;
+            // 이 탭이 쓰는 JPG는 굽기 전에 비동기로 풀어요 (PNG·GIF·WebP는 굽는 스레드에서)
+            var jpgs = new List<EmbeddedResource>();
+            foreach (var id in UsedImageIds(preset, workTab))
+            {
+                EmbeddedResource r;
+                if (preset.Images.TryGetValue(id, out r) && gfx.NeedsMainThread(r.Data)) jpgs.Add(r);
+            }
+            if (jpgs.Count > 0)
+            {
+                stage = Stage.Decoding;
+                StatusText = "이미지 읽는 중…";
+                StartCoroutine(JpgThenBake(jpgs, gfx, generation, preset, notes, bg));
+                return;
+            }
+            LaunchBake(preset, gfx, notes, bg);
+        }
+
+        /// <summary>탭에서 쓰는 이미지 id (dmnote-local-image://…).</summary>
+        static HashSet<string> UsedImageIds(Preset preset, string tab)
+        {
+            var ids = new HashSet<string>();
+            var sb = new System.Text.StringBuilder();
+            foreach (var m in new[] { "keyPositions", "statPositions", "spritePositions", "camPositions" })
+            {
+                var arr = J.Arr(J.Obj(preset.Root, m), tab);
+                if (arr != null) sb.Append(Json.Write(arr));
+            }
+            string s = sb.ToString();
+            int i = 0;
+            while ((i = s.IndexOf(Preset.ImagePrefix, i, StringComparison.Ordinal)) >= 0)
+            {
+                i += Preset.ImagePrefix.Length;
+                int e = s.IndexOf('"', i);
+                if (e < 0) break;
+                ids.Add(s.Substring(i, e - i));
+                i = e;
+            }
+            return ids;
+        }
+
+        System.Collections.IEnumerator JpgThenBake(List<EmbeddedResource> list, UnityGfx gfx, int gen, Preset preset, bool notes, bool bg)
+        {
+            string dir = Path.Combine(Main.Mod.Path, "ImageCache");
+            foreach (var r in list)
+            {
+                if (gen != generation) yield break;
+                string path = null;
+                try
+                {
+                    Directory.CreateDirectory(dir);
+                    var sb = new System.Text.StringBuilder();
+                    foreach (char c in r.Id) sb.Append(char.IsLetterOrDigit(c) || c == '-' ? c : '_');
+                    path = Path.Combine(dir, sb + "_" + r.Data.Length + ".jpg");
+                    if (!File.Exists(path)) File.WriteAllBytes(path, r.Data);
+                }
+                catch (Exception) { path = null; }
+                bool ok = false;
+                if (path != null)
+                {
+                    var req = UnityEngine.Networking.UnityWebRequestTexture.GetTexture("file:///" + path.Replace('\\', '/'), false);
+                    yield return req.SendWebRequest();
+                    try
+                    {
+                        if (req.result == UnityEngine.Networking.UnityWebRequest.Result.Success)
+                        {
+                            var tex = UnityEngine.Networking.DownloadHandlerTexture.GetContent(req);
+                            if (tex != null)
+                            {
+                                gfx.AddRaw(r.Data, tex.GetPixels32(), tex.width, tex.height);
+                                Destroy(tex);
+                                ok = true;
+                            }
+                        }
+                    }
+                    catch (Exception) { }
+                    req.Dispose();
+                }
+                if (gen != generation) yield break;
+                if (!ok) { try { gfx.DecodeOnMainThread(r); } catch (Exception) { } }
+                yield return null; // 한 프레임에 하나씩
+            }
+            if (gen != generation) yield break;
+            LaunchBake(preset, gfx, notes, bg);
+        }
+
+        void LaunchBake(Preset preset, UnityGfx gfx, bool notes, bool bg)
+        {
+            stage = Stage.Baking;
+            StatusText = "키뷰어 굽는 중…";
+            string useTab = workTab;
+            float useScale = workScale;
+            var cache = bakeCache;
+            var j = job = new Job();
+            new Thread(() =>
+            {
+                try { j.Scene = new Scene(preset, useTab, useScale, gfx, cache) { NotesEnabled = notes, BackgroundEnabled = bg }; }
+                catch (Exception e) { j.Error = e; }
+                j.Done = true;
+            }) { IsBackground = true }.Start();
+        }
+
+        void Update()
+        {
+            long pt = Perf.Now();
+            try { UpdateInner(); } finally { Perf.Add(pt); }
+        }
+
+        void UpdateInner()
+        {
+            // 화면 높이가 바뀌면 다시 굽기
+            if (scene != null && stage == Stage.Idle && Mathf.Abs(Screen.height - lastScreenH) > 0.5f && lastScreenH > 0)
+                Rebake();
+            lastScreenH = Screen.height;
+            if (rebakeAt > 0 && InputHook.Now >= rebakeAt) { rebakeAt = -1; Rebake(); }
+
+            FilePicker.Pump();
+            FontLib.Pump();
+            InputBlock.Tick();
+            CamManager.Tick(EditorWindow.IsOpen);
+            // F9 = 편집 창 열기 (닫기는 편집 창이 받아요)
+            if (!EditorWindow.IsOpen && !SettingsUI.CapturingKey && Time.frameCount - EditorWindow.ClosedFrame > 5 && Application.isFocused && Hotkey.Parse(settings.EditorKey).DownNow())
+            {
+                if (CurrentScene == null) { openEditorWhenReady = true; if (stage == Stage.Idle) ReloadFromSettings(); }
+                else EditorWindow.Open();
+            }
+            LoadingScreen.Sync(LoadingUi);
+            string picked = FilePicker.TakeResult();
+            if (picked != null)
+            {
+                try { settings.LastDir = Path.GetDirectoryName(picked); } catch (Exception) { }
+                // Presets 폴더 안이면 파일 이름만 저장
+                string inDir = Path.GetFullPath(Main.PresetDir).TrimEnd('\\', '/');
+                string dir = Path.GetDirectoryName(Path.GetFullPath(picked)).TrimEnd('\\', '/');
+                SelectPreset(string.Equals(dir, inDir, StringComparison.OrdinalIgnoreCase) ? Path.GetFileName(picked) : picked);
+            }
+            PumpLoading();
+            WatchFile();
+            if (InputHook.Now >= nextCounterSave)
+            {
+                // 플레이 중엔 저장을 미뤄요 (끝나거나 쉬는 동안 저장, 그래도 1분마다는 저장)
+                bool playing = GameState.IsPlaying();
+                if (!playing || InputHook.Now - lastCounterSave > 60.0) { SaveCounts(false); lastCounterSave = InputHook.Now; }
+                nextCounterSave = InputHook.Now + 5.0;
+            }
+            if (abandoned.Count > 0) CleanupAbandoned();
+
+            var events = input != null ? input.Drain() : null;
+            if (events != null && InputCapture != null)
+                foreach (var e in events) if (InputCapture != null) InputCapture(e);
+            if (events != null && scene != null)
+                foreach (var e in events) scene.Apply(e);
+            if (scene != null) { scene.Pump(InputHook.Now); scene.Stats.Tick(InputHook.Now); } // 숨겨져 있어도 KPS 계산은 계속
+        }
+
+        void PumpLoading()
+        {
+            switch (stage)
+            {
+                case Stage.Parsing:
+                    if (!job.Done) return;
+                    if (job.Error != null)
+                    {
+                        if (loadPath == loadedPath) loadedMtime = pendingMtime; // 깨진 파일을 1초마다 다시 읽지 않게
+                        Fail("프리셋을 읽지 못했어요: " + job.Error.Message);
+                        return;
+                    }
+                    workPreset = job.Preset;
+                    workGfx = new UnityGfx();
+                    if (LoadingUi && !swapped) { prevPreset = loadedPreset; prevGfx = loadedGfx; prevPath = loadedPath; prevMtime = loadedMtime; swapped = true; }
+                    // 이미지는 이제 굽는 스레드에서 필요한 것만 풀어요 (JPG만 굽기 전에 비동기로)
+                    loadedPreset = workPreset;
+                    if (SoundPlayer.Instance != null) SoundPlayer.Instance.Clear();
+                    FontLib.Invalidate();
+                    loadedPath = loadPath;
+                    loadedMtime = pendingMtime;
+                    HasUnsavedEdits = false;
+                    loadedGfx = workGfx;
+                    StartBake(loadedPreset, loadedGfx, settings.TabId);
+                    return;
+
+                case Stage.Decoding:
+                    return; // JpgThenBake 코루틴이 끝나면 굽기로
+
+                case Stage.Baking:
+                    if (!job.Done) return;
+                    if (job.Error != null) { Fail("키뷰어를 만들지 못했어요: " + job.Error.Message); return; }
+                    workScene = job.Scene;
+                    stage = Stage.Uploading;
+                    StatusText = "텍스처 올리는 중…";
+                    return;
+
+                case Stage.Uploading:
+                    if (workGfx.Flush(int.MaxValue, 4) > 0) return;
+                    SaveCounts(false);
+                    if (scene != null) scene.Dispose();
+                    PushCountsToScene(workScene);
+                    scene = workScene;
+                    workScene = null;
+                    {
+                        var pr = loadedPreset;
+                        scene.KeyPressed += k => { if (SoundPlayer.Instance != null) SoundPlayer.Instance.OnKey(pr, k); };
+                    }
+                    bakeCache.Prune(scene.UsedKeys, loadedGfx);
+                    CamManager.Keep(scene.CamDevices);
+                    SceneVersion++;
+                    if (openEditorWhenReady) { openEditorWhenReady = false; EditorWindow.Open(); }
+                    ApplyToggles();
+                    if (settings.TabId != scene.Layout.TabId) { settings.TabId = scene.Layout.TabId; Main.SaveSettings(); }
+                    Warnings.Clear();
+                    Warnings.AddRange(scene.Warnings);
+                    stage = Stage.Idle;
+                    EndLoadingUi();
+                    StatusText = "불러옴: " + Path.GetFileName(loadedPath) + " · 키 " + scene.Layout.Keys.Count + "개";
+                    Main.Log("Loaded " + loadedPath + " tab=" + scene.Layout.TabId + " keys=" + scene.Layout.Keys.Count + " scale=" + scene.Scale);
+                    return;
+            }
+        }
+
+        // ── 불러오는 화면 ──
+        public bool LoadingUi { get; private set; }
+        public string LoadingName;
+        string prevPresetFile, prevTab;
+        bool swapped;
+        Preset prevPreset; UnityGfx prevGfx; string prevPath; DateTime prevMtime;
+
+        /// <summary>0~1 대략의 진행률.</summary>
+        public float LoadingProgress
+        {
+            get
+            {
+                switch (stage)
+                {
+                    case Stage.Parsing: return 0.1f;
+                    case Stage.Decoding: return 0.4f;
+                    case Stage.Baking: return 0.6f;
+                    case Stage.Uploading:
+                        {
+                            int n = workGfx != null ? workGfx.PendingCount : 0;
+                            if (uploadTotal < n) uploadTotal = n;
+                            return 0.85f + 0.15f * (uploadTotal > 0 ? 1f - (float)n / uploadTotal : 1f);
+                        }
+                }
+                return 1f;
+            }
+        }
+        int uploadTotal;
+
+        void EndLoadingUi()
+        {
+            if (!LoadingUi) return;
+            LoadingUi = false;
+            prevPreset = null; prevGfx = null;
+            uploadTotal = 0;
+            InputBlock.SetLoading(false);
+        }
+
+        /// <summary>불러오기 취소: 하던 일을 버리고 전 프리셋으로 돌아가요.</summary>
+        public void CancelLoading()
+        {
+            if (!LoadingUi) return;
+            ++generation;
+            AbandonWork();
+            stage = Stage.Idle;
+            if (swapped && prevPreset != null)
+            {
+                loadedPreset = prevPreset; loadedGfx = prevGfx; loadedPath = prevPath; loadedMtime = prevMtime;
+                FontLib.Invalidate();
+                if (SoundPlayer.Instance != null) SoundPlayer.Instance.Clear();
+            }
+            settings.PresetFile = prevPresetFile;
+            settings.TabId = prevTab;
+            Main.SaveSettings();
+            StatusText = "불러오기를 취소했어요";
+            EndLoadingUi();
+        }
+
+        void Fail(string msg)
+        {
+            EndLoadingUi();
+            stage = Stage.Idle;
+            StatusText = msg;
+            Main.Log(msg);
+        }
+
+        public float PresetNoteSpeed { get { return loadedPreset != null ? loadedPreset.Notes.Speed : 400f; } }
+
+        public void ApplyToggles()
+        {
+            if (scene == null) return;
+            scene.NotesEnabled = settings.ShowNotes;
+            scene.BackgroundEnabled = settings.ShowBackground;
+            scene.NoteSpeedOverride = settings.SpeedOverride ? settings.NoteSpeed : 0f;
+            scene.KeyCountersEnabled = settings.KeyCounters;
+        }
+
+        readonly SceneRenderer renderer = new SceneRenderer();
+
+        /// <summary>0~100%: 화면 안에서 끝~끝. 0% 밑(마이너스)·100% 위는 키뷰어 크기만큼 화면 밖으로 더 밀어요 (-100% = 키뷰어 너비만큼).</summary>
+        static float Place(float p, float screen, float size)
+        {
+            float room = Mathf.Max(0, screen - size);
+            if (p < 0) return p * size;
+            if (p > 1) return room + (p - 1) * size;
+            return p * room;
+        }
+
+        void OnGUI()
+        {
+            Updater.DrawToast();
+            if (scene == null || !settings.Visible) return;
+            if (Event.current.type != EventType.Repaint) return;
+            // 편집 중에는 '플레이 중에만'이어도 보여줘요 (바꾼 내용을 바로 확인)
+            if (settings.PlayOnly && !EditorWindow.IsOpen && !GameState.IsPlaying()) return;
+
+            float s = PixelScale;
+            float bw = scene.BoundsW * s, bh = scene.BoundsH * s;
+            // 오버레이 여백: 화면 가장자리에서 띄우기 (1080p 기준 px)
+            float mg = Mathf.Max(0, settings.OverlayMargin) * Screen.height / 1080f;
+            float ox = mg + Place(settings.PosX, Screen.width - 2 * mg, bw);
+            float oy = mg + Place(settings.PosY, Screen.height - 2 * mg, bh);
+            int depth = GUI.depth;
+            GUI.depth = -1000;
+            renderer.UseGL = settings.FastDraw;
+            long pt = Perf.Now();
+            renderer.Draw(scene, InputHook.Now, ox - scene.BoundsX * s, oy - scene.BoundsY * s, s, Mathf.Clamp01(settings.Opacity));
+            Perf.Add(pt);
+            Perf.DrawCalls = renderer.LastDrawCalls;
+            GUI.depth = depth;
+        }
+
+        void OnApplicationFocus(bool focus)
+        {
+            // 훅은 포커스와 상관없이 받지만, 폴링 모드에서 떼는 입력을 놓칠 수 있어 정리
+            if (!focus && scene != null && input != null && input.Status.StartsWith("폴링")) scene.ReleaseAll(InputHook.Now);
+        }
+
+        void OnApplicationQuit() { SaveCounts(false); }
+
+        void OnDestroy()
+        {
+            CamManager.StopAll();
+            SaveCounts(false);
+            generation++;
+            if (scene != null) scene.Dispose();
+            scene = null;
+            if (input != null) input.Dispose();
+            input = null;
+            if (Instance == this) Instance = null;
+        }
+    }
+}

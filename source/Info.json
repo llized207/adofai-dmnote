@@ -1,0 +1,11 @@
+{
+  "Id": "DMNoteKeyViewer",
+  "DisplayName": "DM Note 키뷰어",
+  "Author": "라이즈 llized",
+  "Version": "0.16.9",
+  "ManagerVersion": "0.22.14.0",
+  "AssemblyName": "DMNoteKeyViewer.dll",
+  "EntryMethod": "DMNoteKeyViewer.Main.Load",
+  "HomePage": "https://youtu.be/lpfAhOQaWig",
+  "Repository": "https://raw.githubusercontent.com/llized207/adofai-dmnote/main/repository.json"
+}

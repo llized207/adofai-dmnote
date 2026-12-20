@@ -1,0 +1,310 @@
+// DM Note 키뷰어 (얼불춤 UMM 모드) - Copyright (C) 2026 라이즈 llized
+// 이 파일에는 DM Note (Copyright (C) 2024 DM NOTE, GPL-3.0-only,
+// https://github.com/DmNote-App/DmNote, 커밋 d4c8a32 2026-12-17)의 코드·규칙을
+// C#으로 옮기고 고친 부분이 있어요. 수정: 2026-12-19 ~ 2026-12-20, 라이즈 llized. 자세한 건 NOTICE.md
+// SPDX-License-Identifier: GPL-3.0-only
+using System;
+using System.Collections.Generic;
+using DMNoteKeyViewer.Core;
+using UnityEngine;
+using Canvas = DMNoteKeyViewer.Core.Canvas;
+
+namespace DMNoteKeyViewer
+{
+    /// <summary>
+    /// 편집 화면 그리기 도구. 좌표는 DM Note 창 스크린샷 기준 설계 px(905×490)이고,
+    /// 화면 px = 원점 + 설계 px × K 로 바꿔 그려요.
+    /// </summary>
+    public static class Ui
+    {
+        public static float K = 1f;          // 설계 px → 화면 px
+        public static float Ox, Oy;          // 지금 원점 (화면 px, 클립 안에서는 클립 기준)
+        /// <summary>팝업이 떠 있을 때 다른 컨트롤 클릭을 막아요.</summary>
+        public static bool Blocked;
+
+        // DM Note 편집 화면 색 (스크린샷에서 뽑은 값)
+        public static readonly Color TitleBg = Hex("#131315");
+        public static readonly Color TitleText = Hex("#929294");
+        public static readonly Color Line = Hex("#1f1f21");
+        public static readonly Color CanvasBg = Hex("#1b1b1d");
+        public static readonly Color Grid = Hex("#222224");
+        public static readonly Color PanelBg = Hex("#19191a");
+        public static readonly Color Card = Hex("#212122");
+        public static readonly Color Pill = Hex("#2b2b2d");
+        public static readonly Color PillHover = Hex("#333336");
+        public static readonly Color TabSel = Hex("#303031");
+        public static readonly Color TabSelBorder = Hex("#3b3b3e");
+        public static readonly Color Accent = Hex("#8b5cf6");
+        public static readonly Color ToggleOff = Hex("#3a3a3d");
+        public static readonly Color Label = Hex("#d6d6da");
+        public static readonly Color Value = Hex("#ececee");
+        public static readonly Color Dim = Hex("#8d8d92");
+        public static readonly Color BarBg = Hex("#131315");
+        public static readonly Color Group = Hex("#1b1b1d");
+        public static readonly Color ToolActive = Hex("#343436");
+        public static readonly Color Icon = Hex("#d2d2d6");
+        public static readonly Color MiniBg = Hex("#151517");
+        public static readonly Color MiniView = Hex("#28213b");
+        public static readonly Color MiniViewBorder = Hex("#6a4fd6");
+        public static readonly Color Popup = Hex("#262628");
+        public static readonly Color PopupBorder = Hex("#38383b");
+
+        public static Color Hex(string h)
+        {
+            RGBA c = Css.ParseOr(h, RGBA.White);
+            return new Color(c.R, c.G, c.B, c.A);
+        }
+
+        public static Rect R(float x, float y, float w, float h) { return new Rect(Ox + x * K, Oy + y * K, w * K, h * K); }
+
+        // ── 둥근 칸 (9-slice 텍스처) ──
+        struct BoxKey : IEquatable<BoxKey>
+        {
+            public Color32 Fill, Border; public int Radius, BorderW;
+            public bool Equals(BoxKey o) { return Radius == o.Radius && BorderW == o.BorderW && Fill.r == o.Fill.r && Fill.g == o.Fill.g && Fill.b == o.Fill.b && Fill.a == o.Fill.a && Border.r == o.Border.r && Border.g == o.Border.g && Border.b == o.Border.b && Border.a == o.Border.a; }
+            public override bool Equals(object o) { return o is BoxKey && Equals((BoxKey)o); }
+            public override int GetHashCode()
+            {
+                unchecked { return ((Fill.r | Fill.g << 8 | Fill.b << 16 | Fill.a << 24) * 397) ^ (Border.r | Border.g << 8 | Border.b << 16 | Border.a << 24) ^ (Radius * 31 + BorderW * 7919); }
+            }
+        }
+        // 매 프레임 문자열을 만들지 않게 구조체 키
+        static readonly Dictionary<BoxKey, GUIStyle> boxStyles = new Dictionary<BoxKey, GUIStyle>();
+        static readonly List<Texture2D> owned = new List<Texture2D>();
+
+        static GUIStyle BoxStyle(Color fill, int radius, Color border, int borderW)
+        {
+            var key = new BoxKey { Fill = fill, Border = border, Radius = radius, BorderW = borderW };
+            GUIStyle st;
+            if (boxStyles.TryGetValue(key, out st)) return st;
+            int size = radius * 2 + 4;
+            var cv = new Canvas(size, size);
+            var f = new PRGBA(fill.r * fill.a, fill.g * fill.a, fill.b * fill.a, fill.a);
+            var b = new PRGBA(border.r * border.a, border.g * border.a, border.b * border.a, border.a);
+            for (int y = 0; y < size; y++)
+                for (int x = 0; x < size; x++)
+                {
+                    float d = Sdf.RoundRect(x + 0.5f, y + 0.5f, 0, 0, size, size, radius);
+                    float cov = Sdf.Cov(d);
+                    if (cov <= 0) continue;
+                    cv.Over(x, y, f, cov);
+                    if (borderW > 0)
+                    {
+                        float inner = Sdf.Cov(d + borderW);
+                        cv.Over(x, y, b, Math.Max(0, cov - inner));
+                    }
+                }
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            tex.wrapMode = TextureWrapMode.Clamp;
+            tex.filterMode = FilterMode.Bilinear;
+            tex.LoadRawTextureData(cv.ToRgba32(true));
+            tex.Apply(false, true);
+            owned.Add(tex);
+            st = new GUIStyle();
+            st.normal.background = tex;
+            int bd = radius + 2;
+            st.border = new RectOffset(bd, bd, bd, bd);
+            boxStyles[key] = st;
+            return st;
+        }
+
+        /// <summary>둥근 칸. radius·border는 설계 px.</summary>
+        public static void Box(Rect r, Color fill, float radius = 0, Color? border = null, float borderW = 0)
+        {
+            if (Event.current.type != EventType.Repaint) return;
+            int rad = Math.Max(0, Mathf.RoundToInt(radius * K));
+            int bw = borderW > 0 ? Math.Max(1, Mathf.RoundToInt(borderW * K)) : 0;
+            var st = BoxStyle(fill, rad, border ?? Color.clear, bw);
+            if (rad == 0 && bw == 0)
+            {
+                var c = GUI.color;
+                GUI.color = fill;
+                GUI.DrawTexture(r, White);
+                GUI.color = c;
+                return;
+            }
+            st.Draw(r, false, false, false, false);
+        }
+
+        static Texture2D white;
+        public static Texture2D White
+        {
+            get
+            {
+                if (white == null)
+                {
+                    white = new Texture2D(2, 2, TextureFormat.RGBA32, false);
+                    white.LoadRawTextureData(new byte[] { 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255 });
+                    white.Apply(false, true);
+                }
+                return white;
+            }
+        }
+
+        public static void Fill(Rect r, Color c)
+        {
+            if (Event.current.type != EventType.Repaint) return;
+            var old = GUI.color;
+            GUI.color = c;
+            GUI.DrawTexture(r, White);
+            GUI.color = old;
+        }
+
+        // ── 아이콘 ──
+        static readonly Dictionary<string, Texture2D> icons = new Dictionary<string, Texture2D>();
+        static readonly Dictionary<string, Canvas> iconCanvas = new Dictionary<string, Canvas>();
+
+        /// <summary>다른 스레드에서: 아이콘 모양을 미리 그려 둬요 (편집 창 처음 열 때 멈춤 줄이기).</summary>
+        public static void PrewarmIcons()
+        {
+            foreach (var n in Icons.Names)
+            {
+                lock (iconCanvas) if (iconCanvas.ContainsKey(n)) continue;
+                var cv = Icons.Render(n, 64);
+                lock (iconCanvas) iconCanvas[n] = cv;
+            }
+        }
+
+        public static void IconAt(Rect r, string name, Color color)
+        {
+            if (Event.current.type != EventType.Repaint) return;
+            Texture2D tex;
+            if (!icons.TryGetValue(name, out tex))
+            {
+                Canvas cv;
+                lock (iconCanvas) iconCanvas.TryGetValue(name, out cv);
+                if (cv == null) cv = Icons.Render(name, 64);
+                tex = new Texture2D(64, 64, TextureFormat.RGBA32, false);
+                tex.wrapMode = TextureWrapMode.Clamp;
+                tex.filterMode = FilterMode.Bilinear;
+                tex.LoadRawTextureData(cv.ToRgba32(true));
+                tex.Apply(false, true);
+                icons[name] = tex;
+                owned.Add(tex);
+            }
+            var old = GUI.color;
+            GUI.color = color;
+            GUI.DrawTexture(r, tex);
+            GUI.color = old;
+        }
+
+        // ── 글자 ──
+        static readonly Dictionary<int, GUIStyle> textStyles = new Dictionary<int, GUIStyle>();
+
+        static Font uiFont; static bool uiFontTried;
+        /// <summary>
+        /// 편집창 글꼴: 영문은 Arial 그대로, 한글은 맑은 고딕으로 확실히 이어 줘요.
+        /// (유니티 기본 글꼴의 자동 대체가 굵게/작은 크기에서 한글을 비워 버리는 경우가 있어요)
+        /// </summary>
+        public static Font UiFont
+        {
+            get
+            {
+                if (!uiFontTried)
+                {
+                    uiFontTried = true;
+                    try { uiFont = Font.CreateDynamicFontFromOSFont(new[] { "Arial", "Malgun Gothic", "맑은 고딕", "Gulim", "Apple SD Gothic Neo", "Noto Sans CJK KR" }, 16); }
+                    catch (Exception) { uiFont = null; }
+                }
+                return uiFont;
+            }
+        }
+
+        public static GUIStyle TextStyle(float size, bool bold, TextAnchor align)
+        {
+            int px = Math.Max(1, Mathf.RoundToInt(size * K));
+            int key = px * 32 + (bold ? 16 : 0) + (int)align; // 문자열 키를 매번 만들지 않게
+            GUIStyle st;
+            if (!textStyles.TryGetValue(key, out st))
+            {
+                st = new GUIStyle(GUI.skin.label);
+                if (UiFont != null) st.font = UiFont;
+                st.fontSize = px;
+                st.fontStyle = bold ? FontStyle.Bold : FontStyle.Normal;
+                st.alignment = align;
+                st.wordWrap = false;
+                st.clipping = TextClipping.Overflow;
+                st.padding = new RectOffset(0, 0, 0, 0);
+                st.margin = new RectOffset(0, 0, 0, 0);
+                st.richText = false;
+                textStyles[key] = st;
+            }
+            return st;
+        }
+
+        public static void Text(Rect r, string text, float size, Color color, TextAnchor align = TextAnchor.MiddleLeft, bool bold = false)
+        {
+            if (Event.current.type != EventType.Repaint || string.IsNullOrEmpty(text)) return;
+            var st = TextStyle(size, bold, align);
+            st.normal.textColor = color;
+            GUI.Label(r, text, st);
+        }
+
+        static GUIStyle fontText;
+
+        /// <summary>글꼴을 지정해서 쓰기 (null이면 기본 글꼴).</summary>
+        public static void TextFont(Rect r, string text, float size, Color color, Font font, bool bold, TextAnchor align = TextAnchor.MiddleLeft)
+        {
+            if (Event.current.type != EventType.Repaint || string.IsNullOrEmpty(text)) return;
+            if (fontText == null)
+            {
+                fontText = new GUIStyle(GUI.skin.label);
+                fontText.wordWrap = false;
+                fontText.clipping = TextClipping.Clip;
+                fontText.padding = new RectOffset(0, 0, 0, 0);
+                fontText.margin = new RectOffset(0, 0, 0, 0);
+                fontText.richText = false;
+            }
+            fontText.font = font ?? UiFont;
+            fontText.fontSize = Math.Max(1, Mathf.RoundToInt(size * K));
+            fontText.fontStyle = bold ? FontStyle.Bold : FontStyle.Normal;
+            fontText.alignment = align;
+            fontText.normal.textColor = color;
+            GUI.Label(r, text, fontText);
+        }
+
+        public static void TextOutline(Rect r, string text, float size, Color color, OutlineFont font, TextAnchor align = TextAnchor.MiddleLeft)
+        {
+            if (Event.current.type != EventType.Repaint || string.IsNullOrEmpty(text) || font == null) return;
+            FileText.Draw(r, text, font, Math.Max(1, Mathf.RoundToInt(size * K)), false, color, align);
+        }
+
+        public static float TextWidth(string text, float size, bool bold)
+        {
+            var st = TextStyle(size, bold, TextAnchor.MiddleLeft);
+            return st.CalcSize(new GUIContent(text)).x / K;
+        }
+
+        // ── 입력 ──
+        public static Vector2 Mouse { get { return Event.current.mousePosition; } }
+        public static bool Hover(Rect r) { return r.Contains(Event.current.mousePosition); }
+
+        /// <summary>왼쪽 클릭 (눌렀을 때). 이벤트를 써 버려요.</summary>
+        public static bool Click(Rect r)
+        {
+            var e = Event.current;
+            if (Blocked) return false;
+            if (e.type == EventType.MouseDown && e.button == 0 && r.Contains(e.mousePosition)) { e.Use(); return true; }
+            return false;
+        }
+
+        public static void Toggle(Rect r, bool on)
+        {
+            Box(r, on ? Accent : ToggleOff, r.height / K / 2f);
+            float d = r.height - 4 * K * 0.75f;
+            float x = on ? r.xMax - d - 2 * K * 0.75f : r.x + 2 * K * 0.75f;
+            Box(new Rect(x, r.y + (r.height - d) / 2f, d, d), Color.white, d / K / 2f);
+        }
+
+        public static void Release()
+        {
+            foreach (var t in owned) if (t != null) UnityEngine.Object.Destroy(t);
+            owned.Clear();
+            boxStyles.Clear();
+            icons.Clear();
+            textStyles.Clear();
+            fontText = null;
+            if (white != null) { UnityEngine.Object.Destroy(white); white = null; }
+        }
+    }
+}

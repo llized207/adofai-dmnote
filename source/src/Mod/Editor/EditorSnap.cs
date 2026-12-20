@@ -1,0 +1,298 @@
+// DM Note 키뷰어 (얼불춤 UMM 모드) - Copyright (C) 2026 라이즈 llized
+// 이 파일에는 DM Note (Copyright (C) 2024 DM NOTE, GPL-3.0-only,
+// https://github.com/DmNote-App/DmNote, 커밋 d4c8a32 2026-12-17)의 코드·규칙을
+// C#으로 옮기고 고친 부분이 있어요. 수정: 2026-12-19 ~ 2026-12-20, 라이즈 llized. 자세한 건 NOTICE.md
+// SPDX-License-Identifier: GPL-3.0-only
+using System;
+using System.Collections.Generic;
+using DMNoteKeyViewer.Core;
+using UnityEngine;
+
+namespace DMNoteKeyViewer
+{
+    /// <summary>
+    /// 스마트 가이드: 옮기거나 크기를 바꿀 때 다른 요소의 가장자리·가운데에 착 붙고,
+    /// 다른 요소와 같은 너비·높이가 되면 거기에 맞춰져요. 분홍 선·"같은 크기" 표시로 보여줘요.
+    /// Alt를 누르고 끌면 붙지 않아요.
+    /// </summary>
+    public sealed partial class EditorWindow
+    {
+        struct SBox { public float X, Y, W, H; public float R { get { return X + W; } } public float B { get { return Y + H; } } }
+        struct Guide { public bool Vertical; public float At, From, To; }
+
+        readonly List<SBox> snapTargets = new List<SBox>();
+        readonly List<Guide> guides = new List<Guide>();
+        readonly List<SBox> sizeMatches = new List<SBox>();
+        string sizeBadge;
+        float moveDX, moveDY;
+        SBox snapStart;
+
+        const float SnapPx = 6f; // 화면에서 이만큼 가까우면 붙어요
+
+        static SBox AabbOf(Dictionary<string, object> el)
+        {
+            float x = J.Num(el, "dx", 0), y = J.Num(el, "dy", 0), w = J.Num(el, "width", 60), h = J.Num(el, "height", 60), r = J.Num(el, "rotation", 0);
+            if (Mathf.Abs(r) < 0.01f) return new SBox { X = x, Y = y, W = w, H = h };
+            float minX = float.MaxValue, minY = float.MaxValue, maxX = float.MinValue, maxY = float.MinValue;
+            RotBounds(x, y, w, h, r, ref minX, ref minY, ref maxX, ref maxY);
+            return new SBox { X = minX, Y = minY, W = maxX - minX, H = maxY - minY };
+        }
+
+        /// <summary>끌기 시작할 때: 고르지 않은 요소들의 상자를 모아 둬요.</summary>
+        void BuildSnapTargets()
+        {
+            snapTargets.Clear(); guides.Clear(); sizeMatches.Clear(); sizeBadge = null;
+            moveDX = moveDY = 0;
+            var selected = new HashSet<int>(Selected());
+            for (int kind = 0; kind < 4; kind++)
+            {
+                var arr = ElemList(kind);
+                if (arr == null) continue;
+                for (int i = 0; i < arr.Count; i++)
+                {
+                    if (selected.Contains(Enc(kind, i))) continue;
+                    var el = arr[i] as Dictionary<string, object>;
+                    if (el == null || J.Bool(el, "hidden", false)) continue;
+                    var b = AabbOf(el);
+                    if (b.W <= 0 || b.H <= 0) continue;
+                    snapTargets.Add(b);
+                }
+            }
+            BuildGapPairs();
+        }
+
+        void ClearSnap() { guides.Clear(); sizeMatches.Clear(); sizeBadge = null; gaps.Clear(); }
+
+        float SnapThr { get { return SnapPx * K / Z; } }
+
+        static float[] Xs(SBox b) { return new[] { b.X, b.X + b.W / 2, b.R }; }
+        static float[] Ys(SBox b) { return new[] { b.Y, b.Y + b.H / 2, b.B }; }
+
+        struct Gap { public bool Horizontal; public float A, B, At; } // 간격 표시: A~B 사이, 수직 위치 At
+        readonly List<Gap> gaps = new List<Gap>();
+        // 끌기 시작할 때 미리: 이웃 쌍 사이 간격 (가로·세로)
+        readonly List<Gap> hPairs = new List<Gap>(), vPairs = new List<Gap>();
+        readonly List<float> hGapVals = new List<float>(), vGapVals = new List<float>();
+
+        void BuildGapPairs()
+        {
+            hPairs.Clear(); vPairs.Clear(); hGapVals.Clear(); vGapVals.Clear();
+            for (int i = 0; i < snapTargets.Count; i++)
+                for (int j = 0; j < snapTargets.Count; j++)
+                {
+                    if (i == j) continue;
+                    var a = snapTargets[i]; var b = snapTargets[j];
+                    float gh = b.X - a.R, gv = b.Y - a.B;
+                    if (gh > 0.5f && gh <= 400 && OverlapY(a, b) && hPairs.Count < 4000)
+                    {
+                        hPairs.Add(new Gap { Horizontal = true, A = a.R, B = b.X, At = (Mathf.Max(a.Y, b.Y) + Mathf.Min(a.B, b.B)) / 2 });
+                        AddVal(hGapVals, gh);
+                    }
+                    if (gv > 0.5f && gv <= 400 && OverlapX(a, b) && vPairs.Count < 4000)
+                    {
+                        vPairs.Add(new Gap { Horizontal = false, A = a.B, B = b.Y, At = (Mathf.Max(a.X, b.X) + Mathf.Min(a.R, b.R)) / 2 });
+                        AddVal(vGapVals, gv);
+                    }
+                }
+        }
+
+        static void AddVal(List<float> l, float v) { foreach (var x in l) if (Mathf.Abs(x - v) < 0.05f) return; if (l.Count < 200) l.Add(v); }
+
+        static bool OverlapY(SBox a, SBox b) { return a.Y < b.B && b.Y < a.B; }
+        static bool OverlapX(SBox a, SBox b) { return a.X < b.R && b.X < a.R; }
+
+        /// <summary>격자 (없으면 1px 단위).</summary>
+        float GridV(float v) { float g = settings.GridSnap; return g >= 1 ? Mathf.Round(v / g) * g : Mathf.Round(v); }
+        const float SizeThr = 3f; // 다른 요소와 크기 차이가 3px 안이면 같은 크기로
+
+        /// <summary>옮기기: 끈 거리(원래 좌표) → 붙인 거리.
+        /// 정렬 가이드(가장자리·가운데) → 간격 일치 → 격자 순서로 붙어요.</summary>
+        Vector2 SnapMove(Vector2 raw, SBox start, bool off)
+        {
+            ClearSnap(); gaps.Clear();
+            if (off) return new Vector2(Mathf.Round(start.X + raw.x) - start.X, Mathf.Round(start.Y + raw.y) - start.Y);
+            var box = new SBox { X = start.X + raw.x, Y = start.Y + raw.y, W = start.W, H = start.H };
+            float thr = SnapThr, bx = float.MaxValue, by = float.MaxValue;
+            if (settings.AlignGuide)
+            {
+                var mx = Xs(box); var my = Ys(box);
+                foreach (var t in snapTargets)
+                {
+                    foreach (var a in mx) foreach (var b in Xs(t)) { float d = b - a; if (Mathf.Abs(d) < Mathf.Abs(bx) && Mathf.Abs(d) <= thr) bx = d; }
+                    foreach (var a in my) foreach (var b in Ys(t)) { float d = b - a; if (Mathf.Abs(d) < Mathf.Abs(by) && Mathf.Abs(d) <= thr) by = d; }
+                }
+            }
+            if (settings.SpacingGuide)
+            {
+                // 이미 있는 두 요소 사이 간격과 같게: 옆 요소에서 그 간격만큼 떨어진 자리
+                foreach (var g in ExistingGaps(true))
+                    foreach (var t in snapTargets)
+                    {
+                        if (!OverlapY(t, box)) continue;
+                        float d1 = (t.R + g) - box.X, d2 = (t.X - g) - box.R;
+                        if (Mathf.Abs(d1) < Mathf.Abs(bx) && Mathf.Abs(d1) <= thr) bx = d1;
+                        if (Mathf.Abs(d2) < Mathf.Abs(bx) && Mathf.Abs(d2) <= thr) bx = d2;
+                    }
+                foreach (var g in ExistingGaps(false))
+                    foreach (var t in snapTargets)
+                    {
+                        if (!OverlapX(t, box)) continue;
+                        float d1 = (t.B + g) - box.Y, d2 = (t.Y - g) - box.B;
+                        if (Mathf.Abs(d1) < Mathf.Abs(by) && Mathf.Abs(d1) <= thr) by = d1;
+                        if (Mathf.Abs(d2) < Mathf.Abs(by) && Mathf.Abs(d2) <= thr) by = d2;
+                    }
+            }
+            if (bx != float.MaxValue) raw.x += bx;
+            else raw.x = GridV(start.X + raw.x) - start.X;
+            if (by != float.MaxValue) raw.y += by;
+            else raw.y = GridV(start.Y + raw.y) - start.Y;
+            box.X = start.X + raw.x; box.Y = start.Y + raw.y;
+            if (settings.AlignGuide) CollectGuides(box);
+            if (settings.SpacingGuide) CollectGaps(box);
+            return raw;
+        }
+
+        List<float> ExistingGaps(bool horizontal) { return horizontal ? hGapVals : vGapVals; }
+
+        /// <summary>붙은 간격 표시: 상자와 이웃 사이, 같은 간격인 다른 쌍.</summary>
+        void CollectGaps(SBox box)
+        {
+            foreach (var t in snapTargets)
+            {
+                if (OverlapY(t, box))
+                {
+                    float y = (Mathf.Max(box.Y, t.Y) + Mathf.Min(box.B, t.B)) / 2;
+                    TryGap(true, box.X - t.R, t.R, box.X, y);
+                    TryGap(true, t.X - box.R, box.R, t.X, y);
+                }
+                if (OverlapX(t, box))
+                {
+                    float x = (Mathf.Max(box.X, t.X) + Mathf.Min(box.R, t.R)) / 2;
+                    TryGap(false, box.Y - t.B, t.B, box.Y, x);
+                    TryGap(false, t.Y - box.B, box.B, t.Y, x);
+                }
+            }
+        }
+
+        void TryGap(bool horizontal, float g, float a, float b, float at)
+        {
+            if (g <= 0.5f) return;
+            bool match = false;
+            foreach (var p in horizontal ? hPairs : vPairs)
+                if (Mathf.Abs((p.B - p.A) - g) < 0.05f) { match = true; if (gaps.Count < 40) gaps.Add(p); }
+            if (match) gaps.Add(new Gap { Horizontal = horizontal, A = a, B = b, At = at });
+        }
+
+        /// <summary>붙은 자리마다 분홍 선 (상자와 상대를 잇는 길이).</summary>
+        void CollectGuides(SBox box)
+        {
+            var mx = Xs(box); var my = Ys(box);
+            foreach (var t in snapTargets)
+            {
+                foreach (var a in mx) foreach (var b in Xs(t))
+                    if (Mathf.Abs(a - b) < 0.05f) guides.Add(new Guide { Vertical = true, At = a, From = Mathf.Min(box.Y, t.Y), To = Mathf.Max(box.B, t.B) });
+                foreach (var a in my) foreach (var b in Ys(t))
+                    if (Mathf.Abs(a - b) < 0.05f) guides.Add(new Guide { Vertical = false, At = a, From = Mathf.Min(box.X, t.X), To = Mathf.Max(box.R, t.R) });
+            }
+        }
+
+        /// <summary>크기 바꾸기 (회전 없는 상자): 움직이는 변을 가장자리·가운데나 같은 너비·높이에 맞춰요.</summary>
+        void SnapResize(ref float l, ref float r, ref float t, ref float b, bool off)
+        {
+            ClearSnap();
+            if (off || Mathf.Abs(d0r) > 0.01f) { l = Mathf.Round(l); r = Mathf.Round(r); t = Mathf.Round(t); b = Mathf.Round(b); return; } // 1px 단위
+            bool mL = handle == 0 || handle == 6 || handle == 7, mR = handle == 2 || handle == 3 || handle == 4;
+            bool mT = handle == 0 || handle == 1 || handle == 2, mB = handle == 4 || handle == 5 || handle == 6;
+            float thr = SnapThr;
+            if (mL || mR)
+            {
+                float edge = d0x + (mL ? l : r), w = r - l;
+                float best = float.MaxValue;
+                foreach (var tg in snapTargets)
+                {
+                    if (settings.AlignGuide) foreach (var v in Xs(tg)) { float d = v - edge; if (Mathf.Abs(d) < Mathf.Abs(best) && Mathf.Abs(d) <= thr) { best = d; } }
+                    float ds = tg.W - w; // 같은 너비
+                    if (settings.SizeGuide && Mathf.Abs(ds) < Mathf.Abs(best) && Mathf.Abs(ds) <= SizeThr) { best = mL ? -ds : ds; }
+                }
+                if (best == float.MaxValue) best = GridV(edge) - edge;
+                if (best != float.MaxValue) { if (mL) l += best; else r += best; }
+            }
+            if (mT || mB)
+            {
+                float edge = d0y + (mT ? t : b), h = b - t;
+                float best = float.MaxValue;
+                foreach (var tg in snapTargets)
+                {
+                    if (settings.AlignGuide) foreach (var v in Ys(tg)) { float d = v - edge; if (Mathf.Abs(d) < Mathf.Abs(best) && Mathf.Abs(d) <= thr) { best = d; } }
+                    float ds = tg.H - h;
+                    if (settings.SizeGuide && Mathf.Abs(ds) < Mathf.Abs(best) && Mathf.Abs(ds) <= SizeThr) { best = mT ? -ds : ds; }
+                }
+                if (best == float.MaxValue) best = GridV(edge) - edge;
+                if (best != float.MaxValue) { if (mT) t += best; else b += best; }
+            }
+            var box = new SBox { X = d0x + l, Y = d0y + t, W = r - l, H = b - t };
+            if (settings.AlignGuide) CollectGuides(box);
+            // 같은 크기인 요소 표시
+            bool sameW = false, sameH = false;
+            if (settings.SizeGuide) foreach (var tg in snapTargets)
+            {
+                bool w = Mathf.Abs(tg.W - box.W) < 0.05f, h = Mathf.Abs(tg.H - box.H) < 0.05f;
+                if ((w && (mL || mR)) || (h && (mT || mB))) sizeMatches.Add(tg);
+                sameW |= w && (mL || mR); sameH |= h && (mT || mB);
+            }
+            if (sameW && sameH) sizeBadge = "같은 크기";
+            else if (sameW) sizeBadge = "같은 너비";
+            else if (sameH) sizeBadge = "같은 높이";
+        }
+
+        static readonly Color GuideColor = new Color(1f, 0.27f, 0.6f, 1f);
+
+        /// <summary>캔버스(클립 안) 좌표로 가이드·같은 크기 표시 그리기.</summary>
+        void DrawGuides()
+        {
+            if (drag != DragMode.Move && drag != DragMode.Resize) return;
+            float Zz = Z, lw = Mathf.Max(1f, 1f * K);
+            foreach (var g in guides)
+            {
+                if (g.Vertical) Ui.Fill(new Rect((g.At - viewX) * Zz - lw / 2, (g.From - viewY) * Zz, lw, (g.To - g.From) * Zz), GuideColor);
+                else Ui.Fill(new Rect((g.From - viewX) * Zz, (g.At - viewY) * Zz - lw / 2, (g.To - g.From) * Zz, lw), GuideColor);
+            }
+            foreach (var g in gaps)
+            {
+                // 간격: 양 끝 짧은 막대 + 가운데 선 + 숫자
+                if (g.Horizontal)
+                {
+                    float x0 = (g.A - viewX) * Zz, x1 = (g.B - viewX) * Zz, yy = (g.At - viewY) * Zz;
+                    Ui.Fill(new Rect(x0, yy - lw / 2, x1 - x0, lw), GuideColor);
+                    Ui.Fill(new Rect(x0 - lw / 2, yy - 4 * K, lw, 8 * K), GuideColor); Ui.Fill(new Rect(x1 - lw / 2, yy - 4 * K, lw, 8 * K), GuideColor);
+                    string t = Mathf.RoundToInt(g.B - g.A).ToString();
+                    var br = new Rect((x0 + x1) / 2 - 12 * K, yy - 18 * K, 24 * K, 14 * K);
+                    Ui.Box(br, GuideColor, 4); Ui.Text(br, t, 9.5f, Color.white, TextAnchor.MiddleCenter, true);
+                }
+                else
+                {
+                    float y0 = (g.A - viewY) * Zz, y1 = (g.B - viewY) * Zz, xx = (g.At - viewX) * Zz;
+                    Ui.Fill(new Rect(xx - lw / 2, y0, lw, y1 - y0), GuideColor);
+                    Ui.Fill(new Rect(xx - 4 * K, y0 - lw / 2, 8 * K, lw), GuideColor); Ui.Fill(new Rect(xx - 4 * K, y1 - lw / 2, 8 * K, lw), GuideColor);
+                    string t = Mathf.RoundToInt(g.B - g.A).ToString();
+                    var br = new Rect(xx + 5 * K, (y0 + y1) / 2 - 7 * K, 24 * K, 14 * K);
+                    Ui.Box(br, GuideColor, 4); Ui.Text(br, t, 9.5f, Color.white, TextAnchor.MiddleCenter, true);
+                }
+            }
+            var c2 = new Color(GuideColor.r, GuideColor.g, GuideColor.b, 0.9f);
+            foreach (var t in sizeMatches)
+            {
+                var r = new Rect((t.X - viewX) * Zz, (t.Y - viewY) * Zz, t.W * Zz, t.H * Zz);
+                Ui.Fill(new Rect(r.x, r.y, r.width, lw), c2); Ui.Fill(new Rect(r.x, r.yMax - lw, r.width, lw), c2);
+                Ui.Fill(new Rect(r.x, r.y, lw, r.height), c2); Ui.Fill(new Rect(r.xMax - lw, r.y, lw, r.height), c2);
+            }
+            if (sizeBadge != null && previewRect)
+            {
+                float bw = Ui.TextWidth(sizeBadge, 11, true) * K + 14 * K;
+                var br = new Rect((prevX - viewX) * Zz + (prevW * Zz - bw) / 2, (prevY + prevH - viewY) * Zz + 8 * K, bw, 20 * K);
+                Ui.Box(br, GuideColor, 6);
+                Ui.Text(br, sizeBadge, 11, Color.white, TextAnchor.MiddleCenter, true);
+            }
+        }
+    }
+}

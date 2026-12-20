@@ -1,0 +1,965 @@
+// DM Note 키뷰어 (얼불춤 UMM 모드) - Copyright (C) 2026 라이즈 llized
+// 이 파일에는 DM Note (Copyright (C) 2024 DM NOTE, GPL-3.0-only,
+// https://github.com/DmNote-App/DmNote, 커밋 d4c8a32 2026-12-17)의 코드·규칙을
+// C#으로 옮기고 고친 부분이 있어요. 수정: 2026-12-19 ~ 2026-12-20, 라이즈 llized. 자세한 건 NOTICE.md
+// SPDX-License-Identifier: GPL-3.0-only
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using DMNoteKeyViewer.Core;
+using UnityEngine;
+using Canvas = DMNoteKeyViewer.Core.Canvas;
+using Gradient = DMNoteKeyViewer.Core.Gradient;
+
+namespace DMNoteKeyViewer
+{
+    public sealed partial class EditorWindow
+    {
+        // ── 프리셋 JSON 다루기 ──
+        static double Round(float v) { return Math.Round(v, 1); }
+
+        string Tab { get { return Sc.Layout.TabId; } }
+
+        List<object> ElemList(int kind)
+        {
+            string arr = kind == 0 ? "keyPositions" : kind == 1 ? "statPositions" : kind == 3 ? "camPositions" : "spritePositions";
+            var root = ov.CurrentPreset.Root;
+            var map = J.Obj(root, arr);
+            if (map == null) return null;
+            return J.Arr(map, Tab);
+        }
+
+        Dictionary<string, object> El()
+        {
+            if (selKind < 0) return null;
+            var list = ElemList(selKind);
+            if (list == null || selIndex < 0 || selIndex >= list.Count) return null;
+            return list[selIndex] as Dictionary<string, object>;
+        }
+
+        /// <summary>값을 바꾼 뒤. propagate: 여러 개 선택이면 주 선택의 바뀐 속성을 같은 종류에 복사 (캔버스 이동·크기는 false).</summary>
+        void Changed(bool propagate = true)
+        {
+            if (propagate) Propagate(); else SnapshotPrimary();
+            MarkUndo();
+            ov.HasUnsavedEdits = true;
+            ov.EditRebake();
+        }
+
+        Dictionary<string, object> Sub(Dictionary<string, object> el, string key)
+        {
+            var d = J.Obj(el, key);
+            if (d == null) { d = new Dictionary<string, object>(); el[key] = d; }
+            return d;
+        }
+
+        static string Fmt(float v)
+        {
+            return Math.Abs(v - Mathf.Round(v)) < 0.05f ? Mathf.RoundToInt(v).ToString(CultureInfo.InvariantCulture) : v.ToString("0.#", CultureInfo.InvariantCulture);
+        }
+
+        // ── 줄 정의 ──
+        enum RK { Toggle, Number, XY, Dropdown, ColorRow, Button, TextIn, KeyMap, FontStyle, Segment, Info, AlignIcons }
+
+        sealed class Row
+        {
+            public RK Kind;
+            public string Label;
+            public string Id;
+            // 숫자
+            public Func<float> GetN, GetN2;
+            public Action<float> SetN, SetN2;
+            public string Suffix = "";
+            public string IconName;
+            // 켜기
+            public Func<bool> GetB;
+            public Action<bool> SetB;
+            // 고르기
+            public List<KeyValuePair<string, string>> Options;
+            public Func<string> GetS;
+            public Action<string> SetS;
+            // 색 (상태별: false 대기, true 입력)
+            public Func<bool, CAcc> Acc;
+            public bool Stateful;
+            public bool Overlay;              // 캔버스에 그라데이션 방향 표시 (키 면 색)
+            public string ExtraIcon;
+            public Func<bool> ExtraOn;
+            public Action Extra;
+            public Action Click;
+            public SubPop SubTarget;
+        }
+
+        sealed class CardDef { public readonly List<Row> Rows = new List<Row>(); }
+
+        static List<KeyValuePair<string, string>> Opts(params string[] lv)
+        {
+            var l = new List<KeyValuePair<string, string>>();
+            for (int i = 0; i + 1 < lv.Length; i += 2) l.Add(new KeyValuePair<string, string>(lv[i], lv[i + 1]));
+            return l;
+        }
+
+        Row Num(string id, string label, string key, float def, string suffix, Dictionary<string, object> el, float min = -100000, float max = 100000)
+        {
+            return new Row
+            {
+                Kind = RK.Number, Id = id, Label = label, Suffix = suffix,
+                GetN = () => J.Num(el, key, def),
+                SetN = v => { el[key] = Round(Mathf.Clamp(v, min, max)); Changed(); },
+            };
+        }
+
+        Row Tog(string label, string key, bool def, Dictionary<string, object> el)
+        {
+            return new Row { Kind = RK.Toggle, Label = label, GetB = () => J.Bool(el, key, def), SetB = v => { el[key] = v; Changed(); } };
+        }
+
+        Row Drop(string label, string key, string def, Dictionary<string, object> el, List<KeyValuePair<string, string>> opts)
+        {
+            return new Row { Kind = RK.Dropdown, Label = label, Options = opts, GetS = () => J.Str(el, key, def), SetS = v => { el[key] = v; Changed(); } };
+        }
+
+
+        /// <summary>키 면 색 (배경·테두리·글자): 대기/입력 상태가 있고, 입력 값이 없으면 대기 값을 따라가요.</summary>
+        Row FaceColor(string label, Dictionary<string, object> el, string idleC, string idleG, string actC, string actG, RGBA defIdle, RGBA defAct, bool stateful)
+        {
+            return new Row
+            {
+                Kind = RK.ColorRow, Label = label, Stateful = stateful, Overlay = true,
+                Acc = active => active && stateful
+                    ? new CAcc(el, actC, actG, defAct, el, idleC, idleG)
+                    : new CAcc(el, idleC, idleG, defIdle, null, null, null),
+            };
+        }
+
+        Row SingleColor(string label, Dictionary<string, object> el, string colorKey, string gradKey, RGBA def, Func<RGBA> fallback = null)
+        {
+            return new Row
+            {
+                Kind = RK.ColorRow, Label = label,
+                Acc = active => new CAcc(el, colorKey, gradKey, def, null, null, null) { Fallback = fallback },
+            };
+        }
+
+        // ── 선택한 요소의 탭·카드 ──
+        string[] PanelTabs()
+        {
+            if (selKind == 0) return new[] { "키", "노트", "카운터" };
+            if (selKind == 1) return new[] { "칸", "카운터" };
+            if (selKind == 3) return new[] { "캠" };
+            return new[] { "스프라이트" };
+        }
+
+        string SelName()
+        {
+            var el = El();
+            if (selKind == 0)
+            {
+                var keys = J.Arr(J.Obj(ov.CurrentPreset.Root, "keys"), Tab);
+                object slot = keys != null && selIndex < keys.Count ? keys[selIndex] : null;
+                var s = slot as string;
+                if (s != null) return s.Trim().Length > 0 ? KeyLabels.Display(s.Trim().ToUpperInvariant()) : "빈 키";
+                var multi = J.Arr(slot, "keys");
+                if (multi != null && multi.Count > 0) return KeyLabels.Display(Convert.ToString(multi[0]).ToUpperInvariant()) + " 외 " + (multi.Count - 1);
+                return "빈 키";
+            }
+            if (selKind == 1) return StatsTracker.Label(J.Str(el, "statType", "kps"));
+            string ln = J.Str(el, "layerName");
+            return string.IsNullOrEmpty(ln) ? (selKind == 3 ? "캠" : "스프라이트") : ln;
+        }
+
+        List<CardDef> BuildCards()
+        {
+            var cards = new List<CardDef>();
+            var el = El();
+            if (el == null) return cards;
+            string tab = PanelTabs()[Mathf.Clamp(propTab, 0, PanelTabs().Length - 1)];
+            var built = new List<CardDef>();
+            if (tab == "키" || tab == "칸") BuildFaceCards(built, el, selKind == 1);
+            else if (tab == "노트") BuildNoteCards(built, el);
+            else if (tab == "카운터") BuildCounterCards(built, el, selKind == 1);
+            else if (tab == "캠") BuildCamCards(built, el);
+            else BuildSpriteCards(built, el);
+            if (Multi && (tab == "키" || tab == "칸" || tab == "스프라이트" || tab == "캠"))
+            {
+                // 다중 선택: 매핑·위치 카드 대신 다중 선택 카드 (나머지 모양 설정은 그대로, 모두에 적용)
+                BuildMultiCards(cards, tab == "키");
+                foreach (var c in built)
+                {
+                    if (c.Rows.Count > 0 && (c.Rows[0].Kind == RK.KeyMap || c.Rows[0].Id == "pos")) continue;
+                    cards.Add(c);
+                }
+                return cards;
+            }
+            cards.AddRange(built);
+            return cards;
+        }
+
+        void BuildTransformCard(List<CardDef> cards, Dictionary<string, object> el)
+        {
+            var c = new CardDef();
+            c.Rows.Add(new Row
+            {
+                Kind = RK.XY, Id = "pos", Label = "위치",
+                GetN = () => J.Num(el, "dx", 0), SetN = v => { el["dx"] = Round(v); Changed(); },
+                GetN2 = () => J.Num(el, "dy", 0), SetN2 = v => { el["dy"] = Round(v); Changed(); },
+            });
+            c.Rows.Add(new Row
+            {
+                Kind = RK.XY, Id = "size", Label = "크기", Suffix = "WH",
+                GetN = () => J.Num(el, "width", 60), SetN = v => { el["width"] = Round(Mathf.Max(1, v)); Changed(); },
+                GetN2 = () => J.Num(el, "height", 60), SetN2 = v => { el["height"] = Round(Mathf.Max(1, v)); Changed(); },
+            });
+            var rot = Num("rot", "회전", "rotation", 0, "°", el, -360, 360);
+            rot.IconName = "angle";
+            c.Rows.Add(rot);
+            cards.Add(c);
+        }
+
+        void BuildFaceCards(List<CardDef> cards, Dictionary<string, object> el, bool stat)
+        {
+            var map = new CardDef();
+            if (!stat)
+            {
+                map.Rows.Add(new Row { Kind = RK.KeyMap, Label = "키 매핑" });
+                map.Rows.Add(SubBtn("매핑 상세", SubPop.Mapping));
+            }
+            else
+            {
+                map.Rows.Add(Drop("통계 종류", "statType", "kps", el, Opts("KPS", "kps", "AVG", "kpsAvg", "MAX", "kpsMax", "Total", "total")));
+            }
+            cards.Add(map);
+            BuildTransformCard(cards, el);
+
+            var look = new CardDef();
+            if (!stat)
+            {
+                look.Rows.Add(new Row
+                {
+                    Kind = RK.Segment, Label = "상태", Options = Opts("기본", "idle", "눌림", "active"),
+                    GetS = () => activeState ? "active" : "idle", SetS = v => activeState = v == "active",
+                });
+            }
+            bool act = activeState && !stat;
+            look.Rows.Add(FaceColor("배경색", el, "backgroundColor", "backgroundGradient", "activeBackgroundColor", "activeBackgroundGradient", Css.Rgba(14, 14, 17, 0.72f), Css.Rgba(255, 255, 255, 0.88f), !stat));
+            look.Rows.Add(FaceColor("테두리 색상", el, "borderColor", "borderGradient", "activeBorderColor", "activeBorderGradient", Css.Rgba(255, 255, 255, 0.14f), Css.Rgba(255, 255, 255, 0.14f), !stat));
+            look.Rows.Add(Num("bw", "테두리 두께", "borderWidth", 1, "px", el, 0, 100));
+            look.Rows.Add(Num("br", "라운딩", "borderRadius", 4, "px", el, 0, 500));
+            if (!stat) look.Rows.Add(SubBtn("커스텀 이미지", SubPop.Image));
+            cards.Add(look);
+
+            var sh = new CardDef();
+            string shKey = act ? "activeShadow" : "shadow";
+            sh.Rows.Add(new Row
+            {
+                Kind = RK.Toggle, Label = "그림자 사용",
+                GetB = () =>
+                {
+                    var o = J.Obj(el, shKey) ?? (act ? J.Obj(el, "shadow") : null);
+                    if (o != null) return J.Bool(o, "enabled", true);
+                    bool replace = !string.IsNullOrEmpty(J.Str(el, "inactiveImage")) && J.Str(el, "imageMode", "replace") != "overlay";
+                    return !replace;
+                },
+                SetB = v =>
+                {
+                    var o = J.Obj(el, shKey);
+                    if (o == null)
+                    {
+                        o = new Dictionary<string, object> { { "enabled", v }, { "color", act ? "rgba(0, 0, 0, 0.32)" : "rgba(0, 0, 0, 0.28)" }, { "offsetX", 0.0 }, { "offsetY", act ? 3.0 : 4.0 }, { "blur", act ? 8.0 : 10.0 } };
+                        el[shKey] = o;
+                    }
+                    o["enabled"] = v;
+                    Changed();
+                },
+            });
+            sh.Rows.Add(SubBtn("그림자", SubPop.Shadow));
+            cards.Add(sh);
+
+            var text = new CardDef();
+            text.Rows.Add(new Row { Kind = RK.TextIn, Id = "text", Label = "텍스트", GetS = () => J.Str(el, "displayText", ""), SetS = v => { el["displayText"] = v; Changed(); } });
+            text.Rows.Add(FontBtn("폰트", false));
+            text.Rows.Add(Num("fs", "폰트 크기", "fontSize", 16, "px", el, 1, 300));
+            text.Rows.Add(Drop("폰트 굵기", "fontWeight", "400", el, Opts("100", "100", "200", "200", "300", "300", "400", "400", "500", "500", "600", "600", "700", "700", "800", "800", "900", "900")));
+            text.Rows[text.Rows.Count - 1].GetS = () => Fmt(J.Num(el, "fontWeight", 400));
+            text.Rows[text.Rows.Count - 1].SetS = v => { el["fontWeight"] = double.Parse(v, CultureInfo.InvariantCulture); Changed(); };
+            text.Rows.Add(FaceColor("폰트 색상", el, "fontColor", "fontGradient", "activeFontColor", "activeFontGradient", Css.Rgba(237, 238, 242, 0.78f), Css.Rgba(20, 20, 24, 0.9f), !stat));
+            text.Rows.Add(new Row { Kind = RK.FontStyle, Label = "폰트 스타일", Id = "" });
+            text.Rows.Add(TextShadowToggle(el, false));
+            text.Rows.Add(SubBtn("글자 그림자", SubPop.TextShadow));
+            cards.Add(text);
+
+            if (!stat)
+            {
+                var snd = new CardDef();
+                snd.Rows.Add(Tog("키 사운드 사용", "soundEnabled", false, el));
+                snd.Rows.Add(SubBtn("사운드 설정", SubPop.Sound));
+                snd.Rows.Add(Num("vol", "사운드 볼륨", "soundVolume", 100, "%", el, 0, 100));
+                cards.Add(snd);
+            }
+        }
+
+        void BuildNoteCards(List<CardDef> cards, Dictionary<string, object> el)
+        {
+            var a = new CardDef();
+            a.Rows.Add(Tog("노트 효과 표시", "noteEffectEnabled", true, el));
+            a.Rows.Add(Tog("Y축 자동 보정", "noteAutoYCorrection", true, el));
+            cards.Add(a);
+
+            var b = new CardDef();
+            b.Rows.Add(new Row
+            {
+                Kind = RK.XY, Id = "noff", Label = "오프셋",
+                GetN = () => J.Num(el, "noteOffsetX", 0), SetN = v => { el["noteOffsetX"] = Round(v); Changed(); },
+                GetN2 = () => J.Num(el, "noteOffsetY", 0), SetN2 = v => { el["noteOffsetY"] = Round(v); Changed(); },
+            });
+            var nw = Num("nw", "노트 넓이", "noteWidth", 0, "px", el, 1, 2000);
+            nw.GetN = () => J.Num(el, "noteWidth", J.Num(el, "width", 60));
+            b.Rows.Add(nw);
+            b.Rows.Add(Drop("노트 정렬", "noteAlignment", "center", el, Opts("왼쪽", "left", "중앙", "center", "오른쪽", "right")));
+            cards.Add(b);
+
+            var c = new CardDef();
+            c.Rows.Add(new Row { Kind = RK.ColorRow, Label = "노트 색상", Acc = active => CAcc.Note(el) });
+            c.Rows.Add(Num("nop", "노트 불투명도", "noteOpacity", 80, "%", el, 0, 100));
+            var nb = SingleColor("테두리 색상", el, "noteBorderColor", "noteBorderGradient", RGBA.White);
+            nb.ExtraIcon = "square";
+            nb.Extra = () => OpenDropdown(new Rect(Ui.Mouse.x - 100 * K, Ui.Mouse.y + 10 * K, 110 * K, 92 * K), Opts("전체", "all", "좌우", "vertical", "상하", "horizontal"), v => { el["noteBorderSide"] = v; Changed(); });
+            c.Rows.Add(nb);
+            c.Rows.Add(Num("nbw", "테두리 두께", "noteBorderWidth", 0, "px", el, 0, 20));
+            c.Rows.Add(Num("nbr", "노트 라운딩", "noteBorderRadius", 4, "px", el, 0, 100));
+            cards.Add(c);
+
+            var d = new CardDef();
+            d.Rows.Add(Tog("글로우 효과", "noteGlowEnabled", false, el));
+            var gc = SingleColor("글로우 색상", el, "noteGlowColor", "noteGlowGradient", RGBA.White, () =>
+            {
+                RGBA col;
+                return Css.TryParseColor(J.Str(el, "noteColor"), out col) ? col : RGBA.White;
+            });
+            gc.ExtraIcon = "link";
+            gc.ExtraOn = () => J.Raw(el, "noteGlowColor") == null;
+            gc.Extra = () =>
+            {
+                if (J.Raw(el, "noteGlowColor") == null) { RGBA col; el["noteGlowColor"] = Css.TryParseColor(J.Str(el, "noteColor"), out col) ? ColorString(col) : "#FFFFFF"; Toast("글로우 색을 따로 정해요"); }
+                else { el.Remove("noteGlowColor"); Toast("글로우 색이 노트 색을 따라가요"); }
+                Changed();
+            };
+            d.Rows.Add(gc);
+            d.Rows.Add(Num("gs", "글로우 범위", "noteGlowSize", 10, "px", el, 0, 50));
+            d.Rows.Add(Num("go", "글로우 불투명도", "noteGlowOpacity", 70, "%", el, 0, 100));
+            cards.Add(d);
+        }
+
+        void BuildCounterCards(List<CardDef> cards, Dictionary<string, object> el, bool stat)
+        {
+            Func<Dictionary<string, object>> cs = () => Sub(el, "counter");
+            var a = new CardDef();
+            a.Rows.Add(new Row
+            {
+                Kind = RK.Toggle, Label = "카운터 표시",
+                GetB = () => J.Bool(J.Obj(el, "counter"), "enabled", true),
+                SetB = v => { cs()["enabled"] = v; Changed(); },
+            });
+            cards.Add(a);
+
+            var b = new CardDef();
+            b.Rows.Add(new Row { Kind = RK.Dropdown, Label = "배치 영역", Options = Opts("내부", "inside", "외부", "outside"), GetS = () => J.Str(J.Obj(el, "counter"), "placement", "inside"), SetS = v => { cs()["placement"] = v; Changed(); } });
+            b.Rows.Add(new Row { Kind = RK.Dropdown, Label = "정렬 방향", Options = Opts("상단", "top", "하단", "bottom", "좌측", "left", "우측", "right"), GetS = () => J.Str(J.Obj(el, "counter"), "align", "bottom"), SetS = v => { cs()["align"] = v; Changed(); } });
+            b.Rows.Add(new Row { Kind = RK.Dropdown, Label = "정렬 방식", Options = Opts("중앙", "center", "양끝", "between"), GetS = () => J.Str(J.Obj(el, "counter"), "alignMode", "center"), SetS = v => { cs()["alignMode"] = v; Changed(); } });
+            b.Rows.Add(new Row { Kind = RK.Number, Id = "cgap", Label = "간격", Suffix = "px", GetN = () => J.Num(J.Obj(el, "counter"), "gap", 4), SetN = v => { cs()["gap"] = Round(Mathf.Max(0, v)); Changed(); } });
+            cards.Add(b);
+
+            var c = new CardDef();
+            c.Rows.Add(new Row
+            {
+                Kind = RK.ColorRow, Label = "채우기", Stateful = !stat,
+                Acc = active => CAcc.CounterFill(el, active && !stat),
+            });
+            cards.Add(c);
+
+            var d = new CardDef();
+            d.Rows.Add(FontBtn("폰트", true));
+            d.Rows.Add(new Row { Kind = RK.Number, Id = "cfs", Label = "폰트 크기", Suffix = "px", GetN = () => J.Num(J.Obj(el, "counter"), "fontSize", 11), SetN = v => { cs()["fontSize"] = Round(Mathf.Clamp(v, 1, 300)); Changed(); } });
+            d.Rows.Add(new Row
+            {
+                Kind = RK.Dropdown, Label = "폰트 굵기", Options = Opts("100", "100", "200", "200", "300", "300", "400", "400", "500", "500", "600", "600", "700", "700", "800", "800", "900", "900"),
+                GetS = () => Fmt(J.Num(J.Obj(el, "counter"), "fontWeight", 500)),
+                SetS = v => { cs()["fontWeight"] = double.Parse(v, CultureInfo.InvariantCulture); if (!J.BoolOpt(cs(), "fontBold").HasValue) cs()["fontBold"] = false; Changed(); },
+            });
+            d.Rows.Add(new Row { Kind = RK.FontStyle, Label = "폰트 스타일", Id = "counter" });
+            d.Rows.Add(TextShadowToggle(el, true));
+            d.Rows.Add(SubBtn("숫자 그림자", SubPop.CounterShadow));
+            cards.Add(d);
+
+            var e = new CardDef();
+            e.Rows.Add(new Row { Kind = RK.Toggle, Label = "카운터 모션", GetB = () => J.Bool(J.Obj(J.Obj(el, "counter"), "animation"), "enabled", false), SetB = v => { Sub(cs(), "animation")["enabled"] = v; Changed(); } });
+            e.Rows.Add(SubBtn("모션 설정", SubPop.Motion));
+            cards.Add(e);
+        }
+
+        void BuildCamCards(List<CardDef> cards, Dictionary<string, object> el)
+        {
+            BuildTransformCard(cards, el);
+            var a = new CardDef();
+            var devs = CamManager.DeviceNames();
+            var lv = new List<string> { "기본 캠", "" };
+            foreach (var d in devs) { lv.Add(d); lv.Add(d); }
+            string curDev = J.Str(el, "device", "") ?? "";
+            if (curDev.Length > 0 && Array.IndexOf(devs, curDev) < 0) { lv.Add(curDev + " (연결 안 됨)"); lv.Add(curDev); }
+            a.Rows.Add(new Row
+            {
+                Kind = RK.Dropdown, Label = "캠", Options = Opts(lv.ToArray()),
+                GetS = () => J.Str(el, "device", "") ?? "", SetS = v => { el["device"] = v; Changed(); },
+            });
+            a.Rows.Add(new Row
+            {
+                Kind = RK.Button, Label = "영상 비율", Suffix = "맞추기",
+                Click = () =>
+                {
+                    var tex = CamManager.Get(new CamRef { Device = J.Str(el, "device", "") ?? "" }, false);
+                    if (tex == null) { Toast("캠 영상이 아직 없어요"); return; }
+                    float cw = 1 - (J.Num(el, "cropLeft", 0) + J.Num(el, "cropRight", 0)) / 100f;
+                    float ch = 1 - (J.Num(el, "cropTop", 0) + J.Num(el, "cropBottom", 0)) / 100f;
+                    float w = J.Num(el, "width", 320);
+                    el["height"] = Round(Mathf.Max(1, w * (tex.height * ch) / Mathf.Max(1, tex.width * cw)));
+                    Changed();
+                },
+            });
+            cards.Add(a);
+            var c = new CardDef();
+            c.Rows.Add(Num("cl", "자르기 왼쪽", "cropLeft", 0, "%", el, 0, 90));
+            c.Rows.Add(Num("cr", "자르기 오른쪽", "cropRight", 0, "%", el, 0, 90));
+            c.Rows.Add(Num("ct", "자르기 위", "cropTop", 0, "%", el, 0, 90));
+            c.Rows.Add(Num("cb", "자르기 아래", "cropBottom", 0, "%", el, 0, 90));
+            cards.Add(c);
+            var f = new CardDef();
+            f.Rows.Add(Tog("좌우 반전", "flipX", false, el));
+            f.Rows.Add(Tog("상하 반전", "flipY", false, el));
+            cards.Add(f);
+
+            // 모양: 라운딩·외곽선·그림자 (이 모드 전용)
+            var g = new CardDef();
+            g.Rows.Add(Num("crad", "라운딩", "radius", 0, "px", el, 0, 500));
+            g.Rows.Add(Num("cbw", "외곽선 두께", "borderWidth", 0, "px", el, 0, 50));
+            g.Rows.Add(new Row
+            {
+                Kind = RK.ColorRow, Label = "외곽선 색",
+                Acc = _ => CAcc.Custom(() => Css.ParseOr(J.Str(el, "borderColor"), RGBA.White), bcol => { el["borderColor"] = ColorString(bcol); if (J.Num(el, "borderWidth", 0) <= 0) el["borderWidth"] = 2.0; Changed(); }),
+            });
+            cards.Add(g);
+            Func<Dictionary<string, object>> sh = () =>
+            {
+                var o = J.Obj(el, "shadow");
+                if (o == null) { o = new Dictionary<string, object> { { "enabled", false }, { "color", "rgba(0, 0, 0, 0.5)" }, { "offsetX", 0.0 }, { "offsetY", 4.0 }, { "blur", 12.0 } }; el["shadow"] = o; }
+                return o;
+            };
+            var h = new CardDef();
+            h.Rows.Add(new Row { Kind = RK.Toggle, Label = "그림자", GetB = () => { var o = J.Obj(el, "shadow"); return o != null && J.Bool(o, "enabled", true); }, SetB = v => { sh()["enabled"] = v; Changed(); } });
+            h.Rows.Add(new Row
+            {
+                Kind = RK.ColorRow, Label = "그림자 색",
+                Acc = _ => CAcc.Custom(() => Css.ParseOr(J.Str(J.Obj(el, "shadow"), "color"), new RGBA(0, 0, 0, 0.5f)), scol => { var o = sh(); o["color"] = ColorString(scol); o["enabled"] = true; Changed(); }),
+            });
+            h.Rows.Add(new Row
+            {
+                Kind = RK.XY, Id = "cshpos", Label = "그림자 위치",
+                GetN = () => J.Num(J.Obj(el, "shadow"), "offsetX", 0), SetN = v => { var o = sh(); o["offsetX"] = Round(Mathf.Clamp(v, -200, 200)); o["enabled"] = true; Changed(); },
+                GetN2 = () => J.Num(J.Obj(el, "shadow"), "offsetY", 4), SetN2 = v => { var o = sh(); o["offsetY"] = Round(Mathf.Clamp(v, -200, 200)); o["enabled"] = true; Changed(); },
+            });
+            h.Rows.Add(new Row { Kind = RK.Number, Id = "cshb", Label = "그림자 흐림", Suffix = "px", GetN = () => J.Num(J.Obj(el, "shadow"), "blur", 12), SetN = v => { var o = sh(); o["blur"] = Round(Mathf.Clamp(v, 0, 100)); o["enabled"] = true; Changed(); } });
+            cards.Add(h);
+        }
+
+        void BuildSpriteCards(List<CardDef> cards, Dictionary<string, object> el)
+        {
+            BuildTransformCard(cards, el);
+            var a = new CardDef();
+            a.Rows.Add(new Row
+            {
+                Kind = RK.Dropdown, Label = "기준점",
+                Options = Opts("가운데", "0.5,0.5", "왼쪽 위", "0,0", "위", "0.5,0", "오른쪽 위", "1,0", "왼쪽", "0,0.5", "오른쪽", "1,0.5", "왼쪽 아래", "0,1", "아래", "0.5,1", "오른쪽 아래", "1,1"),
+                GetS = () => { var p = J.Obj(el, "pivot"); return Fmt(J.Num(p, "x", 0.5f)) + "," + Fmt(J.Num(p, "y", 0.5f)); },
+                SetS = v => { var parts = v.Split(','); var p = Sub(el, "pivot"); p["x"] = double.Parse(parts[0], CultureInfo.InvariantCulture); p["y"] = double.Parse(parts[1], CultureInfo.InvariantCulture); Changed(); },
+            });
+            a.Rows.Add(Drop("동작", "activation", "whileHeld", el, Opts("누르는 동안", "whileHeld", "누를 때 한 번", "onPress")));
+            a.Rows.Add(Num("tms", "전환 시간", "transitionMs", 0, "ms", el, 0, 1000));
+            a.Rows.Add(Num("pms", "재생 시간", "pressDurationMs", 300, "ms", el, 1, 5000));
+            cards.Add(a);
+            var b = new CardDef();
+            b.Rows.Add(SubBtn("이미지·포즈", SubPop.Sprite));
+            cards.Add(b);
+        }
+
+        // ── 패널 그리기 ──
+        void DrawPanel(Event e)
+        {
+            var panel = Ui.R(PanelX, TitleH, PanelW, BarY - TitleH);
+            if (layerPage)
+            {
+                Ui.Fill(panel, Ui.PanelBg);
+                Ui.Fill(Ui.R(PanelX, TitleH, 1, BarY - TitleH), Ui.Hex("#232325"));
+                DrawLayerPage(e);
+                return;
+            }
+            var el = El();
+            if (el == null) { selKind = -1; return; }
+            Ui.Fill(panel, Ui.PanelBg);
+            Ui.Fill(Ui.R(PanelX, TitleH, 1, BarY - TitleH), Ui.Hex("#232325"));
+            if (fontPage) { DrawFontPage(e, el); return; }
+
+            // 머리: 이름 + 연필 / 레이어 + 패널 접기
+            string name = Multi ? "다중 선택" : SelName();
+            float nw = Ui.TextWidth(name, 14, true);
+            Ui.Text(Ui.R(675 + DX, 42, nw + 4, 22), name, 14, Ui.Value, TextAnchor.MiddleLeft, true);
+            if (Multi) Ui.Text(Ui.R(681 + DX + nw, 42, 40, 22), "(" + sel.Count + ")", 13, Ui.Dim);
+            else Ui.IconAt(Ui.R(679 + DX + nw, 46, 13, 13), "pencil", Ui.Dim);
+            Ui.IconAt(Ui.R(845 + DX, 45, 16, 16), "layers", Ui.Icon);
+            var pt = Ui.R(869 + DX, 42, 22, 22);
+            Ui.IconAt(Ui.R(872 + DX, 45, 16, 16), "panel", Ui.Icon);
+            if (Ui.Click(pt)) panelOpen = false;
+            if (Ui.Click(Ui.R(842 + DX, 42, 22, 22))) { layerPage = true; CloseSub(); }
+
+            // 탭
+            var tabs = PanelTabs();
+            propTab = Mathf.Clamp(propTab, 0, tabs.Length - 1);
+            Ui.Box(Ui.R(674 + DX, 78, 216, 30), Ui.Card, 8);
+            float tw = 212f / tabs.Length;
+            for (int i = 0; i < tabs.Length; i++)
+            {
+                var r = Ui.R(676 + DX + i * tw, 80, tw, 26);
+                if (i == propTab) Ui.Box(r, Ui.TabSel, 6, Ui.TabSelBorder, 1);
+                Ui.Text(r, tabs[i], 12, i == propTab ? Ui.Value : Ui.Label, TextAnchor.MiddleCenter, i == propTab);
+                if (Ui.Click(r) && i != propTab) { CommitEditIfAny(); propTab = i; panelScroll = 0; }
+            }
+
+            // 내용 (스크롤)
+            var clip = Ui.R(PanelX + 1, 114, PanelW - 1, BarY - 114);
+            if (e.type == EventType.ScrollWheel && clip.Contains(e.mousePosition) && !Ui.Blocked)
+            {
+                panelScroll = Mathf.Clamp(panelScroll + e.delta.y * 18f, 0, Mathf.Max(0, panelContentH - (BarY - 114) + 10));
+                e.Use();
+            }
+            var cards = BuildCards();
+            GUI.BeginClip(clip);
+            float saveOx = Ui.Ox, saveOy = Ui.Oy;
+            Ui.Ox = wx - clip.x;
+            Ui.Oy = wy - clip.y - panelScroll * K;
+            clipOrigin = new Vector2(clip.x, clip.y);
+            float y = 114;
+            foreach (var card in cards)
+            {
+                float h = card.Rows.Count * 32 + 8;
+                Ui.Box(Ui.R(674 + DX, y, 216, h), Ui.Card, 9);
+                float ry = y + 4;
+                foreach (var row in card.Rows) { DrawRow(row, 674 + DX, ry, 216, el); ry += 32; }
+                y += h + 12;
+            }
+            panelContentH = y - 114;
+            Ui.Ox = saveOx; Ui.Oy = saveOy;
+            GUI.EndClip();
+            clipOrigin = Vector2.zero;
+        }
+
+        Vector2 clipOrigin; // 클립 안 좌표 → 화면 좌표 (팝업 위치용)
+
+        Rect ToScreen(Rect local) { return new Rect(local.x + clipOrigin.x, local.y + clipOrigin.y, local.width, local.height); }
+
+        void DrawRow(Row row, float x, float y, float w, Dictionary<string, object> el)
+        {
+            float right = x + w - 10;
+            if (row.Kind != RK.Segment) Ui.Text(Ui.R(x + 10, y, 120, 32), row.Label, 12.5f, Ui.Label);
+            switch (row.Kind)
+            {
+                case RK.AlignIcons: DrawAlignIcons(row, x, y, w); break;
+                case RK.Toggle:
+                    {
+                        var r = Ui.R(right - 28, y + 8.5f, 28, 15);
+                        bool v = row.GetB();
+                        Ui.Toggle(r, v);
+                        if (Ui.Click(Ui.R(right - 34, y + 4, 36, 24))) row.SetB(!v);
+                        break;
+                    }
+                case RK.Number:
+                    {
+                        float pw = 54;
+                        if (row.IconName != null)
+                        {
+                            var pr = Ui.R(right - pw, y + 5, pw, 22);
+                            Ui.Box(pr, Ui.Pill, 6);
+                            Ui.IconAt(Ui.R(right - pw + 5, y + 10, 11, 11), row.IconName, Ui.Dim);
+                            ValueField(row.Id, Ui.R(right - pw + 14, y + 5, pw - 14, 22), FmtM(row.GetN(), row.Suffix), row.SetN, false);
+                        }
+                        else ValueField(row.Id, Ui.R(right - pw, y + 5, pw, 22), FmtM(row.GetN(), row.Suffix), row.SetN, true);
+                        break;
+                    }
+                case RK.XY:
+                    {
+                        string a = row.Suffix == "WH" ? "W" : "X", b = row.Suffix == "WH" ? "H" : "Y";
+                        var r2 = Ui.R(right - 56, y + 5, 56, 22);
+                        var r1 = Ui.R(right - 118, y + 5, 56, 22);
+                        Ui.Box(r1, Ui.Pill, 6); Ui.Box(r2, Ui.Pill, 6);
+                        Ui.Text(Ui.R(right - 113, y + 5, 12, 22), a, 11, Ui.Dim);
+                        Ui.Text(Ui.R(right - 51, y + 5, 12, 22), b, 11, Ui.Dim);
+                        ValueField(row.Id + "1", Ui.R(right - 102, y + 5, 40, 22), FmtM(row.GetN()), row.SetN, false);
+                        ValueField(row.Id + "2", Ui.R(right - 40, y + 5, 40, 22), FmtM(row.GetN2()), row.SetN2, false);
+                        break;
+                    }
+                case RK.Dropdown:
+                    {
+                        string cur = row.GetS();
+                        string shown = cur;
+                        foreach (var o in row.Options) if (o.Value == cur) shown = o.Key;
+                        float tw = Mathf.Max(54, Ui.TextWidth(shown, 12, true) + 30);
+                        var r = Ui.R(right - tw, y + 5, tw, 22);
+                        Ui.Box(r, Ui.Hover(r) ? Ui.PillHover : Ui.Pill, 6);
+                        Ui.Text(Ui.R(right - tw + 8, y + 5, tw - 24, 22), shown, 12, Ui.Value, TextAnchor.MiddleLeft, true);
+                        Ui.IconAt(Ui.R(right - 16, y + 12, 9, 9), "chevron", Ui.Dim);
+                        if (Ui.Click(r))
+                        {
+                            var sr = ToScreen(r);
+                            float h = (row.Options.Count * 28 + 8) * K;
+                            float top = sr.yMax + 4 * K;
+                            if (top + h > wy + BarY * K) top = sr.y - h - 4 * K;
+                            var set = row.SetS;
+                            OpenDropdown(new Rect(sr.xMax - Mathf.Max(sr.width, 120 * K), top, Mathf.Max(sr.width, 120 * K), h), row.Options, set);
+                        }
+                        break;
+                    }
+                case RK.ColorRow:
+                    {
+                        var sw = Ui.R(right - 22, y + 5, 22, 22);
+                        var acc = row.Acc(activeState && row.Stateful);
+                        DrawSwatch(sw, acc.Get(), acc.GetG());
+                        if (row.ExtraIcon != null)
+                        {
+                            var ex = Ui.R(right - 48, y + 5, 22, 22);
+                            bool on = row.ExtraOn != null && row.ExtraOn();
+                            Ui.Box(ex, on ? Ui.Hex("#3a2f5c") : Ui.Pill, 6, on ? Ui.Accent : (Color?)null, on ? 1 : 0);
+                            Ui.IconAt(Ui.R(right - 43, y + 10, 12, 12), row.ExtraIcon, on ? Ui.Accent : Ui.Icon);
+                            if (Ui.Click(ex)) row.Extra();
+                        }
+                        if (Ui.Click(sw)) OpenColorPicker(ToScreen(sw), row);
+                        break;
+                    }
+                case RK.Button:
+                    {
+                        var r = Ui.R(right - 56, y + 5, 56, 22);
+                        bool on = row.SubTarget != SubPop.None && sub == row.SubTarget;
+                        Ui.Box(r, Ui.Hover(r) || on ? Ui.Hex("#38383b") : Ui.Hex("#303032"), 6, on ? Ui.Accent : (Color?)null, on ? 1.2f : 0);
+                        Ui.Text(r, row.Suffix ?? "설정하기", 11.5f, Ui.Value, TextAnchor.MiddleCenter, true);
+                        if (Ui.Click(r)) { lastBtnRect = ToScreen(r); row.Click(); }
+                        break;
+                    }
+                case RK.TextIn:
+                    {
+                        var r = Ui.R(right - 54, y + 5, 54, 22);
+                        Ui.Box(r, Ui.Pill, 6);
+                        TextField(row.Id, r, row.GetS(), row.SetS);
+                        break;
+                    }
+                case RK.KeyMap:
+                    {
+                        if (row.Id == "multi") { DrawMultiKeyMap(right, y); break; }
+                        string name = capturing ? "키 입력…" : SelName();
+                        float tw = Mathf.Max(22, Ui.TextWidth(name, 12, true) + 14);
+                        var r = Ui.R(right - tw, y + 5, tw, 22);
+                        Ui.Box(r, capturing ? Ui.Hex("#3a2f5c") : Ui.Pill, 6, capturing ? Ui.Accent : (Color?)null, capturing ? 1 : 0);
+                        Ui.Text(r, name, 12, Ui.Value, TextAnchor.MiddleCenter, true);
+                        if (Ui.Click(r)) StartCapture();
+                        break;
+                    }
+                case RK.FontStyle:
+                    {
+                        var target = row.Id == "counter" ? Sub(el, "counter") : el;
+                        string[] keys = { "fontBold", "fontItalic", "fontUnderline", "fontStrikethrough" };
+                        string[] marks = { "B", "I", "U", "S" };
+                        for (int i = 0; i < 4; i++)
+                        {
+                            var r = Ui.R(right - 96 + i * 24, y + 5, 22, 22);
+                            bool def = i == 0 && row.Id != "counter";
+                            bool on = J.Bool(target, keys[i], def);
+                            if (on) Ui.Box(r, Ui.TabSel, 5);
+                            Ui.Text(r, marks[i], 12, on ? Ui.Value : Ui.Dim, TextAnchor.MiddleCenter, i == 0);
+                            if (i == 2) Ui.Fill(Ui.R(right - 96 + i * 24 + 7, y + 21, 8, 1), on ? Ui.Value : Ui.Dim);
+                            if (i == 3) Ui.Fill(Ui.R(right - 96 + i * 24 + 6, y + 16, 10, 1), on ? Ui.Value : Ui.Dim);
+                            if (Ui.Click(r)) { target[keys[i]] = !on; Changed(); }
+                        }
+                        break;
+                    }
+                case RK.Segment:
+                    {
+                        var r = Ui.R(x + 8, y + 4, w - 16, 24);
+                        Ui.Box(r, Ui.Hex("#1b1b1d"), 6);
+                        float sw = (w - 20) / row.Options.Count;
+                        string cur = row.GetS();
+                        for (int i = 0; i < row.Options.Count; i++)
+                        {
+                            var sr = Ui.R(x + 10 + i * sw, y + 6, sw, 20);
+                            bool on = row.Options[i].Value == cur;
+                            if (on) Ui.Box(sr, Ui.TabSel, 5, Ui.TabSelBorder, 1);
+                            Ui.Text(sr, row.Options[i].Key + " 상태", 11.5f, on ? Ui.Value : Ui.Dim, TextAnchor.MiddleCenter, on);
+                            if (Ui.Click(sr)) row.SetS(row.Options[i].Value);
+                        }
+                        break;
+                    }
+            }
+        }
+
+        static Texture2D checker;
+        readonly Dictionary<string, Texture2D> swatchCache = new Dictionary<string, Texture2D>();
+
+        /// <summary>DM Note 색 칸: 잔 체크무늬 위에 색(그라데이션은 각도대로), 둥근 모서리 + 옅은 테두리.</summary>
+        void DrawSwatch(Rect r, RGBA c, Gradient g)
+        {
+            if (Event.current.type != EventType.Repaint) return;
+            int size = Mathf.Max(8, Mathf.RoundToInt(r.width));
+            string key = size + "|" + (g != null ? GradKey(g) : c.ToString());
+            Texture2D tex;
+            if (!swatchCache.TryGetValue(key, out tex))
+            {
+                if (swatchCache.Count > 96) { foreach (var t in swatchCache.Values) if (t != null) Destroy(t); swatchCache.Clear(); }
+                var cv = new Canvas(size, size);
+                float rad = size * 0.27f, cell = Mathf.Max(2f, size / 6f);
+                var light = new PRGBA(0.80f, 0.80f, 0.81f, 1f);
+                var dark = new PRGBA(0.56f, 0.56f, 0.58f, 1f);
+                var edge = new PRGBA(1f * 0.16f, 1f * 0.16f, 1f * 0.16f, 0.16f);
+                for (int y = 0; y < size; y++)
+                    for (int x = 0; x < size; x++)
+                    {
+                        float d = Sdf.RoundRect(x + 0.5f, y + 0.5f, 0, 0, size, size, rad);
+                        float cov = Sdf.Cov(d);
+                        if (cov <= 0) continue;
+                        bool even = ((int)(x / cell) + (int)(y / cell)) % 2 == 0;
+                        var bg = even ? light : dark;
+                        PRGBA paint = g != null ? g.At(x + 0.5f, y + 0.5f, size, size) : PRGBA.From(c);
+                        float k = 1 - paint.A;
+                        var px = new PRGBA(paint.R + bg.R * k, paint.G + bg.G * k, paint.B + bg.B * k, 1f);
+                        cv.Over(x, y, px, cov);
+                        float ring = Mathf.Max(0, cov - Sdf.Cov(d + 1f));
+                        if (ring > 0) cv.Over(x, y, edge, ring);
+                    }
+                tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+                tex.wrapMode = TextureWrapMode.Clamp;
+                tex.filterMode = FilterMode.Bilinear;
+                tex.LoadRawTextureData(cv.ToRgba32(true));
+                tex.Apply(false, true);
+                swatchCache[key] = tex;
+            }
+            GUI.DrawTexture(new Rect(r.x, r.y, size, size), tex);
+        }
+
+        static string GradKey(Gradient g)
+        {
+            var sb = new System.Text.StringBuilder();
+            sb.Append(g.Angle).Append(':');
+            foreach (var st in g.Stops) sb.Append(st.Pos).Append('=').Append(st.Color.ToString()).Append(';');
+            return sb.ToString();
+        }
+
+        static void EnsureChecker()
+        {
+            if (checker != null) return;
+            checker = new Texture2D(8, 8, TextureFormat.RGBA32, false);
+            var b = new byte[8 * 8 * 4];
+            for (int i = 0; i < 64; i++) { int x = i % 8, yy = i / 8; byte v = (byte)(((x / 4 + yy / 4) % 2 == 0) ? 204 : 143); b[i * 4] = v; b[i * 4 + 1] = v; b[i * 4 + 2] = v; b[i * 4 + 3] = 255; }
+            checker.LoadRawTextureData(b);
+            checker.filterMode = FilterMode.Point;
+            checker.wrapMode = TextureWrapMode.Repeat;
+            checker.Apply(false, true);
+        }
+
+        // ── 숫자·글자 입력 ──
+        void ValueField(string id, Rect r, string shown, Action<float> set, bool drawBox)
+        {
+            if (drawBox) Ui.Box(r, editId == id ? Ui.PillHover : (Ui.Hover(r) ? Ui.PillHover : Ui.Pill), 6, editId == id ? Ui.Accent : (Color?)null, editId == id ? 1 : 0);
+            if (editId == id)
+            {
+                DrawEditField(r);
+                return;
+            }
+            Ui.Text(r, shown, 12, Ui.Value, TextAnchor.MiddleCenter, true);
+            if (Ui.Click(r))
+            {
+                CommitEditIfAny();
+                editId = id;
+                string num = shown == "Mixed" ? "" : shown.TrimEnd('x', 'p', '%', '°', 'm', 's', ' ');
+                editBuf = num;
+                editCommit = s =>
+                {
+                    float v;
+                    string t = s.Replace("px", "").Replace("%", "").Replace("°", "").Replace("ms", "").Trim();
+                    if (float.TryParse(t, NumberStyles.Float, CultureInfo.InvariantCulture, out v)) set(v);
+                };
+                focusPending = true;
+            }
+        }
+
+        void TextField(string id, Rect r, string value, Action<string> set)
+        {
+            if (editId == id) { DrawEditField(r); return; }
+            Ui.Text(new Rect(r.x + 6 * K, r.y, r.width - 12 * K, r.height), value, 12, Ui.Value, TextAnchor.MiddleCenter);
+            if (Ui.Click(r))
+            {
+                CommitEditIfAny();
+                editId = id;
+                editBuf = value ?? "";
+                editCommit = set;
+                focusPending = true;
+            }
+        }
+
+        static GUIStyle editStyle;
+
+        void DrawEditField(Rect r)
+        {
+            if (editStyle == null)
+            {
+                editStyle = new GUIStyle(GUI.skin.textField);
+                if (Ui.UiFont != null) editStyle.font = Ui.UiFont;
+                editStyle.normal.background = null; editStyle.focused.background = null; editStyle.hover.background = null; editStyle.active.background = null;
+                editStyle.alignment = TextAnchor.MiddleCenter;
+                editStyle.padding = new RectOffset(2, 2, 0, 0);
+            }
+            editStyle.fontSize = Mathf.RoundToInt(12 * K);
+            editStyle.normal.textColor = editStyle.focused.textColor = Ui.Value;
+            GUI.SetNextControlName("dmnk_edit");
+            editBuf = GUI.TextField(r, editBuf ?? "", editStyle);
+            if (focusPending && Event.current.type == EventType.Repaint) { GUI.FocusControl("dmnk_edit"); focusPending = false; }
+        }
+
+        void PreEdit(Event e)
+        {
+            if (editId == null) return;
+            if (e.type == EventType.KeyDown && (e.keyCode == KeyCode.Return || e.keyCode == KeyCode.KeypadEnter)) { CommitEditIfAny(); e.Use(); }
+            else if (e.type == EventType.KeyDown && e.keyCode == KeyCode.Escape) { CancelEdit(); e.Use(); }
+        }
+
+        void CommitEditIfAny()
+        {
+            if (editId == null) return;
+            var commit = editCommit; var buf = editBuf;
+            editId = null; editCommit = null;
+            GUI.FocusControl(null);
+            if (commit != null) commit(buf ?? "");
+        }
+
+        void CancelEdit()
+        {
+            editId = null; editCommit = null;
+            GUI.FocusControl(null);
+        }
+
+        // ── 키 매핑 입력 ──
+        bool captureAppend;
+        Action<string> captureCb;   // 다른 용도로 키 받기 (스프라이트 트리거)
+
+        void StartCapture(bool append = false)
+        {
+            captureAppend = append;
+            capturing = true;
+            captureFrom = InputHook.Now + 0.25; // 누른 마우스 클릭은 무시
+            ov.InputCapture = OnCapture;
+        }
+
+        void CancelCapture()
+        {
+            capturing = false;
+            captureAppend = false;
+            captureCb = null;
+            if (ov != null) ov.InputCapture = null;
+        }
+
+        void OnCapture(InputEvent ev)
+        {
+            if (!capturing || !ev.Down || ev.Time < captureFrom || ev.Labels == null || ev.Labels.Length == 0) return;
+            string label = ev.Labels[0];
+            bool append = captureAppend;
+            var cb = captureCb;
+            CancelCapture();
+            if (label == "ESCAPE") return;
+            if (cb != null) { cb(label); return; }
+            var keys = J.Arr(J.Obj(ov.CurrentPreset.Root, "keys"), Tab);
+            if (keys == null || selKind != 0 || selIndex >= keys.Count) return;
+            if (append)
+            {
+                var list = MapKeys();
+                foreach (var k in list) if (string.Equals(k, label, StringComparison.OrdinalIgnoreCase)) { Toast("이미 묶인 키예요"); return; }
+                list.Add(label);
+                WriteMap(list, MapMatch());
+                Toast(KeyLabels.Display(label) + " 키를 추가했어요");
+                return;
+            }
+            if (Multi)
+            {
+                foreach (int i in SelKeyIndices()) if (i < keys.Count) keys[i] = label;
+                Changed(false);
+                Toast("고른 키 " + SelKeyIndices().Count + "개를 " + KeyLabels.Display(label) + "(으)로 바꿨어요");
+                return;
+            }
+            // 여러 키가 묶인 칸이면 첫 키만 바꿔요
+            var cur = MapKeys();
+            if (cur.Count > 1) { cur[0] = label; WriteMap(cur, MapMatch()); Toast("첫 키를 " + KeyLabels.Display(label) + "(으)로 바꿨어요"); return; }
+            keys[selIndex] = label;
+            Changed();
+            Toast("키를 " + KeyLabels.Display(label) + "(으)로 바꿨어요");
+        }
+
+        // ── 노트 설정 팝업 (슬라이더 도구) ──
+        int noteTab; // 0 노트, 1 고급
+
+        void DrawNoteSettingsPopup(Event e)
+        {
+            var root = ov.CurrentPreset.Root;
+            var ns = J.Obj(root, "noteSettings");
+            Func<Dictionary<string, object>> make = () => { var d = J.Obj(root, "noteSettings"); if (d == null) { d = new Dictionary<string, object>(); root["noteSettings"] = d; } return d; };
+            Action apply = () => { ov.CurrentPreset.Notes = NoteSettings.Parse(make()); Changed(); };
+            float w = 250, h = noteTab == 0 ? 10 + 30 + 8 + 3 * 32 + 8 + 10 : 10 + 30 + 8 + (3 * 32 + 8) + 8 + (2 * 32 + 8) + 10;
+            // 아래 끝은 고정 (도구 막대 위)
+            popRect = Ui.R(560 + DX, BarY - 6 - h, w, h);
+            Ui.Box(popRect, Ui.Popup, 12, Ui.PopupBorder, 1);
+            float x = (popRect.x - wx) / K, y = (popRect.y - wy) / K;
+            // 탭
+            Ui.Box(Ui.R(x + 10, y + 10, w - 20, 30), Ui.Hex("#1d1d1f"), 8);
+            for (int i = 0; i < 2; i++)
+            {
+                var r = Ui.R(x + 13 + i * (w - 26) / 2, y + 13, (w - 26) / 2, 24);
+                bool on = i == noteTab;
+                if (on) Ui.Box(r, Ui.TabSel, 6, Ui.TabSelBorder, 1);
+                Ui.Text(r, i == 0 ? "노트" : "고급", 12, on ? Ui.Value : Ui.Dim, TextAnchor.MiddleCenter, on);
+                if (Ui.Click(r) && !on) { CommitEditIfAny(); noteTab = i; return; }
+            }
+            float cy = y + 48, cw = w - 20;
+            if (noteTab == 0)
+            {
+                var rows = new[]
+                {
+                    new Row { Kind = RK.Number, Id = "ns1", Label = "노트 속도", GetN = () => J.Num(ns, "speed", 400), SetN = v => { make()["speed"] = Round(Mathf.Clamp(v, 70, 9999)); apply(); } },
+                    new Row { Kind = RK.Number, Id = "ns2", Label = "트랙 높이", Suffix = "px", GetN = () => J.Num(ns, "trackHeight", 300), SetN = v => { make()["trackHeight"] = Round(Mathf.Clamp(v, 20, 2000)); apply(); } },
+                    new Row { Kind = RK.Number, Id = "ns3", Label = "위쪽 페이드", Suffix = "px", GetN = () => J.Num(ns, "fadeTopPx", 50), SetN = v => { make()["fadeTopPx"] = Round(Mathf.Clamp(v, 0, 500)); apply(); } },
+                };
+                Ui.Box(Ui.R(x + 10, cy, cw, rows.Length * 32 + 8), Ui.Card, 9);
+                float ry = cy + 4;
+                foreach (var r in rows) { DrawRow(r, x + 10, ry, cw, null); ry += 32; }
+                return;
+            }
+            var adv = new[]
+            {
+                new Row { Kind = RK.Toggle, Label = "단노트 길이 일관성 유지", GetB = () => J.Bool(ns, "delayedNoteEnabled", false), SetB = v => { make()["delayedNoteEnabled"] = v; apply(); } },
+                new Row { Kind = RK.Number, Id = "ns4", Label = "단노트 최소 길이", Suffix = "px", GetN = () => J.Num(ns, "shortNoteMinLengthPx", 30), SetN = v => { make()["shortNoteMinLengthPx"] = Round(Mathf.Clamp(v, 1, 9999)); apply(); } },
+                new Row { Kind = RK.Number, Id = "ns5", Label = "단노트 구분 시간", Suffix = "ms", GetN = () => J.Num(ns, "shortNoteThresholdMs", 50), SetN = v => { make()["shortNoteThresholdMs"] = Round(Mathf.Clamp(v, 0, 2000)); apply(); } },
+            };
+            Ui.Box(Ui.R(x + 10, cy, cw, 3 * 32 + 8), Ui.Card, 9);
+            float ay = cy + 4;
+            foreach (var r in adv) { DrawRow(r, x + 10, ay, cw, null); ay += 32; }
+            cy += 3 * 32 + 8 + 8;
+            Ui.Box(Ui.R(x + 10, cy, cw, 2 * 32 + 8), Ui.Card, 9);
+            DrawRow(new Row { Kind = RK.Number, Id = "ns6", Label = "키 표시 지연", Suffix = "ms", GetN = () => J.Num(ns, "keyDisplayDelayMs", 0), SetN = v => { make()["keyDisplayDelayMs"] = Round(Mathf.Clamp(v, 0, 30000)); apply(); } }, x + 10, cy + 4, cw, null);
+            double rec = ov.CurrentPreset.Notes.RecommendedKeyDelayMs();
+            Ui.Text(Ui.R(x + 20, cy + 36, 120, 32), "추천: " + rec.ToString("0", CultureInfo.InvariantCulture) + "ms", 12, Ui.Dim);
+            var btn = Ui.R(x + w - 20 - 72, cy + 41, 72, 22);
+            Ui.Box(btn, Ui.Hover(btn) ? Ui.PillHover : Ui.Pill, 6);
+            Ui.Text(btn, "자동 계산", 11.5f, Ui.Value, TextAnchor.MiddleCenter, true);
+            if (Ui.Click(btn)) { CommitEditIfAny(); make()["keyDisplayDelayMs"] = Math.Min(30000, rec); apply(); Toast("키 표시 지연을 " + rec.ToString("0", CultureInfo.InvariantCulture) + "ms로 맞췄어요"); }
+        }
+
+    }
+}

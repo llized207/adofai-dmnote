@@ -1,0 +1,161 @@
+// DM Note 키뷰어 (얼불춤 UMM 모드) - Copyright (C) 2026 라이즈 llized
+// 이 파일에는 DM Note (Copyright (C) 2024 DM NOTE, GPL-3.0-only,
+// https://github.com/DmNote-App/DmNote, 커밋 d4c8a32 2026-12-17)의 코드·규칙을
+// C#으로 옮기고 고친 부분이 있어요. 수정: 2026-12-19 ~ 2026-12-20, 라이즈 llized. 자세한 건 NOTICE.md
+// SPDX-License-Identifier: GPL-3.0-only
+using System;
+using System.Collections.Generic;
+
+namespace DMNoteKeyViewer.Core
+{
+    /// <summary>카운터(숫자) 설정. DM Note normalizeCounterSettings 와 같은 기본값.</summary>
+    public sealed class CounterSettings
+    {
+        public bool Enabled = true;
+        public string Placement = "inside";   // inside / outside
+        public string Align = "bottom";       // top / bottom / left / right
+        public string AlignMode = "center";   // center / between
+        public RGBA FillIdle = Css.Rgba(237, 238, 242, 0.78f);
+        public RGBA FillActive = Css.Rgba(20, 20, 24, 0.9f);
+        public float Gap = 4;
+        public float FontSize = 11;
+        public string FontFamily;
+        public bool Bold;
+        public bool Italic;
+        public bool AnimEnabled;
+        public ShadowSpec Shadow;  // 숫자 그림자 (이 모드 전용: counter.textShadow)
+        public Easing AnimEase = Easing.Parse("cubic-bezier(0.25, 0.46, 0.45, 0.94)");
+        public float AnimScale = 1.1f;
+        public float AnimMs = 300;
+
+        public static CounterSettings Parse(object o)
+        {
+            var c = new CounterSettings();
+            if (!(o is Dictionary<string, object>)) return c;
+            c.Enabled = J.Bool(o, "enabled", true);
+            c.Placement = J.Str(o, "placement", "inside");
+            c.Align = J.Str(o, "align", "bottom");
+            c.AlignMode = J.Str(o, "alignMode", "center");
+            var fill = J.Raw(o, "fill");
+            c.FillIdle = Css.ParseOr(J.Str(fill, "idle"), c.FillIdle);
+            c.FillActive = Css.ParseOr(J.Str(fill, "active"), c.FillActive);
+            var gi = Gradient.Parse(J.Raw(o, "fillIdleGradient"));
+            if (gi != null) c.FillIdle = gi.Average();
+            var ga = Gradient.Parse(J.Raw(o, "fillActiveGradient"));
+            if (ga != null) c.FillActive = ga.Average();
+            double? gap = J.NumOpt(o, "gap");
+            if (gap.HasValue && gap.Value >= 0) c.Gap = (float)gap.Value;
+            c.FontSize = J.Num(o, "fontSize", 11);
+            c.FontFamily = J.Str(o, "fontFamily");
+            if (string.IsNullOrEmpty(c.FontFamily)) c.FontFamily = null;
+            // 굵기: fontBold 없이 fontWeight 700 이면 예전 형식 (400 + 굵게)
+            bool? fb = J.BoolOpt(o, "fontBold");
+            double? fw = J.NumOpt(o, "fontWeight");
+            float weight = fw.HasValue ? (float)fw.Value : 500;
+            bool bold = fb ?? (fw.HasValue && Math.Abs(fw.Value - 700) < 0.5);
+            if (!fb.HasValue && fw.HasValue && Math.Abs(fw.Value - 700) < 0.5) weight = 400;
+            c.Bold = weight + (bold ? 300 : 0) >= 600;
+            c.Italic = J.Bool(o, "fontItalic", false);
+            bool sp;
+            c.Shadow = KeyStyle.ParseShadow(J.Raw(o, "textShadow"), out sp);
+            var an = J.Raw(o, "animation");
+            if (an != null)
+            {
+                c.AnimEnabled = J.Bool(an, "enabled", false);
+                var bz = J.Arr(an, "bezier");
+                if (bz != null && bz.Count == 4)
+                {
+                    var v = new string[4];
+                    for (int i = 0; i < 4; i++) v[i] = Convert.ToString(bz[i], System.Globalization.CultureInfo.InvariantCulture);
+                    c.AnimEase = Easing.Parse("cubic-bezier(" + string.Join(",", v) + ")");
+                }
+                c.AnimScale = J.Num(an, "scale", 1.1f);
+                c.AnimMs = Math.Max(1, Math.Min(5000, J.Num(an, "durationMs", 300)));
+            }
+            return c;
+        }
+    }
+
+    /// <summary>KPS·AVG·MAX·Total. DM Note keyStatsService 와 같은 계산.</summary>
+    public sealed class StatsTracker
+    {
+        readonly Queue<double> presses = new Queue<double>();
+        double nextSample = -1;
+        long kpsSum;
+        int kpsCount;
+        public int Kps, KpsMax, KpsAvg;
+        public int Total;
+
+        /// <summary>키 이름별 누른 횟수 (지금 탭). Total = 합.</summary>
+        public readonly Dictionary<string, int> KeyCounts = new Dictionary<string, int>();
+
+        public void Press(double t) { presses.Enqueue(t); }
+
+        public void CountKey(string name)
+        {
+            int n;
+            KeyCounts.TryGetValue(name, out n);
+            KeyCounts[name] = n + 1;
+            Total++;
+            Dirty = true;
+        }
+
+        public bool Dirty;
+
+        public void LoadCounts(Dictionary<string, int> counts)
+        {
+            KeyCounts.Clear();
+            Total = 0;
+            if (counts == null) return;
+            foreach (var kv in counts) { KeyCounts[kv.Key] = kv.Value; Total += kv.Value; }
+        }
+
+        public void ResetAll()
+        {
+            KeyCounts.Clear();
+            Total = 0;
+            presses.Clear();
+            kpsSum = 0; kpsCount = 0; KpsMax = 0; KpsAvg = 0; Kps = 0;
+            Dirty = true;
+        }
+
+        public void Tick(double now)
+        {
+            while (presses.Count > 0 && presses.Peek() < now - 1.0) presses.Dequeue();
+            Kps = presses.Count;
+            if (nextSample < 0) nextSample = now;
+            // 0.05초마다 표본 (AVG·MAX)
+            int guard = 0;
+            while (now >= nextSample && guard++ < 100)
+            {
+                nextSample += 0.05;
+                if (Kps > KpsMax) KpsMax = Kps;
+                if (Kps > 0) { kpsSum += Kps; kpsCount++; }
+            }
+            if (guard >= 100) nextSample = now + 0.05;
+            KpsAvg = kpsCount > 0 ? (int)Math.Round((double)kpsSum / kpsCount, MidpointRounding.AwayFromZero) : 0;
+        }
+
+        public int Value(string statType)
+        {
+            switch (statType)
+            {
+                case "kpsAvg": return KpsAvg;
+                case "kpsMax": return KpsMax;
+                case "total": return Total;
+                default: return Kps;
+            }
+        }
+
+        public static string Label(string statType)
+        {
+            switch (statType)
+            {
+                case "kpsAvg": return "AVG";
+                case "kpsMax": return "MAX";
+                case "total": return "Total";
+                default: return "KPS";
+            }
+        }
+    }
+}

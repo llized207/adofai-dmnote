@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+# DM Note 키뷰어 UMM 모드 빌드.
+#  - lib/ 에 게임 DLL(UnityEngine.dll, UnityModManager.dll 등)이 있으면 그걸 참조해요.
+#  - 없으면 stubs/ 의 컴파일 전용 스텁을 만들어 참조해요.
+#  - 버전은 Info.json 한 곳에서만 바꿔요.
+set -euo pipefail
+cd "$(dirname "$0")"
+
+ID=DMNoteKeyViewer
+ZIPNAME=DMNoteKeyViewer.zip
+VER=$(python3 -c "import json;print(json.load(open('Info.json', encoding='utf-8'))['Version'])")
+OUT=build/out
+rm -rf "$OUT" && mkdir -p "$OUT/$ID" build
+
+if command -v csc >/dev/null 2>&1; then CSC=csc; else CSC=mcs; fi
+
+REFS=()
+if [ ! -f lib/UnityEngine.dll ] || [ ! -f lib/UnityModManager.dll ] || [ ! -f lib/0Harmony.dll ]; then
+  echo "lib/ 에 게임 DLL이 필요해요 (README의 '빌드' 참고)"; exit 1
+fi
+echo "참조: lib/ (게임 DLL)"
+[ -f lib/mscorlib.dll ] && REFS+=(-nostdlib)
+for f in lib/*.dll; do REFS+=("-r:$f"); done
+
+cat > build/AssemblyInfo.cs <<EOF
+[assembly: System.Reflection.AssemblyTitle("DMNoteKeyViewer")]
+[assembly: System.Reflection.AssemblyVersion("$VER.0")]
+EOF
+
+LOG=build/compile.log
+$CSC -nologo -target:library -optimize+ -warn:4 -out:"$OUT/$ID/$ID.dll" "${REFS[@]}" \
+  build/AssemblyInfo.cs src/Core/*.cs src/Mod/*.cs src/Mod/Editor/*.cs 2>&1 | tee "$LOG"
+if grep -q "warning" "$LOG"; then echo "경고가 있어요 (경고 0개 유지)"; exit 1; fi
+
+cp Info.json README.txt "$OUT/$ID/"
+# 라이선스 (GPL-3.0: 라이선스 전문, 원본 DM Note 라이선스, 수정 내역을 같이 배포해요)
+cp LICENSE NOTICE.md THIRD_PARTY_NOTICES.txt "$OUT/$ID/"
+mkdir -p "$OUT/$ID/licenses/DM_Note"
+cp licenses/BROTLI_LICENSE.txt "$OUT/$ID/licenses/"
+cp licenses/DM_Note/LICENSE licenses/DM_Note/THIRD_PARTY_NOTICES.txt "$OUT/$ID/licenses/DM_Note/"
+mkdir -p "$OUT/$ID/Presets"
+cp presets/*.json "$OUT/$ID/Presets/" 2>/dev/null || true
+
+( cd "$OUT" && rm -f "../$ZIPNAME" && zip -qr "../$ZIPNAME" "$ID" )
+echo "완료: build/$ZIPNAME (v$VER)"

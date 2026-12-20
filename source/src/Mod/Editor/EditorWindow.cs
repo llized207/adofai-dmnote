@@ -1,0 +1,841 @@
+// DM Note 키뷰어 (얼불춤 UMM 모드) - Copyright (C) 2026 라이즈 llized
+// 이 파일에는 DM Note (Copyright (C) 2024 DM NOTE, GPL-3.0-only,
+// https://github.com/DmNote-App/DmNote, 커밋 d4c8a32 2026-12-17)의 코드·규칙을
+// C#으로 옮기고 고친 부분이 있어요. 수정: 2026-12-19 ~ 2026-12-20, 라이즈 llized. 자세한 건 NOTICE.md
+// SPDX-License-Identifier: GPL-3.0-only
+using System;
+using System.Collections.Generic;
+using DMNoteKeyViewer.Core;
+using UnityEngine;
+
+namespace DMNoteKeyViewer
+{
+    /// <summary>
+    /// DM Note 편집 화면을 게임 안에 그대로 옮긴 창.
+    /// 가운데 캔버스(격자·선택·이동·크기), 왼쪽 아래 미니맵, 오른쪽 속성 패널(키/노트/카운터), 아래 도구 막대.
+    /// 바꾼 값은 프리셋 .json 객체에 바로 쓰고, 저장하면 파일에 써요.
+    /// </summary>
+    public sealed partial class EditorWindow : MonoBehaviour
+    {
+        void Awake() { useGUILayout = false; } // GUILayout을 안 써요: 매 프레임 Layout 이벤트 생략
+        void Start() { if (!IsOpen) enabled = false; }
+
+        public static bool IsOpen { get; private set; }
+        public static EditorWindow Instance;
+
+        // 설계 크기 (DM Note 창 스크린샷 기준)
+        const float TitleH = 30, PanelW = 242, BaseW = 905, BaseH = 490;
+        // 창 크기 (설계 px). 모서리를 끌어 바꿀 수 있어요. 오른쪽·아래에 붙은 것들은 DX·DY만큼 옮겨 그려요.
+        float WW = BaseW, WH = BaseH;
+        float DX { get { return WW - BaseW; } }
+        float DY { get { return WH - BaseH; } }
+        float BarY { get { return WH - 62; } }
+        float PanelX { get { return WW - PanelW; } }
+
+        Overlay ov;
+        Settings settings;
+        readonly SceneRenderer renderer = new SceneRenderer { EditorView = true };
+
+        float wx, wy, K;               // 창 원점(화면 px), 배율
+        float winOffX, winOffY;        // 제목 줄을 끌어 옮긴 만큼
+        bool winDrag;
+        Vector2 winDragStart, winOff0;
+
+        // 캔버스 보기: 화면 = 캔버스 원점 + (원래 좌표 − view) × zoom × K
+        float zoom = 0.7f, viewX, viewY;
+        bool viewInit;
+        Rect canvasRect;
+
+        // 선택
+        int selKind = -1, selIndex;
+        int propTab;
+        bool panelOpen = true;
+        float panelScroll, panelContentH;
+
+        // 끌기
+        enum DragMode { None, Move, Resize, Pan, Mini, Picker, Marquee, Rotate }
+        DragMode drag;
+        Vector2 dragStart;
+        float d0x, d0y, d0w, d0h, d0r, view0x, view0y;
+        int handle;
+        bool dragMoved, rightDown;
+        int collapseOnUp = -1;
+        int offsetUntilVersion = -1;
+        float prevX, prevY, prevW, prevH; bool previewRect;
+
+        // 글자 입력
+        string editId, editBuf;
+        Action<string> editCommit;
+        bool focusPending;
+
+        // 팝업
+        enum Pop { None, Dropdown, Color, Folder, Tabs, NoteSettings, CloseConfirm }
+        Pop pop;
+        Rect popRect;
+        List<KeyValuePair<string, string>> popOptions;
+        Action<string> popPick;
+
+        // 키 매핑 입력 대기
+        bool capturing;
+        double captureFrom;
+
+        string toast;
+        double toastUntil;
+
+        List<ElemInfo> elems = new List<ElemInfo>();
+        int elemsVersion = -1;
+
+        public static void Open()
+        {
+            var ov = Overlay.Instance;
+            if (ov == null || ov.CurrentScene == null) return;
+            if (Instance == null) Instance = ov.gameObject.AddComponent<EditorWindow>();
+            Instance.ov = ov;
+            Instance.settings = Main.Settings;
+            IsOpen = true;
+            Instance.enabled = true;
+            Instance.viewInit = false;
+            Instance.selKind = -1;
+            InputBlock.Install();
+            InputBlock.SetOpen(true);
+            ov.ApplyToggles();
+            try { UnityModManagerNet.UnityModManager.UI.Instance.ToggleWindow(false); } catch (Exception) { }
+        }
+
+        /// <summary>닫기. force가 아니고 저장 안 한 변경이 있으면 먼저 물어봐요.</summary>
+        public void RequestClose(bool reopenSettings)
+        {
+            if (ov != null && ov.HasUnsavedEdits) { pop = Pop.CloseConfirm; reopenAfterClose = reopenSettings; return; }
+            CloseNow(reopenSettings);
+        }
+
+        bool reopenAfterClose;
+
+        void CloseNow(bool reopenSettings)
+        {
+            if (cpPicking) { ScreenPicker.Cancel(); cpPicking = false; }
+            CancelCapture();
+            CancelEdit();
+            pop = Pop.None;
+            IsOpen = false;
+            ClosedFrame = Time.frameCount;
+            enabled = false; // 닫혀 있는 동안 OnGUI가 안 불리게
+            InputBlock.SetOpen(false);
+            if (ov != null)
+            {
+                var sc = ov.CurrentScene;
+                if (sc != null) { sc.OffKind = -1; sc.OffMany = null; sc.OffRot = 0; }
+                ov.ApplyToggles();
+            }
+            if (reopenSettings)
+                try { UnityModManagerNet.UnityModManager.UI.Instance.ToggleWindow(true); } catch (Exception) { }
+        }
+
+        void Toast(string msg) { toast = msg; toastUntil = InputHook.Now + 2.5; }
+
+        Scene Sc { get { return ov != null ? ov.CurrentScene : null; } }
+        float Z { get { return zoom * K; } }
+
+        void OnGUI()
+        {
+            if (!IsOpen || ov == null) return;
+            var sc = Sc;
+            if (sc == null) { CloseNow(false); return; }
+            GUI.depth = -3000;
+            var e = Event.current;
+
+            // 창 크기: 화면 가로 약 66%, 세로 약 60% (DM Note 창 비율 그대로)
+            K = Mathf.Min(Screen.width * 0.66f / BaseW, Screen.height * 0.60f / BaseH) * Mathf.Clamp(settings.EditorScale, 0.5f, 1.5f);
+            if (!sizeInit) { sizeInit = true; WW = settings.EditorW; WH = settings.EditorH; }
+            WW = Mathf.Clamp(WW, MinW, Mathf.Max(MinW, Screen.width / K)); WH = Mathf.Clamp(WH, MinH, Mathf.Max(MinH, Screen.height / K));
+            wx = Mathf.Round((Screen.width - WW * K) / 2f + winOffX);
+            wy = Mathf.Round((Screen.height - WH * K) / 2f + winOffY);
+            wx = Mathf.Clamp(wx, -WW * K + 120, Screen.width - 120);
+            wy = Mathf.Clamp(wy, 0, Screen.height - TitleH * K);
+            Ui.K = K; Ui.Ox = wx; Ui.Oy = wy;
+            if (ResizeInput(e)) return;
+
+            if (elemsVersion != ov.SceneVersion)
+            {
+                elems = sc.Elements();
+                elemsVersion = ov.SceneVersion;
+                if (offsetUntilVersion >= 0 && ov.SceneVersion >= offsetUntilVersion) { sc.OffKind = -1; sc.OffMany = null; sc.OffRot = 0; offsetUntilVersion = -1; previewRect = false; }
+            }
+            canvasRect = Ui.R(0, TitleH, WW, WH - TitleH);
+            if (!viewInit) { InitialView(); viewInit = true; }
+
+            TrackPrimary();
+            UndoTick();
+            FolderTick();
+            if (selKind < 0) { fontPage = false; if (sub != SubPop.None) sub = SubPop.None; }
+            if (fontPage || sub != SubPop.None) layerPage = false;
+            PollScreenPicker();
+            HandleKeys(e);
+            PreEdit(e);
+            Ui.Blocked = false;
+            GradOverlayInput(e);
+            ShadowOverlayInput(e);
+            bool clickish = e.type == EventType.MouseDown || e.type == EventType.ScrollWheel;
+            bool forPop = false;
+            if (pop != Pop.None && clickish)
+            {
+                if (pop == Pop.CloseConfirm || popRect.Contains(e.mousePosition)) { Ui.Blocked = true; forPop = true; }
+                else if (pop == Pop.Dropdown && tabsUnder && tabsRect.Contains(e.mousePosition))
+                {
+                    // 탭 메뉴 밖, 탭 목록 안: 메뉴만 닫고 그 클릭은 목록이 받아요
+                    ReturnToTabs(); popRect = tabsRect; Ui.Blocked = true; forPop = true;
+                }
+                else if (e.type == EventType.MouseDown) { ClosePop(); e.Use(); }
+            }
+            else if (sub != SubPop.None && clickish)
+            {
+                if (subRect.Contains(e.mousePosition)) Ui.Blocked = true;
+                else if (e.type == EventType.MouseDown) CloseSub(); // 클릭은 그대로 아래로
+            }
+
+            // 뒤 어둡게
+            Ui.Fill(new Rect(0, 0, Screen.width, Screen.height), new Color(0, 0, 0, 0.55f));
+            Ui.Box(Ui.R(0, 0, WW, WH), Ui.CanvasBg, 10, Ui.Hex("#2a2a2c"), 1);
+
+            DrawCanvas(e);
+            DrawGradOverlay();
+            DrawShadowOverlay();
+            DrawMinimap(e);
+            if ((selKind >= 0 || layerPage) && panelOpen) DrawPanel(e);
+            else
+            {
+                var pr = Ui.R(872 + DX, 40, 22, 22);
+                Ui.Box(pr, Ui.Hover(pr) ? Ui.PillHover : Ui.Group, 5, Ui.Hex("#2c2c2f"), 1);
+                Ui.IconAt(Ui.R(875 + DX, 43, 16, 16), "panel", Ui.Icon);
+                if (Ui.Click(pr)) { panelOpen = true; layerPage = selKind < 0; CloseSub(); fontPage = false; } // 캔버스 패널 (레이어·그리드)
+            }
+            DrawBottomBar(e);
+            DrawTitle(e);
+            DrawResizeGrip();
+
+            Ui.Blocked = forPop;
+            DrawSub(e);
+            Ui.Blocked = false;
+            DrawPopup(e);
+            DrawToast();
+
+            // 창 위의 클릭·휠은 뒤로 안 넘겨요
+            if ((e.type == EventType.MouseDown || e.type == EventType.MouseUp || e.type == EventType.ScrollWheel || e.type == EventType.MouseDrag)
+                && Ui.R(0, 0, WW, WH).Contains(e.mousePosition))
+                e.Use();
+        }
+
+        // ── 키보드 ──
+        public static int ClosedFrame = -100;
+
+        void HandleKeys(Event e)
+        {
+            if (e.type != EventType.KeyDown) return;
+            if (pop != Pop.CloseConfirm && !capturing && Hotkey.Parse(settings.EditorKey).Matches(e)) { CommitEditIfAny(); RequestClose(false); e.Use(); return; } // 단축키 = 편집 창 닫기
+            if (editId != null) return;
+            if (GUI.GetNameOfFocusedControl() == SearchCtl)
+            {
+                if (e.keyCode == KeyCode.Escape || e.keyCode == KeyCode.Return || e.keyCode == KeyCode.KeypadEnter) { GUI.FocusControl(null); e.Use(); }
+                return;
+            }
+            if (e.control && e.keyCode == KeyCode.S) { Save(); e.Use(); return; }
+            if (e.control && e.keyCode == KeyCode.Z) { Undo(e.shift); e.Use(); return; }
+            if ((e.control || e.command) && e.keyCode == KeyCode.C) { CopySelected(); e.Use(); return; }
+            if ((e.control || e.command) && e.keyCode == KeyCode.V) { PasteClipboard(); e.Use(); return; }
+            if (e.control && e.keyCode == KeyCode.Y) { Undo(true); e.Use(); return; }
+            if (e.keyCode == KeyCode.Escape)
+            {
+                if (capturing) CancelCapture();
+                else if (pop != Pop.None) ClosePop();
+                else if (sub != SubPop.None) CloseSub();
+                else if (fontPage) fontPage = false;
+                else if (selKind >= 0) selKind = -1;
+                else RequestClose(true);
+                e.Use();
+                return;
+            }
+            if (selKind >= 0 && pop == Pop.None && sub == SubPop.None && !capturing && e.keyCode == KeyCode.Delete)
+            {
+                DeleteSelected();
+                e.Use();
+                return;
+            }
+            if (selKind >= 0 && pop == Pop.None && !capturing)
+            {
+                float step = e.shift ? 10 : 1;
+                float dx = 0, dy = 0;
+                if (e.keyCode == KeyCode.LeftArrow) dx = -step;
+                else if (e.keyCode == KeyCode.RightArrow) dx = step;
+                else if (e.keyCode == KeyCode.UpArrow) dy = -step;
+                else if (e.keyCode == KeyCode.DownArrow) dy = step;
+                if (dx != 0 || dy != 0)
+                {
+                    MoveSelected(dx, dy);
+                    Changed(false);
+                    e.Use();
+                }
+            }
+        }
+
+        void Save()
+        {
+            string err;
+            if (ov.SavePreset(out err)) Toast("저장했어요");
+            else Toast("저장하지 못했어요: " + err);
+        }
+
+        // ── 캔버스 ──
+        void FitView()
+        {
+            float minX, minY, maxX, maxY;
+            if (!ElementBounds(out minX, out minY, out maxX, out maxY)) { zoom = 1; viewX = viewY = 0; return; }
+            float availW = canvasRect.width - ((selKind >= 0 || layerPage) && panelOpen ? PanelW * K : 0) - 40 * K;
+            float availH = (BarY - TitleH - 30) * K;
+            float zf = Mathf.Min(availW / ((maxX - minX) * K), availH / ((maxY - minY) * K));
+            zoom = Mathf.Clamp(Mathf.Floor(zf * 10f) / 10f, 0.1f, 4f);
+            float cw = availW + 40 * K, ch = (BarY - TitleH) * K;
+            viewX = (minX + maxX) / 2f - cw / 2f / Z;
+            viewY = (minY + maxY) / 2f - ch / 2f / Z;
+        }
+
+        /// <summary>처음 열 때: 50%로, 내용 가운데.</summary>
+        void InitialView()
+        {
+            zoom = 0.5f;
+            float minX, minY, maxX, maxY;
+            if (!ElementBounds(out minX, out minY, out maxX, out maxY)) { viewX = viewY = 0; return; }
+            float cw = canvasRect.width, ch = (BarY - TitleH) * K;
+            viewX = (minX + maxX) / 2f - cw / 2f / Z;
+            viewY = (minY + maxY) / 2f - ch / 2f / Z;
+        }
+
+        bool ElementBounds(out float minX, out float minY, out float maxX, out float maxY)
+        {
+            minX = minY = float.MaxValue; maxX = maxY = float.MinValue;
+            var sc = Sc;
+            foreach (var el in elems)
+            {
+                float x = el.X + sc.Layout.OffsetX, y = el.Y + sc.Layout.OffsetY;
+                minX = Mathf.Min(minX, x); minY = Mathf.Min(minY, y);
+                maxX = Mathf.Max(maxX, x + el.W); maxY = Mathf.Max(maxY, y + el.H);
+            }
+            return minX < float.MaxValue;
+        }
+
+        void ZoomAt(float factor, Vector2 screen)
+        {
+            float rx = viewX + (screen.x - canvasRect.x) / Z, ry = viewY + (screen.y - canvasRect.y) / Z;
+            zoom = Mathf.Clamp(zoom * factor, 0.1f, 4f);
+            viewX = rx - (screen.x - canvasRect.x) / Z;
+            viewY = ry - (screen.y - canvasRect.y) / Z;
+        }
+
+        bool OverChrome(Vector2 m)
+        {
+            if (!canvasRect.Contains(m)) return true;
+            if ((selKind >= 0 || layerPage) && panelOpen && Ui.R(PanelX, TitleH, PanelW, BarY - TitleH).Contains(m)) return true;
+            if (Ui.R(0, BarY, WW, WH - BarY).Contains(m)) return true;
+            if (settings.ShowMinimap && Ui.R(12, 318 + DY, 119, 102).Contains(m)) return true;
+            if (Ui.R(866 + DX, 34, 34, 34).Contains(m)) return true;
+            return false;
+        }
+
+        // 요소의 원래 좌표 상자 (끌기 중이면 미리보기 반영)
+        bool SelBox(out float x, out float y, out float w, out float h, out float rot)
+        {
+            x = y = w = h = rot = 0;
+            if (selKind < 0) return false;
+            var el = El();
+            if (el == null) return false;
+            x = J.Num(el, "dx", 0); y = J.Num(el, "dy", 0); w = J.Num(el, "width", 60); h = J.Num(el, "height", 60); rot = J.Num(el, "rotation", 0);
+            if (previewRect && drag == DragMode.Resize) { x = prevX; y = prevY; w = prevW; h = prevH; } // 끄는 중일 때만 (놓은 뒤엔 저장된 값)
+            if (drag == DragMode.Move && dragMoved) { x = d0x + moveDX; y = d0y + moveDY; }
+            if (drag == DragMode.Rotate) rot = rotNow;
+            return true;
+        }
+
+        static Vector2 Rot(Vector2 v, float deg)
+        {
+            float r = deg * Mathf.PI / 180f, c = Mathf.Cos(r), s = Mathf.Sin(r);
+            return new Vector2(v.x * c - v.y * s, v.x * s + v.y * c);
+        }
+
+        // 손잡이 8개: 0 왼위 1 위 2 오위 3 오 4 오아래 5 아래 6 왼아래 7 왼 (상자 로컬, 0~1)
+        static readonly float[] HX = { 0, 0.5f, 1, 1, 1, 0.5f, 0, 0 };
+        static readonly float[] HY = { 0, 0, 0, 0.5f, 1, 1, 1, 0.5f };
+
+        int HitHandle(Vector2 m)
+        {
+            float x, y, w, h, rot;
+            if (!SelBox(out x, out y, out w, out h, out rot)) return -1;
+            var c = new Vector2(canvasRect.x + (x + w / 2 - viewX) * Z, canvasRect.y + (y + h / 2 - viewY) * Z);
+            var local = Rot(m - c, -rot);
+            float hw = w * Z / 2, hh = h * Z / 2, tol = 7 * K;
+            for (int i = 0; i < 8; i++)
+            {
+                float hx = -hw + HX[i] * 2 * hw, hy = -hh + HY[i] * 2 * hh;
+                if (Mathf.Abs(local.x - hx) <= tol && Mathf.Abs(local.y - hy) <= tol) return i;
+            }
+            return -1;
+        }
+
+        int HitElement(Vector2 m)
+        {
+            var sc = Sc;
+            float rx = viewX + (m.x - canvasRect.x) / Z, ry = viewY + (m.y - canvasRect.y) / Z;
+            for (int i = elems.Count - 1; i >= 0; i--)
+            {
+                var el = elems[i];
+                float x = el.X + sc.Layout.OffsetX, y = el.Y + sc.Layout.OffsetY;
+                var local = Rot(new Vector2(rx - (x + el.W / 2), ry - (y + el.H / 2)), -el.Rotation);
+                if (Mathf.Abs(local.x) <= el.W / 2 && Mathf.Abs(local.y) <= el.H / 2) return i;
+            }
+            return -1;
+        }
+
+        void DrawCanvas(Event e)
+        {
+            var sc = Sc;
+            var m = e.mousePosition;
+            bool interactive = !Ui.Blocked && !OverChrome(m) && pop == Pop.None;
+
+            // 입력
+            if (e.type == EventType.MouseDown && interactive)
+            {
+                CommitEditIfAny();
+                collapseOnUp = -1;
+                if (e.button == 0)
+                {
+                    bool ctrl = e.control || e.command;
+                    int hh = Multi ? HitGroupHandle(m) : (selKind >= 0 ? HitHandle(m) : -1); // 손잡이는 Ctrl을 눌러도 잡혀요 (Ctrl = 비율 유지)
+                    if (hh < 0 && !ctrl && HitRotateZone(m)) { StartRotate(m); hh = -2; }
+                    if (hh == -2) { }
+                    else if (hh >= 0)
+                    {
+                        previewRect = false;
+                        if (Multi) { GroupBox(out d0x, out d0y, out d0w, out d0h); d0r = 0; }
+                        else { float rot; SelBox(out d0x, out d0y, out d0w, out d0h, out rot); d0r = rot; }
+                        handle = hh;
+                        drag = DragMode.Resize;
+                        BuildSnapTargets();
+                    }
+                    else
+                    {
+                        int hit = HitElement(m);
+                        if (hit >= 0)
+                        {
+                            var el = elems[hit];
+                            int enc = Enc(el.Kind, el.Index);
+                            if (ctrl) ToggleSelect(el.Kind, el.Index);
+                            else if (Multi && sel.Contains(enc)) collapseOnUp = enc; // 안 끌고 떼면 이것만 선택
+                            else SelectSingle(el.Kind, el.Index);
+                            if (selKind >= 0 && (Multi ? sel.Contains(enc) : (selKind == el.Kind && selIndex == el.Index)))
+                            {
+                                if (Multi) GroupBox(out d0x, out d0y, out d0w, out d0h);
+                                else { float rot; SelBox(out d0x, out d0y, out d0w, out d0h, out rot); }
+                                drag = DragMode.Move;
+                                BuildSnapTargets();
+                                if (Multi) snapStart = new SBox { X = d0x, Y = d0y, W = d0w, H = d0h };
+                                else { var se = El(); snapStart = se != null ? AabbOf(se) : new SBox { X = d0x, Y = d0y, W = d0w, H = d0h }; }
+                            }
+                        }
+                        else
+                        {
+                            // 빈 곳 왼쪽 끌기: 상자로 고르기 (Ctrl이면 지금 선택에 더하기)
+                            marqueeBase.Clear();
+                            if (ctrl) foreach (var se in Selected()) marqueeBase.Add(se);
+                            else selKind = -1;
+                            drag = DragMode.Marquee;
+                            marqueeA = marqueeB = new Vector2(viewX + (m.x - canvasRect.x) / Z, viewY + (m.y - canvasRect.y) / Z);
+                        }
+                    }
+                }
+                else { drag = DragMode.Pan; view0x = viewX; view0y = viewY; rightDown = e.button == 1; } // 휠 누르고 끌기 = 화면 이동, 오른쪽 = 메뉴
+                dragStart = m;
+                dragMoved = false;
+                e.Use();
+            }
+            else if (e.type == EventType.MouseDrag && (drag == DragMode.Move || drag == DragMode.Resize || drag == DragMode.Pan || drag == DragMode.Marquee || drag == DragMode.Rotate))
+            {
+                if ((m - dragStart).magnitude > 2) dragMoved = true;
+                if (drag == DragMode.Rotate) RotateDrag(m, e.shift);
+                if (drag == DragMode.Marquee) { marqueeB = new Vector2(viewX + (m.x - canvasRect.x) / Z, viewY + (m.y - canvasRect.y) / Z); if (dragMoved) MarqueeSelect(); }
+                else if (drag == DragMode.Pan && rightDown) { }
+                else if (drag == DragMode.Pan) { viewX = view0x - (m.x - dragStart.x) / Z; viewY = view0y - (m.y - dragStart.y) / Z; }
+                else if (drag == DragMode.Move && dragMoved)
+                {
+                    if (Multi) { sc.OffKind = -1; sc.OffMany = new HashSet<int>(sel); }
+                    else { sc.OffKind = selKind; sc.OffIndex = selIndex; sc.OffMany = null; }
+                    var sd = SnapMove((m - dragStart) / Z, snapStart, e.alt);
+                    moveDX = sd.x; moveDY = sd.y;
+                    sc.OffX = moveDX; sc.OffY = moveDY;
+                }
+                else if (drag == DragMode.Resize) ResizePreview(m);
+                e.Use();
+            }
+            else if (e.type == EventType.MouseUp && drag != DragMode.None && drag != DragMode.Mini && drag != DragMode.Picker)
+            {
+                if (drag == DragMode.Pan && rightDown) OpenContextMenu(m);
+                if (drag == DragMode.Rotate) EndRotate();
+                rightDown = false;
+                if (drag == DragMode.Move && !dragMoved && collapseOnUp >= 0) SelectSingle(KindOf(collapseOnUp), IndexOf(collapseOnUp));
+                collapseOnUp = -1;
+                if (drag == DragMode.Move && dragMoved && Multi)
+                {
+                    MoveSelected(moveDX, moveDY);
+                    offsetUntilVersion = ov.SceneVersion + 1;
+                    Changed(false);
+                }
+                else if (drag == DragMode.Move && dragMoved)
+                {
+                    var el = El();
+                    if (el != null)
+                    {
+                        el["dx"] = Round(d0x + moveDX);
+                        el["dy"] = Round(d0y + moveDY);
+                        offsetUntilVersion = ov.SceneVersion + 1;
+                        Changed(false);
+                    }
+                }
+                else if (drag == DragMode.Resize && dragMoved && Multi)
+                {
+                    ApplyGroupResize();
+                    previewRect = false;
+                    Changed(false);
+                }
+                else if (drag == DragMode.Resize && dragMoved)
+                {
+                    var el = El();
+                    if (el != null)
+                    {
+                        el["dx"] = Round(prevX); el["dy"] = Round(prevY);
+                        el["width"] = Round(prevW); el["height"] = Round(prevH);
+                        if (cropping && selKind == 3)
+                        {
+                            el["cropLeft"] = Math.Round(cropNow.x * 100, 2); el["cropRight"] = Math.Round(cropNow.y * 100, 2);
+                            el["cropTop"] = Math.Round(cropNow.z * 100, 2); el["cropBottom"] = Math.Round(cropNow.w * 100, 2);
+                        }
+                        cropping = false;
+                        offsetUntilVersion = ov.SceneVersion + 1;
+                        Changed(false);
+                    }
+                }
+                drag = DragMode.None;
+                e.Use();
+            }
+            else if (e.type == EventType.ScrollWheel && interactive)
+            {
+                ZoomAt(e.delta.y < 0 ? 1.1f : 1f / 1.1f, m);
+                e.Use();
+            }
+
+            // 그리기
+            GUI.BeginClip(canvasRect);
+            float Zz = Z;
+            if (e.type == EventType.Repaint)
+            {
+                Ui.Fill(new Rect(0, 0, canvasRect.width, canvasRect.height), Ui.CanvasBg);
+                float step = settings.GridSnap >= 2 ? settings.GridSnap : 10f;
+                while (step * Zz < 5f) step *= 2f;
+                float gx0 = Mathf.Floor(viewX / step) * step, gy0 = Mathf.Floor(viewY / step) * step;
+                for (float gx = gx0; (gx - viewX) * Zz < canvasRect.width; gx += step)
+                    Ui.Fill(new Rect((gx - viewX) * Zz, 0, 1, canvasRect.height), Ui.Grid);
+                for (float gy = gy0; (gy - viewY) * Zz < canvasRect.height; gy += step)
+                    Ui.Fill(new Rect(0, (gy - viewY) * Zz, canvasRect.width, 1), Ui.Grid);
+
+                bool notes = sc.NotesEnabled;
+                sc.NotesEnabled = false;  // 편집 캔버스에서는 노트를 안 그려요 (게임 화면에는 그대로)
+                sc.PressVisible = false;  // 키를 눌러도 눌림 모션 없음 (DM Note 편집 화면과 같음)
+                renderer.ScreenOffset = canvasRect.position; renderer.ScreenClip = canvasRect;
+                try { renderer.Draw(sc, InputHook.Now, (sc.Layout.OffsetX - viewX) * Zz, (sc.Layout.OffsetY - viewY) * Zz, Zz, 1f); }
+                finally { sc.NotesEnabled = notes; sc.PressVisible = true; }
+                if (Multi) DrawGroupSelection();
+                else DrawSelection();
+                DrawGuides();
+                DrawMarquee();
+                DrawRotateHint(e);
+            }
+            GUI.EndClip();
+        }
+
+        void ResizePreview(Vector2 m)
+        {
+            var d = Rot((m - dragStart) / Z, -d0r);
+            float l = 0, t = 0, r = d0w, b = d0h;
+            if (handle == 0 || handle == 6 || handle == 7) l += d.x;
+            if (handle == 2 || handle == 3 || handle == 4) r += d.x;
+            if (handle == 0 || handle == 1 || handle == 2) t += d.y;
+            if (handle == 4 || handle == 5 || handle == 6) b += d.y;
+            if (r - l < 4) { if (handle == 0 || handle == 6 || handle == 7) l = r - 4; else r = l + 4; }
+            if (b - t < 4) { if (handle == 0 || handle == 1 || handle == 2) t = b - 4; else b = t + 4; }
+            bool altNow = Event.current != null && Event.current.alt;
+            SnapResize(ref l, ref r, ref t, ref b, altNow);
+            bool ctrlNow = Event.current != null && (Event.current.control || Event.current.command);
+            cropping = altNow && !Multi && selKind == 3;
+            if (cropping) CropFromEdges(ref l, ref r, ref t, ref b);
+            else if (ctrlNow || (!Multi && selKind == 3)) KeepAspect(ref l, ref r, ref t, ref b); // Ctrl = 비율 유지 (캠은 늘 유지)
+            float nw = r - l, nh = b - t;
+            var cDelta = Rot(new Vector2((l + r) / 2 - d0w / 2, (t + b) / 2 - d0h / 2), d0r);
+            float cx = d0x + d0w / 2 + cDelta.x, cy = d0y + d0h / 2 + cDelta.y;
+            prevX = cx - nw / 2; prevY = cy - nh / 2; prevW = nw; prevH = nh;
+            previewRect = true;
+        }
+
+        void DrawSelection()
+        {
+            float x, y, w, h, rot;
+            if (!SelBox(out x, out y, out w, out h, out rot)) return;
+            float Zz = Z;
+            var r = new Rect((x - viewX) * Zz, (y - viewY) * Zz, w * Zz, h * Zz);
+            Matrix4x4 m0 = GUI.matrix;
+            if (rot != 0) GUIUtility.RotateAroundPivot(rot, r.center);
+            float lw = Mathf.Max(1f, 1.2f * K);
+            var ac = Ui.Accent;
+            Ui.Fill(new Rect(r.x, r.y, r.width, lw), ac);
+            Ui.Fill(new Rect(r.x, r.yMax - lw, r.width, lw), ac);
+            Ui.Fill(new Rect(r.x, r.y, lw, r.height), ac);
+            Ui.Fill(new Rect(r.xMax - lw, r.y, lw, r.height), ac);
+            for (int i = 0; i < 8 && !GradOverlayActive; i++)
+            {
+                float hx = r.x + HX[i] * r.width, hy = r.y + HY[i] * r.height;
+                bool corner = i % 2 == 0;
+                float hw = (corner ? 9 : (i == 1 || i == 5 ? 15 : 6)) * K, hh = (corner ? 9 : (i == 1 || i == 5 ? 6 : 15)) * K;
+                Ui.Box(new Rect(hx - hw / 2, hy - hh / 2, hw, hh), Color.white, corner ? 2.5f : 3f, ac, 1.4f);
+            }
+            GUI.matrix = m0;
+        }
+
+        // ── 미니맵 ──
+        void DrawMinimap(Event e)
+        {
+            if (!settings.ShowMinimap) return;
+            var box = Ui.R(12, 318 + DY, 119, 102);
+            Ui.Box(box, Ui.MiniBg, 7, Ui.Hex("#29292c"), 1);
+            Ui.Fill(Ui.R(13, 340 + DY, 117, 1), Ui.Hex("#232326"));
+            var bFit = Ui.R(16, 321 + DY, 16, 16); var bPlus = Ui.R(38, 321 + DY, 16, 16); var bMinus = Ui.R(58, 321 + DY, 16, 16);
+            Ui.IconAt(Ui.R(18, 323 + DY, 12, 12), "fit", Ui.Dim);
+            Ui.IconAt(Ui.R(40, 323 + DY, 12, 12), "plus", Ui.Dim);
+            Ui.IconAt(Ui.R(60, 323 + DY, 12, 12), "minus", Ui.Dim);
+            Ui.Text(Ui.R(80, 321 + DY, 46, 16), Mathf.RoundToInt(zoom * 100) + "%", 11, Ui.Dim, TextAnchor.MiddleRight, true);
+            var cc = new Vector2(canvasRect.center.x, canvasRect.center.y);
+            if (Ui.Click(bFit)) FitView();
+            if (Ui.Click(bPlus)) ZoomAt(1.1f, cc);
+            if (Ui.Click(bMinus)) ZoomAt(1 / 1.1f, cc);
+
+            float minX, minY, maxX, maxY;
+            if (!ElementBounds(out minX, out minY, out maxX, out maxY)) return;
+            var body = Ui.R(16, 344 + DY, 111, 72);
+            // 보이는 영역까지 포함해 맞춤
+            float vx0 = viewX, vy0 = viewY, vx1 = viewX + canvasRect.width / Z, vy1 = viewY + (BarY - TitleH) * K / Z;
+            float ax0 = Mathf.Min(minX, vx0), ay0 = Mathf.Min(minY, vy0), ax1 = Mathf.Max(maxX, vx1), ay1 = Mathf.Max(maxY, vy1);
+            float ms = Mathf.Min(body.width / (ax1 - ax0), body.height / (ay1 - ay0));
+            float ox = body.x + (body.width - (ax1 - ax0) * ms) / 2, oy = body.y + (body.height - (ay1 - ay0) * ms) / 2;
+            var sc = Sc;
+            var vr = new Rect(ox + (vx0 - ax0) * ms, oy + (vy0 - ay0) * ms, (vx1 - vx0) * ms, (vy1 - vy0) * ms);
+            Ui.Box(vr, Ui.MiniView, 2, Ui.MiniViewBorder, 1);
+            foreach (var el in elems)
+            {
+                float x = el.X + sc.Layout.OffsetX, y = el.Y + sc.Layout.OffsetY;
+                Ui.Fill(new Rect(ox + (x - ax0) * ms, oy + (y - ay0) * ms, Mathf.Max(1, el.W * ms), Mathf.Max(1, el.H * ms)), new Color(0.78f, 0.74f, 0.9f, 0.55f));
+            }
+            // 미니맵을 누르거나 끌면 그곳으로 이동
+            bool inBody = body.Contains(e.mousePosition);
+            if ((e.type == EventType.MouseDown && e.button == 0 && inBody && !Ui.Blocked) || (e.type == EventType.MouseDrag && drag == DragMode.Mini))
+            {
+                drag = DragMode.Mini;
+                float rx = ax0 + (e.mousePosition.x - ox) / ms, ry = ay0 + (e.mousePosition.y - oy) / ms;
+                viewX = rx - (vx1 - vx0) / 2; viewY = ry - (vy1 - vy0) / 2;
+                e.Use();
+            }
+            if (e.type == EventType.MouseUp && drag == DragMode.Mini) { drag = DragMode.None; e.Use(); }
+        }
+
+        // ── 아래 도구 막대 ──
+        static readonly string[] BuiltinTabs = { "4key", "5key", "6key", "8key" };
+        static readonly string[] Tools = { "move", "eraser", "layers", "palette", "brush" };
+
+        void DrawBottomBar(Event e)
+        {
+            Ui.Fill(Ui.R(1, BarY, WW - 2, WH - BarY - 1), Ui.BarBg);
+            Ui.Fill(Ui.R(1, BarY, WW - 2, 1), Ui.Hex("#1e1e20"));
+            string cur = Sc.Layout.TabId;
+
+            // 탭 고르기: 격자 버튼 + 지금 탭 이름 (4/5/6/8버튼은 없앴어요)
+            string curName = TabName(cur);
+            float nameW = Mathf.Min(170, Ui.TextWidth(curName, 12, true) + 16);
+            var gr = Ui.R(14, 441 + DY, 39 + nameW, 38);
+            Ui.Box(gr, Ui.Group, 8);
+            if (Ui.Hover(gr) || pop == Pop.Tabs) Ui.Box(Ui.R(18, 445 + DY, 31 + nameW, 30), Ui.Hex("#232326"), 6);
+            Ui.IconAt(Ui.R(25, 452 + DY, 17, 17), "grid", Ui.Icon);
+            Ui.Text(Ui.R(48, 441 + DY, nameW, 38), curName, 12, Ui.Value, TextAnchor.MiddleLeft, true);
+            if (Ui.Click(gr)) { if (pop == Pop.Tabs) ClosePop(); else OpenTabsPopup(gr); }
+
+            Ui.Box(Ui.R(528 + DX, 441 + DY, 175, 38), Ui.Group, 8);
+            for (int i = 0; i < Tools.Length; i++)
+            {
+                var r = Ui.R(532 + DX + i * 34, 445 + DY, 30, 30);
+                if (i == 0 || (i == 2 && layerPage && panelOpen)) Ui.Box(r, Ui.ToolActive, 6);
+                else if (Ui.Hover(r)) Ui.Box(r, Ui.Hex("#28282b"), 6);
+                Ui.IconAt(Ui.R(538 + DX + i * 34, 451 + DY, 18, 18), Tools[i], Ui.Icon);
+                if (Ui.Click(r) && i > 0) ToolClick(i, r);
+            }
+            var sl = Ui.R(712 + DX, 441 + DY, 39, 38);
+            Ui.Box(sl, Ui.Group, 8);
+            if (pop == Pop.NoteSettings) Ui.Box(Ui.R(716 + DX, 445 + DY, 31, 30), Ui.ToolActive, 6);
+            Ui.IconAt(Ui.R(722 + DX, 451 + DY, 18, 18), "sliders", Ui.Icon);
+            if (Ui.Click(sl)) { pop = Pop.NoteSettings; popRect = Ui.R(560 + DX, 300 + DY, 250, 122); }
+
+            // 폴더: 왼쪽 = 저장, 오른쪽 ∨ = 불러오기·내보내기 메뉴
+            var fo = Ui.R(760 + DX, 441 + DY, 53, 38);
+            Ui.Box(fo, Ui.Group, 8);
+            var foSave = Ui.R(762 + DX, 443 + DY, 32, 34);
+            var foMenu = Ui.R(795 + DX, 443 + DY, 16, 34);
+            if (Ui.Hover(foSave)) Ui.Box(foSave, Ui.Hex("#2c2c2f"), 6);
+            if (Ui.Hover(foMenu) || pop == Pop.Folder) Ui.Box(foMenu, Ui.Hex("#2c2c2f"), 5);
+            Ui.IconAt(Ui.R(769 + DX, 451 + DY, 18, 18), "folder", ov.HasUnsavedEdits ? Ui.Accent : Ui.Icon);
+            Ui.Fill(Ui.R(794.5f + DX, 449 + DY, 1, 22), Ui.Hex("#38383b"));
+            Ui.IconAt(Ui.R(798.5f + DX, 456 + DY, 9, 9), "chevron", Ui.Dim);
+            if (Ui.Click(foSave)) Save();
+            if (Ui.Click(foMenu)) { if (pop == Pop.Folder) ClosePop(); else OpenFolderPopup(fo); }
+
+            Ui.Box(Ui.R(822 + DX, 441 + DY, 73, 38), Ui.Group, 8);
+            var eye = Ui.R(826 + DX, 445 + DY, 30, 30); var gear = Ui.R(860 + DX, 445 + DY, 30, 30);
+            if (Ui.Hover(eye)) Ui.Box(eye, Ui.Hex("#28282b"), 6);
+            if (Ui.Hover(gear)) Ui.Box(gear, Ui.Hex("#28282b"), 6);
+            Ui.IconAt(Ui.R(832 + DX, 451 + DY, 18, 18), "eye", settings.Visible ? Ui.Icon : Ui.Hex("#5a5a5e"));
+            Ui.IconAt(Ui.R(866 + DX, 451 + DY, 18, 18), "gear", Ui.Icon);
+            if (Ui.Click(eye)) { settings.Visible = !settings.Visible; Main.SaveSettings(); Toast(settings.Visible ? "게임 화면 키뷰어: 보이기" : "게임 화면 키뷰어: 숨기기"); }
+            if (Ui.Click(gear)) RequestClose(true);
+        }
+
+        void SwitchTab(string tab)
+        {
+            CommitEditIfAny();
+            CloseSub();
+            fontPage = false;
+            selKind = -1;
+            viewInit = false;
+            ov.SwitchTab(tab);
+        }
+
+
+        // ── 제목 줄 ──
+        void DrawTitle(Event e)
+        {
+            Ui.Box(Ui.R(0, 0, WW, TitleH + 6), Ui.TitleBg, 10);
+            Ui.Fill(Ui.R(0, 20, WW, TitleH - 20), Ui.TitleBg);
+            Ui.Fill(Ui.R(0, TitleH, WW, 1), Ui.Line);
+            const string Title = "KEY VIEWER";
+            float tw = Ui.TextWidth(Title, 11, true);
+            float tx = WW / 2 - tw / 2;
+            Ui.Text(Ui.R(tx, 7, tw + 4, 16), Title, 11, Ui.TitleText, TextAnchor.MiddleLeft, true);
+            if (ov.HasUnsavedEdits) Ui.Text(Ui.R(tx + 6 + tw, 7, 80, 16), "● 저장 안 됨", 10, Ui.Accent, TextAnchor.MiddleLeft);
+            var mn = Ui.R(834 + DX, 6, 22, 18); var cl = Ui.R(866 + DX, 6, 22, 18);
+            if (Ui.Hover(mn)) Ui.Box(mn, Ui.Hex("#232326"), 4);
+            if (Ui.Hover(cl)) Ui.Box(cl, Ui.Hex("#3a1f22"), 4);
+            Ui.IconAt(Ui.R(839 + DX, 9, 12, 12), "minus", Ui.TitleText);
+            Ui.IconAt(Ui.R(871 + DX, 9, 12, 12), "close", Ui.TitleText);
+            if (Ui.Click(mn)) RequestClose(true);        // - = 닫고 UMM 창으로
+            else if (Ui.Click(cl)) RequestClose(false); // X = 닫고 게임 화면으로
+
+            var bar = Ui.R(0, 0, WW, TitleH);
+            if (e.type == EventType.MouseDown && e.button == 0 && bar.Contains(e.mousePosition) && !Ui.Blocked)
+            {
+                winDrag = true; winDragStart = e.mousePosition; winOff0 = new Vector2(winOffX, winOffY);
+                e.Use();
+            }
+            else if (winDrag && e.type == EventType.MouseDrag)
+            {
+                winOffX = winOff0.x + e.mousePosition.x - winDragStart.x;
+                winOffY = winOff0.y + e.mousePosition.y - winDragStart.y;
+                e.Use();
+            }
+            else if (winDrag && e.type == EventType.MouseUp) { winDrag = false; e.Use(); }
+        }
+
+        // ── 팝업 ──
+        void OpenDropdown(Rect r, List<KeyValuePair<string, string>> opts, Action<string> pick)
+        {
+            pop = Pop.Dropdown;
+            popRect = r;
+            popOptions = opts;
+            popPick = pick;
+        }
+
+        void ClosePop()
+        {
+            if (editId != null && editId.StartsWith("tabname:")) CommitEditIfAny();
+            if (pop == Pop.Color) { EndColorEdit(); if (cpPicking) { ScreenPicker.Cancel(); cpPicking = false; } }
+            pop = Pop.None;
+            popPick = null;
+            tabsUnder = false;
+        }
+
+        void DrawPopup(Event e)
+        {
+            switch (pop)
+            {
+                case Pop.Dropdown:
+                    {
+                        if (tabsUnder) { var keep = popRect; tabsPassive = true; DrawTabsPopup(e); tabsPassive = false; popRect = keep; }
+                        Ui.Box(popRect, Ui.Popup, 8, Ui.PopupBorder, 1);
+                        float y = popRect.y + 4 * K;
+                        for (int i = 0; i < popOptions.Count; i++)
+                        {
+                            var r = new Rect(popRect.x + 4 * K, y, popRect.width - 8 * K, 28 * K);
+                            if (Ui.Hover(r)) Ui.Box(r, Ui.Hex("#323236"), 5);
+                            Ui.Text(new Rect(r.x + 8 * K, r.y, r.width - 10 * K, r.height), popOptions[i].Key, 12, Ui.Value);
+                            if (Ui.Click(r)) { var pick = popPick; var v = popOptions[i].Value; ClosePop(); if (pick != null) pick(v); return; }
+                            y += 28 * K;
+                        }
+                        break;
+                    }
+                case Pop.Color: DrawColorPicker(e); break;
+                case Pop.NoteSettings: DrawNoteSettingsPopup(e); break;
+                case Pop.Tabs: DrawTabsPopup(e); break;
+                case Pop.Folder: DrawFolderPopup(e); break;
+                case Pop.CloseConfirm: DrawCloseConfirm(e); break;
+            }
+        }
+
+        void DrawCloseConfirm(Event e)
+        {
+            Ui.Fill(Ui.R(0, 0, WW, WH), new Color(0, 0, 0, 0.45f));
+            var r = Ui.R(WW / 2 - 160, WH / 2 - 70, 320, 140);
+            popRect = r;
+            Ui.Box(r, Ui.Popup, 10, Ui.PopupBorder, 1);
+            Ui.Text(Ui.R(WW / 2 - 145, WH / 2 - 58, 290, 22), "저장하지 않은 변경이 있어요", 14, Ui.Value, TextAnchor.MiddleLeft, true);
+            Ui.Text(Ui.R(WW / 2 - 145, WH / 2 - 34, 290, 18), "닫기 전에 프리셋 파일에 저장할까요?", 12, Ui.Dim);
+            var bSave = Ui.R(WW / 2 - 145, WH / 2 + 22, 90, 30);
+            var bDiscard = Ui.R(WW / 2 - 47, WH / 2 + 22, 110, 30);
+            var bCancel = Ui.R(WW / 2 + 71, WH / 2 + 22, 74, 30);
+            Ui.Box(bSave, Ui.Accent, 6);
+            Ui.Box(bDiscard, Ui.Pill, 6);
+            Ui.Box(bCancel, Ui.Pill, 6);
+            Ui.Text(bSave, "저장", 12, Color.white, TextAnchor.MiddleCenter, true);
+            Ui.Text(bDiscard, "저장 안 함", 12, Ui.Value, TextAnchor.MiddleCenter);
+            Ui.Text(bCancel, "취소", 12, Ui.Value, TextAnchor.MiddleCenter);
+            if (Ui.Click(bSave)) { string err; if (ov.SavePreset(out err)) CloseNow(reopenAfterClose); else { pop = Pop.None; Toast("저장하지 못했어요: " + err); } }
+            else if (Ui.Click(bDiscard)) { ov.RevertPreset(); CloseNow(reopenAfterClose); }
+            else if (Ui.Click(bCancel)) pop = Pop.None;
+            if (e.type == EventType.MouseDown) e.Use();
+        }
+
+        void DrawToast()
+        {
+            if (toast == null || InputHook.Now > toastUntil) return;
+            float w = Ui.TextWidth(toast, 12, false) + 28;
+            var r = Ui.R(WW / 2 - w / 2, 388 + DY, w, 30);
+            Ui.Box(r, Ui.Hex("#2c2c30"), 8, Ui.PopupBorder, 1);
+            Ui.Text(r, toast, 12, Ui.Value, TextAnchor.MiddleCenter);
+        }
+
+        void OnDestroy()
+        {
+            if (IsOpen) { IsOpen = false; InputBlock.SetOpen(false); }
+            DestroyPickerTextures();
+            DestroyPreviewTextures();
+            if (Instance == this) Instance = null;
+        }
+    }
+}

@@ -1,0 +1,161 @@
+// DM Note 키뷰어 (얼불춤 UMM 모드) - Copyright (C) 2026 라이즈 llized
+// 이 파일에는 DM Note (Copyright (C) 2024 DM NOTE, GPL-3.0-only,
+// https://github.com/DmNote-App/DmNote, 커밋 d4c8a32 2026-12-17)의 코드·규칙을
+// C#으로 옮기고 고친 부분이 있어요. 수정: 2026-12-19 ~ 2026-12-20, 라이즈 llized. 자세한 건 NOTICE.md
+// SPDX-License-Identifier: GPL-3.0-only
+using System;
+using System.Collections.Generic;
+using System.IO;
+using UnityEngine;
+using UnityModManagerNet;
+
+namespace DMNoteKeyViewer
+{
+    public class Settings : UnityModManager.ModSettings
+    {
+        public string PresetFile = "";   // Presets 폴더 안 파일 이름, 또는 다른 곳의 전체 경로
+        public string LastDir = "";
+        public string TabId = "";
+        public bool Visible = true;
+        public bool PlayOnly = false;    // true = 레벨 플레이 중에만 보여줘요
+        public float Size = 1f;          // 1080p 기준 배율
+        public float PosX = 0.02f;       // 0 = 왼쪽, 1 = 오른쪽
+        public float PosY = 0.95f;       // 0 = 위, 1 = 아래
+        public float Opacity = 1f;
+        public bool ShowNotes = true;
+        public bool ShowBackground = true;
+        public bool FastDraw = true; // 같은 텍스처를 모아 한 번에 그리기
+        // 편집 창 캔버스 (그리드 탭)
+        public float EditorW = 905f, EditorH = 490f; // 편집 창 크기 (설계 px)
+        public float EditorScale = 0.85f; // 편집 창 글자·버튼 배율
+        public string EditorKey = "F9";     // 편집 창 열고 닫는 단축키
+        public float GridSnap = 1f;        // 옮기기·크기 바꾸기 격자 (px, 1 = 1px 단위)
+        public bool GridSnapV2;            // 예전 기본값 5 → 1로 한 번 바꿨는지
+        public float OverlayMargin = 0f;   // 게임 화면 가장자리에서 띄우는 여백 (px, 1080p 기준)
+        public bool ShowMinimap = true;
+        public bool AlignGuide = true;     // 가장자리·가운데 맞추기
+        public bool SpacingGuide = true;   // 같은 간격 맞추기
+        public bool SizeGuide = true;      // 같은 크기 맞추기
+        public bool SpeedOverride = false;   // true = 아래 속도 사용, false = 프리셋 속도
+        public float NoteSpeed = 400f;
+        public bool KeyCounters = false;   // 키 칸에도 누른 횟수 표시 (DM Note '키 카운터 표시')
+        public bool CheckUpdates = true;
+        public List<string> RecentSolid = new List<string>();   // 색 고르기 최근 단색 (7)
+        public List<string> RecentGrad = new List<string>();    // 최근 그라데이션 (7, JSON)   // 게임 켤 때 새 버전 확인
+        public bool AutoUpdate = true;     // 새 버전이 있으면 바로 받기
+        public string Accent = "#7C8CFF";
+        /// <summary>키뷰어(프리셋 파일 + 탭)마다 따로 기억하는 위치·크기.</summary>
+        public List<Placement> Placements = new List<Placement>();
+
+        public override void Save(UnityModManager.ModEntry modEntry)
+        {
+            Save(this, modEntry);
+        }
+    }
+
+    public class Placement
+    {
+        public string Key = "";
+        public float PosX, PosY, Size = 1f;
+    }
+
+    public static class Main
+    {
+        static string PlacementKey(string presetFile, string tab)
+        {
+            return System.IO.Path.GetFileName(presetFile ?? "") + "|" + (tab ?? "");
+        }
+
+        /// <summary>이 키뷰어의 저장된 위치·크기를 꺼내 settings에 넣어요. 처음 보는 키뷰어면 지금 값을 저장. 크기가 바뀌면 true.</summary>
+        public static bool LoadPlacement(string presetFile, string tab)
+        {
+            string key = PlacementKey(presetFile, tab);
+            foreach (var p in Settings.Placements)
+                if (p.Key == key)
+                {
+                    bool sizeChanged = System.Math.Abs(p.Size - Settings.Size) > 1e-4f;
+                    Settings.PosX = p.PosX; Settings.PosY = p.PosY; Settings.Size = p.Size;
+                    return sizeChanged;
+                }
+            SavePlacement(presetFile, tab);
+            return false;
+        }
+
+        /// <summary>지금 위치·크기를 이 키뷰어 것으로 저장.</summary>
+        public static void SavePlacement(string presetFile, string tab)
+        {
+            if (string.IsNullOrEmpty(tab)) return;
+            string key = PlacementKey(presetFile, tab);
+            Placement e = null;
+            foreach (var p in Settings.Placements) if (p.Key == key) e = p;
+            if (e == null) { e = new Placement { Key = key }; Settings.Placements.Add(e); }
+            e.PosX = Settings.PosX; e.PosY = Settings.PosY; e.Size = Settings.Size;
+            SaveSettings();
+        }
+
+        public static UnityModManager.ModEntry Mod;
+        public static Settings Settings;
+        public static string PresetDir;
+        static GameObject host;
+
+        public const string Discord = "https://discord.com/users/1096652567515254795";
+
+        public static bool Load(UnityModManager.ModEntry modEntry)
+        {
+            Mod = modEntry;
+            Settings = UnityModManager.ModSettings.Load<Settings>(modEntry);
+            if (!Settings.GridSnapV2) { if (Settings.GridSnap == 5f) Settings.GridSnap = 1f; Settings.GridSnapV2 = true; }
+            // 설정 화면에서 뺀 항목은 고정값 (키뷰어 보이기, 노트 켜기, 불투명도 100%, 키 칸 카운터 끄기)
+            Settings.Visible = true;
+            Settings.ShowNotes = true;
+            Settings.Opacity = 1f;
+            Settings.KeyCounters = false;
+            PresetDir = Path.Combine(modEntry.Path, "Presets");
+            try { Directory.CreateDirectory(PresetDir); } catch (Exception) { }
+            Updater.CleanupOld();
+            if (Settings.CheckUpdates) Updater.CheckAsync(Settings.AutoUpdate);
+            modEntry.OnToggle = OnToggle;
+            modEntry.OnGUI = SettingsUI.Draw;
+            modEntry.OnSaveGUI = e => Settings.Save(e);
+            return true;
+        }
+
+        static bool OnToggle(UnityModManager.ModEntry modEntry, bool value)
+        {
+            if (value)
+            {
+                // 입력 막기 패치는 편집 창을 처음 열 때 (게임 켤 때 안 멈추게)
+                if (host == null)
+                {
+                    host = new GameObject("DMNoteKeyViewer");
+                    UnityEngine.Object.DontDestroyOnLoad(host);
+                    var ov = host.AddComponent<Overlay>();
+                    ov.Init(Settings);
+                    host.AddComponent<LoadingScreen>();
+                    PreJit.Start();
+                }
+            }
+            else
+            {
+                InputBlock.Uninstall();
+                if (host != null)
+                {
+                    UnityEngine.Object.Destroy(host);
+                    host = null;
+                }
+                Ui.Release();
+            }
+            return true;
+        }
+
+        public static void SaveSettings()
+        {
+            if (Mod != null && Settings != null) Settings.Save(Mod);
+        }
+
+        public static void Log(string msg)
+        {
+            if (Mod != null) Mod.Logger.Log(msg);
+        }
+    }
+}

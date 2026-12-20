@@ -1,0 +1,176 @@
+// DM Note 키뷰어 (얼불춤 UMM 모드) - Copyright (C) 2026 라이즈 llized
+// 이 파일에는 DM Note (Copyright (C) 2024 DM NOTE, GPL-3.0-only,
+// https://github.com/DmNote-App/DmNote, 커밋 d4c8a32 2026-12-17)의 코드·규칙을
+// C#으로 옮기고 고친 부분이 있어요. 수정: 2026-12-19 ~ 2026-12-20, 라이즈 llized. 자세한 건 NOTICE.md
+// SPDX-License-Identifier: GPL-3.0-only
+using System;
+using System.Collections.Generic;
+using DMNoteKeyViewer.Core;
+using UnityEngine;
+
+namespace DMNoteKeyViewer
+{
+    /// <summary>캔버스 오른쪽 클릭 메뉴: 키 추가 / 삭제 / 복제 / 카운터 초기화 (DM Note 키 매핑 문서와 같은 동작).</summary>
+    public sealed partial class EditorWindow
+    {
+        void OpenContextMenu(Vector2 m)
+        {
+            int hit = HitElement(m);
+            var opts = new List<KeyValuePair<string, string>>();
+            float rx = viewX + (m.x - canvasRect.x) / Z, ry = viewY + (m.y - canvasRect.y) / Z;
+            if (hit >= 0 && Multi && sel.Contains(Enc(elems[hit].Kind, elems[hit].Index)))
+            {
+                opts.Add(new KeyValuePair<string, string>(sel.Count + "개 삭제", "del"));
+            }
+            else if (hit >= 0)
+            {
+                var el = elems[hit];
+                SelectSingle(el.Kind, el.Index);
+                if (el.Kind == 0)
+                {
+                    opts.Add(new KeyValuePair<string, string>("키 매핑 바꾸기", "map"));
+                    opts.Add(new KeyValuePair<string, string>("복제", "dup"));
+                    opts.Add(new KeyValuePair<string, string>("카운터 초기화", "count"));
+                    opts.Add(new KeyValuePair<string, string>("키 삭제", "del"));
+                }
+                else
+                {
+                    opts.Add(new KeyValuePair<string, string>("복제", "dup"));
+                    opts.Add(new KeyValuePair<string, string>(el.Kind == 1 ? "칸 삭제" : el.Kind == 3 ? "캠 삭제" : "스프라이트 삭제", "del"));
+                }
+            }
+            else
+            {
+                opts.Add(new KeyValuePair<string, string>("키 추가", "add"));
+                opts.Add(new KeyValuePair<string, string>("KPS 칸 추가", "addstat"));
+                opts.Add(new KeyValuePair<string, string>("캠 추가", "addcam"));
+            }
+            float h = (opts.Count * 28 + 8) * K;
+            var r = new Rect(m.x + 2, m.y + 2, 150 * K, h);
+            if (r.yMax > wy + BarY * K) r.y = m.y - h - 2;
+            OpenDropdown(r, opts, v => ContextAction(v, rx, ry));
+        }
+
+        void ContextAction(string v, float rx, float ry)
+        {
+            switch (v)
+            {
+                case "map": StartCapture(); propTab = 0; panelOpen = true; break;
+                case "dup": Duplicate(); break;
+                case "count":
+                    {
+                        string name = KeyName(selIndex);
+                        if (name != null) { ov.ResetKeyCount(name); Toast("카운터를 초기화했어요"); }
+                        break;
+                    }
+                case "del": DeleteSelected(); break;
+                case "add": AddKey(rx, ry); break;
+                case "addstat": AddStat(rx, ry); break;
+                case "addcam": AddCam(rx, ry); break;
+            }
+        }
+
+        string KeyName(int index)
+        {
+            var keys = J.Arr(J.Obj(ov.CurrentPreset.Root, "keys"), Tab);
+            if (keys == null || index < 0 || index >= keys.Count) return null;
+            var s = keys[index] as string;
+            if (s != null) return s.Trim().ToUpperInvariant();
+            var multi = J.Arr(keys[index], "keys");
+            return multi != null && multi.Count > 0 ? Convert.ToString(multi[0]).Trim().ToUpperInvariant() : null;
+        }
+
+        /// <summary>탭의 배열을 가져오고, 없으면 만들어요.</summary>
+        List<object> EnsureArr(string mapName)
+        {
+            var root = ov.CurrentPreset.Root;
+            var map = J.Obj(root, mapName);
+            if (map == null) { map = new Dictionary<string, object>(); root[mapName] = map; }
+            var arr = J.Arr(map, Tab);
+            if (arr == null) { arr = new List<object>(); map[Tab] = arr; }
+            return arr;
+        }
+
+        void AddKey(float rx, float ry)
+        {
+            var keys = EnsureArr("keys");
+            var pos = EnsureArr("keyPositions");
+            while (keys.Count < pos.Count) keys.Add("");
+            while (pos.Count < keys.Count) pos.Add(NewKeyPos(0, 0));
+            keys.Add("");
+            pos.Add(NewKeyPos(Mathf.Round(rx - 30), Mathf.Round(ry - 30)));
+            SelectSingle(0, pos.Count - 1);
+            propTab = 0; panelOpen = true; panelScroll = 0;
+            Changed();
+            StartCapture(); // 새 키는 바로 매핑할 키를 받아요
+            Toast("매핑할 키를 누르세요 (Esc로 건너뛰기)");
+        }
+
+        static Dictionary<string, object> NewKeyPos(float x, float y)
+        {
+            return new Dictionary<string, object>
+            {
+                { "id", Guid.NewGuid().ToString() },
+                { "dx", (double)x }, { "dy", (double)y },
+                { "width", 60.0 }, { "height", 60.0 },
+                { "hidden", false }, { "count", 0.0 },
+                { "noteColor", "#FFFFFF" }, { "noteOpacity", 80.0 },
+            };
+        }
+
+        void AddStat(float rx, float ry)
+        {
+            var list = EnsureArr("statPositions");
+            var d = NewKeyPos(Mathf.Round(rx - 60), Mathf.Round(ry - 20));
+            d["width"] = 120.0; d["height"] = 40.0;
+            d["statType"] = "kps";
+            d["zIndex"] = 0.0;
+            list.Add(d);
+            SelectSingle(1, list.Count - 1);
+            propTab = 0; panelOpen = true; panelScroll = 0;
+            Changed();
+        }
+
+        void Duplicate()
+        {
+            var el = El();
+            if (el == null) return;
+            var copy = Json.Parse(Json.Write(el)) as Dictionary<string, object>;
+            if (copy == null) return;
+            copy["id"] = Guid.NewGuid().ToString();
+            copy["dx"] = Round(J.Num(el, "dx", 0) + 10);
+            copy["dy"] = Round(J.Num(el, "dy", 0) + 10);
+            if (selKind == 0)
+            {
+                var keys = EnsureArr("keys");
+                var pos = EnsureArr("keyPositions");
+                while (keys.Count < pos.Count) keys.Add("");
+                keys.Add(""); // 같은 키가 두 칸에 묶이지 않게 매핑은 비워요
+                pos.Add(copy);
+                SelectSingle(0, pos.Count - 1);
+                Toast("복제했어요. 키 매핑을 정해 주세요");
+            }
+            else
+            {
+                var list = ElemList(selKind);
+                list.Add(copy);
+                SelectSingle(selKind, list.Count - 1);
+            }
+            Changed();
+        }
+
+        void DeleteSelected()
+        {
+            if (selKind < 0) return;
+            int n = MultiCount;
+            DeleteMany();
+            selKind = -1;
+            sel.Clear();
+            CloseSub();
+            fontPage = false;
+            CancelCapture();
+            Changed();
+            Toast(n > 1 ? n + "개를 삭제했어요" : "삭제했어요");
+        }
+    }
+}
