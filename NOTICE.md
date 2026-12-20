@@ -1,6 +1,6 @@
 # NOTICE
 
-DM Note 키뷰어 (얼불춤 UMM 모드)
+ADOFAI KeyViewer (얼불춤 UMM 모드)
 Copyright (C) 2026 라이즈 llized
 
 이 프로그램은 자유 소프트웨어예요. GNU General Public License 버전 3
@@ -18,7 +18,7 @@ Copyright (C) 2026 라이즈 llized
 - 참고한 버전: 커밋 `d4c8a328ef45c892aec34122f7ef877ae18231ae` (2026-12-17)
 - 원본 라이선스 파일: `licenses/DM_Note/LICENSE`, `licenses/DM_Note/THIRD_PARTY_NOTICES.txt` (원본 그대로)
 
-이 모드는 DM Note 공식 프로그램이 아니고, DM Note 개발자와 관계없는 개인이 만든 것이에요.
+이 모드(ADOFAI KeyViewer)는 DM Note 공식 프로그램이 아니고, DM Note 개발자와 관계없는 개인이 만든 것이에요.
 
 ## 수정 내역
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# DM Note 키뷰어 UMM 모드 빌드.
+# ADOFAI KeyViewer UMM 모드 빌드.
 #  - lib/ 에 게임 DLL(UnityEngine.dll, UnityModManager.dll 등)이 있으면 그걸 참조해요.
 #  - 없으면 stubs/ 의 컴파일 전용 스텁을 만들어 참조해요.
 #  - 버전은 Info.json 한 곳에서만 바꿔요.

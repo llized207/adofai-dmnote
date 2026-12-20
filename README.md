@@ -1,4 +1,4 @@
-# DM Note 키뷰어 (얼불춤 UMM 모드)
+# ADOFAI KeyViewer (얼불춤 UMM 모드)
 
 [DM Note](https://github.com/DmNote-App/DmNote)에서 내보낸 키뷰어 프리셋(.json)을 얼불춤(A Dance of Fire and Ice) 안에서 그대로 띄워 주는 Unity Mod Manager 모드예요.
 DM Note를 따로 켜지 않아도 같은 모양의 키뷰어가 게임 화면 위에 나와요.
@@ -11,7 +11,7 @@ DM Note를 따로 켜지 않아도 같은 모양의 키뷰어가 게임 화면 �
 3. 한 번 설치한 뒤에는 게임을 켤 때 자동으로 새 버전을 받아요.
 
 ## 쓰는 법
-- Ctrl+F10 → DM Note 키뷰어 → [프리셋] → [파일 선택]으로 DM Note 프리셋 .json을 고르면 바로 적용돼요.
+- Ctrl+F10 → ADOFAI KeyViewer → [프리셋] → [파일 선택]으로 DM Note 프리셋 .json을 고르면 바로 적용돼요.
 - DM Note에서 같은 파일로 다시 내보내면 게임에도 자동으로 다시 적용돼요.
 - [표시] 탭: 보여줄 때(항상 / 플레이 중), 크기, 위치, 불투명도, 노트 켜기, 노트 속도, 배경색
 - [정보] 탭: [업데이트 확인] → [업데이트] → [재시작해서 적용]. '자동으로 받기'를 켜 두면 새 버전을 바로 받아요.

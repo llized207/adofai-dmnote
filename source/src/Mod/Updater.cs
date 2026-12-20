@@ -1,4 +1,4 @@
-// DM Note 키뷰어 (얼불춤 UMM 모드) - Copyright (C) 2026 라이즈 llized
+// ADOFAI KeyViewer (얼불춤 UMM 모드) - Copyright (C) 2026 라이즈 llized
 // 이 파일에는 DM Note (Copyright (C) 2024 DM NOTE, GPL-3.0-only,
 // https://github.com/DmNote-App/DmNote, 커밋 d4c8a32 2026-12-17)의 코드·규칙을
 // C#으로 옮기고 고친 부분이 있어요. 수정: 2026-12-19 ~ 2026-12-20, 라이즈 llized. 자세한 건 NOTICE.md
@@ -342,9 +342,9 @@ namespace DMNoteKeyViewer
             }
             float x = Screen.width - 340, y = 20;
             GUI.Box(new Rect(x, y, 320, 82), GUIContent.none, toastBox);
-            string title = state == State.Ready ? "DM Note 키뷰어 v" + readyVersion + " 업데이트 준비됨"
-                : state == State.Downloading ? "DM Note 키뷰어 v" + availableVersion + " 받는 중…"
-                : "DM Note 키뷰어 새 버전 v" + availableVersion + " 이 있어요";
+            string title = state == State.Ready ? "ADOFAI KeyViewer v" + readyVersion + " 업데이트 준비됨"
+                : state == State.Downloading ? "ADOFAI KeyViewer v" + availableVersion + " 받는 중…"
+                : "ADOFAI KeyViewer 새 버전 v" + availableVersion + " 이 있어요";
             GUI.Label(new Rect(x + 12, y + 8, 296, 36), title, toastText);
             if (state == State.Ready)
             {
