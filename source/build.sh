@@ -36,7 +36,7 @@ cp Info.json README.txt "$OUT/$ID/"
 # 라이선스 (GPL-3.0: 라이선스 전문, 원본 DM Note 라이선스, 수정 내역을 같이 배포해요)
 cp LICENSE NOTICE.md THIRD_PARTY_NOTICES.txt "$OUT/$ID/"
 mkdir -p "$OUT/$ID/licenses/DM_Note"
-cp licenses/BROTLI_LICENSE.txt "$OUT/$ID/licenses/"
+cp licenses/BROTLI_LICENSE.txt licenses/GO_X_IMAGE_LICENSE.txt "$OUT/$ID/licenses/"
 cp licenses/DM_Note/LICENSE licenses/DM_Note/THIRD_PARTY_NOTICES.txt "$OUT/$ID/licenses/DM_Note/"
 mkdir -p "$OUT/$ID/Presets"
 cp presets/*.json "$OUT/$ID/Presets/" 2>/dev/null || true

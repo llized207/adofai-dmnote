@@ -170,6 +170,36 @@ namespace DMNoteKeyViewer
             return textStyle.CalcSize(new GUIContent(text));
         }
 
+        readonly GradText.Ctx gradCtx = new GradText.Ctx();
+
+        /// <summary>회전한 키의 글자 그라데이션: GL로 직접 (GUI 잘라 그리기는 회전과 같이 못 써요). 못 그리면 false.</summary>
+        bool RotatedGradient(Rect rect, DrawCmd c, float s, float opacity, float baseX, float baseY, bool gl)
+        {
+            if (Event.current.type != EventType.Repaint) return true; // 그리기 때만
+            if (!gl && !GlBatch.Begin()) return false;
+            var x = gradCtx;
+            float rad = c.Rotation * Mathf.Deg2Rad;
+            x.Cos = Mathf.Cos(rad); x.Sin = Mathf.Sin(rad);
+            x.Pivot = new Vector2(baseX + c.PivotX * s, baseY + c.PivotY * s);
+            x.Scale = c.TextScale > 0 && Math.Abs(c.TextScale - 1f) > 1e-3f ? c.TextScale : 1f;
+            x.ScaleCenter = rect.center;
+            x.Offset = ScreenOffset; x.Clip = ScreenClip;
+            x.Grad = c.TextGrad; x.Opacity = opacity;
+            bool ok;
+            try
+            {
+                if (outline != null)
+                {
+                    Rect box;
+                    ok = FileText.Emit(rect, c.Text, outline, textStyle.fontSize, outlineBold, TextAnchor.MiddleCenter, quads, out box);
+                    if (ok) { x.Box = box; GradText.DrawFile(x, quads); }
+                }
+                else ok = GradText.DrawOs(x, textStyle.font ?? GUI.skin.font, c.Text, textStyle.fontSize, textStyle.fontStyle, rect);
+            }
+            finally { if (gl) GlBatch.Break(); else GlBatch.End(); }
+            return ok;
+        }
+
         void GradientLabel(Rect rect, DrawCmd c)
         {
             Vector2 sz = CalcSize(c.Text);
@@ -375,6 +405,7 @@ namespace DMNoteKeyViewer
                         if (c.Shadow != null) ImguiShadow(rect, c, s);
                         textStyle.normal.textColor = new Color(c.Tint.R, c.Tint.G, c.Tint.B, c.Tint.A);
                         if (c.TextGrad != null && c.Rotation == 0) GradientLabel(rect, c);
+                        else if (c.TextGrad != null && RotatedGradient(rect, c, s, opacity, baseX, baseY, gl)) { }
                         else Label(rect, c.Text);
                     }
                 }

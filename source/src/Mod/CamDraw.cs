@@ -16,7 +16,7 @@ namespace DMNoteKeyViewer
     /// </summary>
     public static class CamDraw
     {
-        struct V { public Vector2 P, Uv; public Color C; }
+        internal struct V { public Vector2 P, Uv; public Color C; }
 
         static readonly List<Vector2> path = new List<Vector2>(), path2 = new List<Vector2>();
         static readonly List<V> poly = new List<V>(), tmp = new List<V>();
@@ -44,7 +44,7 @@ namespace DMNoteKeyViewer
         }
 
         /// <summary>볼록 다각형을 사각형으로 자르기 (Sutherland–Hodgman, 좌표·uv·색 보간).</summary>
-        static void Clip(List<V> p, Rect clip)
+        internal static void Clip(List<V> p, Rect clip)
         {
             for (int side = 0; side < 4; side++)
             {

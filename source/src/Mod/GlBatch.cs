@@ -17,6 +17,7 @@ namespace DMNoteKeyViewer
         static Material mat;
         static bool tried;
         static Texture cur;
+        static Material curMat;
         static bool open, pushed, linear;
         public static int DrawCalls;
         public static string ShaderName;
@@ -73,12 +74,13 @@ namespace DMNoteKeyViewer
         public static void Quad(Texture tex, Vector2 tl, Vector2 tr, Vector2 br, Vector2 bl, Rect uv, Color ctl, Color ctr, Color cbr, Color cbl)
         {
             if (tex == null) return;
-            if (!ReferenceEquals(tex, cur) || !open || mode != GL.QUADS)
+            if (!ReferenceEquals(tex, cur) || !open || mode != GL.QUADS || !ReferenceEquals(curMat, mat))
             {
                 if (open) GL.End();
                 Push();
                 mat.mainTexture = tex;
                 mat.SetPass(0);
+                curMat = mat;
                 GL.Begin(GL.QUADS);
                 hasCol = false;
                 cur = tex; open = true; mode = GL.QUADS;
@@ -93,13 +95,21 @@ namespace DMNoteKeyViewer
         /// <summary>삼각형 하나 (볼록 다각형을 부채꼴로 나눠 그릴 때).</summary>
         public static void Tri(Texture tex, Vector2 a, Vector2 b, Vector2 c, Vector2 ua, Vector2 ub, Vector2 uc, Color ca, Color cb, Color cc)
         {
+            Tri(null, tex, a, b, c, ua, ub, uc, ca, cb, cc);
+        }
+
+        /// <summary>m: 다른 재질 (OS 글꼴 글자는 글꼴 재질 = 텍스처 알파만 써요). null이면 기본.</summary>
+        public static void Tri(Material m, Texture tex, Vector2 a, Vector2 b, Vector2 c, Vector2 ua, Vector2 ub, Vector2 uc, Color ca, Color cb, Color cc)
+        {
             if (tex == null) return;
-            if (!ReferenceEquals(tex, cur) || !open || mode != GL.TRIANGLES)
+            var useMat = m ?? mat;
+            if (!ReferenceEquals(tex, cur) || !open || mode != GL.TRIANGLES || !ReferenceEquals(useMat, curMat))
             {
                 if (open) GL.End();
                 Push();
-                mat.mainTexture = tex;
-                mat.SetPass(0);
+                useMat.mainTexture = tex;
+                useMat.SetPass(0);
+                curMat = useMat;
                 GL.Begin(GL.TRIANGLES);
                 hasCol = false;
                 cur = tex; open = true; mode = GL.TRIANGLES;
@@ -117,7 +127,7 @@ namespace DMNoteKeyViewer
         {
             if (open) { GL.End(); open = false; }
             if (pushed) { GL.PopMatrix(); pushed = false; }
-            cur = null;
+            cur = null; curMat = null;
         }
 
         public static void End() { Break(); }

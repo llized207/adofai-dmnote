@@ -282,8 +282,9 @@ namespace DMNoteKeyViewer.Core
             {
                 int pos = 12;
                 int canvasW = 0, canvasH = 0;
-                var frames = new List<int[]>(); // [offset, size, x, y, w, h, duration, flags]
-                int vp8l = -1, vp8lSize = 0;
+                // [이미지 위치, 크기, x, y, w, h, 시간, 플래그, 손실(1), 알파 위치, 알파 크기]
+                var frames = new List<int[]>();
+                int img = -1, imgSize = 0, alph = -1, alphSize = 0;
                 bool lossy = false;
                 while (pos + 8 <= d.Length)
                 {
@@ -292,23 +293,26 @@ namespace DMNoteKeyViewer.Core
                     int body = pos + 8;
                     if (size < 0 || body + size > d.Length) size = d.Length - body;
                     if (id == "VP8X") { canvasW = (int)U24(d, body + 4) + 1; canvasH = (int)U24(d, body + 7) + 1; }
-                    else if (id == "VP8L" && vp8l < 0) { vp8l = body; vp8lSize = size; }
-                    else if (id == "VP8 ") lossy = true;
+                    else if (id == "VP8L" && img < 0) { img = body; imgSize = size; lossy = false; }
+                    else if (id == "VP8 " && img < 0) { img = body; imgSize = size; lossy = true; }
+                    else if (id == "ALPH" && alph < 0) { alph = body; alphSize = size; }
                     else if (id == "ANMF")
                     {
                         int fxp = (int)U24(d, body) * 2, fyp = (int)U24(d, body + 3) * 2;
                         int fw = (int)U24(d, body + 6) + 1, fh = (int)U24(d, body + 9) + 1;
                         int dur = (int)U24(d, body + 12), fl = d[body + 15];
-                        int q = body + 16, img = -1, isz = 0;
+                        int q = body + 16, fi = -1, isz = 0, fl2 = 0, fa = -1, fas = 0;
                         while (q + 8 <= body + size)
                         {
                             string sid = System.Text.Encoding.ASCII.GetString(d, q, 4);
                             int ss = U32(d, q + 4);
-                            if (sid == "VP8L") { img = q + 8; isz = ss; }
-                            else if (sid == "VP8 ") lossy = true;
+                            if (ss < 0 || q + 8 + ss > body + size) ss = body + size - q - 8;
+                            if (sid == "VP8L") { fi = q + 8; isz = ss; fl2 = 0; }
+                            else if (sid == "VP8 ") { fi = q + 8; isz = ss; fl2 = 1; }
+                            else if (sid == "ALPH") { fa = q + 8; fas = ss; }
                             q += 8 + ss + (ss & 1);
                         }
-                        frames.Add(new[] { img, isz, fxp, fyp, fw, fh, dur, fl });
+                        frames.Add(new[] { fi, isz, fxp, fyp, fw, fh, dur, fl, fl2, fa, fas });
                     }
                     pos = body + size + (size & 1);
                 }
@@ -322,7 +326,7 @@ namespace DMNoteKeyViewer.Core
                         if (f[0] >= 0)
                         {
                             int iw, ih;
-                            var px = Vp8l.Decode(d, f[0], f[1], out iw, out ih);
+                            var px = Picture(d, f[0], f[1], f[8] == 1, f[9], f[10], out iw, out ih);
                             if (px != null)
                             {
                                 bool blend = (f[7] & 2) == 0;
@@ -346,17 +350,70 @@ namespace DMNoteKeyViewer.Core
                     }
                     return b.Build();
                 }
-                if (vp8l >= 0)
+                if (img >= 0)
                 {
                     int w, h;
-                    var px = Vp8l.Decode(d, vp8l, vp8lSize, out w, out h);
+                    var px = Picture(d, img, imgSize, lossy, alph, alphSize, out w, out h);
                     if (px == null) return null;
                     var b = new Builder(w, h, 1);
                     b.Add(px, 0);
                     return b.Build();
                 }
-                if (lossy) throw new NotSupportedException("손실 압축 WebP(VP8)는 아직 못 읽어요");
                 return null;
+            }
+
+            /// <summary>그림 하나: 무손실(VP8L) 또는 손실(VP8) + 알파(ALPH).</summary>
+            static uint[] Picture(byte[] d, int off, int size, bool lossy, int alph, int alphSize, out int w, out int h)
+            {
+                if (!lossy) return Vp8l.Decode(d, off, size, out w, out h);
+                var v = Vp8.Decode(d, off, size);
+                w = v.W; h = v.H;
+                byte[] a = null;
+                if (alph >= 0 && alphSize > 0)
+                {
+                    try { a = Alpha(d, alph, alphSize, w, h); } catch (Exception) { a = null; }
+                }
+                return v.ToArgb(a);
+            }
+
+            /// <summary>ALPH 덩어리 → 픽셀마다 알파 (압축 없음 / 무손실 압축, 예측 필터 되돌리기).</summary>
+            internal static byte[] Alpha(byte[] d, int off, int size, int w, int h)
+            {
+                int hdr = d[off], method = hdr & 3, filter = (hdr >> 2) & 3;
+                byte[] a;
+                if (method == 0)
+                {
+                    a = new byte[w * h];
+                    Buffer.BlockCopy(d, off + 1, a, 0, Math.Max(0, Math.Min(w * h, size - 1)));
+                }
+                else if (method == 1)
+                {
+                    // 헤더 없는 VP8L 그림이라 5바이트 헤더를 붙여서 풀어요 (초록 = 알파)
+                    var buf = new byte[5 + size - 1];
+                    uint hv = (uint)(w - 1) | (uint)(h - 1) << 14;
+                    buf[0] = 0x2f; buf[1] = (byte)hv; buf[2] = (byte)(hv >> 8); buf[3] = (byte)(hv >> 16); buf[4] = (byte)(hv >> 24);
+                    Buffer.BlockCopy(d, off + 1, buf, 5, size - 1);
+                    int iw, ih;
+                    var px = Vp8l.Decode(buf, 0, buf.Length, out iw, out ih);
+                    if (px == null || iw != w || ih != h) return null;
+                    a = new byte[w * h];
+                    for (int i = 0; i < a.Length; i++) a[i] = (byte)(px[i] >> 8);
+                }
+                else return null;
+                if (filter != 0)
+                    for (int y = 0; y < h; y++)
+                        for (int x = 0; x < w; x++)
+                        {
+                            int i = y * w + x, pred;
+                            if (x == 0 && y == 0) pred = 0;
+                            else if (y == 0) pred = a[i - 1];
+                            else if (x == 0) pred = a[i - w];
+                            else if (filter == 1) pred = a[i - 1];
+                            else if (filter == 2) pred = a[i - w];
+                            else { pred = a[i - 1] + a[i - w] - a[i - w - 1]; pred = pred < 0 ? 0 : pred > 255 ? 255 : pred; }
+                            a[i] = (byte)(a[i] + pred);
+                        }
+                return a;
             }
 
             static uint Over(uint s, uint dst)

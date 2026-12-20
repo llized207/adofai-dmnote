@@ -26,6 +26,15 @@ Copyright (c) 2009, 2010, 2013-2016 by the Brotli Authors.
 License: MIT — 전문은 licenses/BROTLI_LICENSE.txt
 
 
+VP8 (손실 압축 WebP) 해독기
+---------------------------
+
+src/Core/Vp8.cs, src/Core/Vp8Tables.cs는 golang.org/x/image/vp8의 구조와 확률 표를
+C#으로 옮겨 고쳤어요 (RFC 6386).
+Copyright 2009 The Go Authors.
+License: BSD-3-Clause — 전문은 licenses/GO_X_IMAGE_LICENSE.txt
+
+
 실행 중에 내려받는 글꼴 (모드에 들어 있지 않음)
 -------------------------------------------
 
