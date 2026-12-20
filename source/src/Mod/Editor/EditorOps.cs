@@ -20,7 +20,7 @@ namespace DMNoteKeyViewer
             float rx = viewX + (m.x - canvasRect.x) / Z, ry = viewY + (m.y - canvasRect.y) / Z;
             if (hit >= 0 && Multi && sel.Contains(Enc(elems[hit].Kind, elems[hit].Index)))
             {
-                opts.Add(new KeyValuePair<string, string>(sel.Count + "개 삭제", "del"));
+                opts.Add(new KeyValuePair<string, string>(Loc.F("{0}개 삭제", sel.Count), "del"));
             }
             else if (hit >= 0)
             {
@@ -170,7 +170,7 @@ namespace DMNoteKeyViewer
             fontPage = false;
             CancelCapture();
             Changed();
-            Toast(n > 1 ? n + "개를 삭제했어요" : "삭제했어요");
+            Toast(n > 1 ? Loc.F("{0}개를 삭제했어요", n) : "삭제했어요");
         }
     }
 }

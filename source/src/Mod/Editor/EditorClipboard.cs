@@ -65,7 +65,7 @@ namespace DMNoteKeyViewer
                 if (localIds.Contains(J.Str(o, "fontId") ?? "")) clipLocalFonts.Add(Json.Write(o));
             clipSource = ov.LoadedPath + "|" + Tab;
             clipPasteCount = 0;
-            Toast(clip.Count + "개를 복사했어요");
+            Toast(Loc.F("{0}개를 복사했어요", clip.Count));
         }
 
         static void CollectFonts(Dictionary<string, object> el, HashSet<string> into)
@@ -148,7 +148,7 @@ namespace DMNoteKeyViewer
             SelectSingle(KindOf(pasted[0]), IndexOf(pasted[0]));
             foreach (var p in pasted) sel.Add(p);
             Changed();
-            Toast(pasted.Count + "개를 붙여넣었어요" + (cleared > 0 ? " (이미 쓰는 키 " + cleared + "개는 매핑을 비웠어요)" : ""));
+            Toast(Loc.F("{0}개를 붙여넣었어요", pasted.Count) + (cleared > 0 ? Loc.F(" (이미 쓰는 키 {0}개는 매핑을 비웠어요)", cleared) : ""));
         }
 
         static IEnumerable<string> MapNames(object slot)

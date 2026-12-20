@@ -159,7 +159,7 @@ namespace DMNoteKeyViewer
                 var s = slot as string;
                 if (s != null) return s.Trim().Length > 0 ? KeyLabels.Display(s.Trim().ToUpperInvariant()) : "빈 키";
                 var multi = J.Arr(slot, "keys");
-                if (multi != null && multi.Count > 0) return KeyLabels.Display(Convert.ToString(multi[0]).ToUpperInvariant()) + " 외 " + (multi.Count - 1);
+                if (multi != null && multi.Count > 0) return Loc.F("{0} 외 {1}", KeyLabels.Display(Convert.ToString(multi[0]).ToUpperInvariant()), multi.Count - 1);
                 return "빈 키";
             }
             if (selKind == 1) return StatsTracker.Label(J.Str(el, "statType", "kps"));
@@ -404,7 +404,7 @@ namespace DMNoteKeyViewer
             var lv = new List<string> { "기본 캠", "" };
             foreach (var d in devs) { lv.Add(d); lv.Add(d); }
             string curDev = J.Str(el, "device", "") ?? "";
-            if (curDev.Length > 0 && Array.IndexOf(devs, curDev) < 0) { lv.Add(curDev + " (연결 안 됨)"); lv.Add(curDev); }
+            if (curDev.Length > 0 && Array.IndexOf(devs, curDev) < 0) { lv.Add(Loc.F("{0} (연결 안 됨)", curDev)); lv.Add(curDev); }
             a.Rows.Add(new Row
             {
                 Kind = RK.Dropdown, Label = "캠", Options = Opts(lv.ToArray()),
@@ -696,7 +696,7 @@ namespace DMNoteKeyViewer
                             var sr = Ui.R(x + 10 + i * sw, y + 6, sw, 20);
                             bool on = row.Options[i].Value == cur;
                             if (on) Ui.Box(sr, Ui.TabSel, 5, Ui.TabSelBorder, 1);
-                            Ui.Text(sr, row.Options[i].Key + " 상태", 11.5f, on ? Ui.Value : Ui.Dim, TextAnchor.MiddleCenter, on);
+                            Ui.Text(sr, Loc.F("{0} 상태", Loc.T(row.Options[i].Key)), 11.5f, on ? Ui.Value : Ui.Dim, TextAnchor.MiddleCenter, on);
                             if (Ui.Click(sr)) row.SetS(row.Options[i].Value);
                         }
                         break;
@@ -807,12 +807,14 @@ namespace DMNoteKeyViewer
             }
         }
 
-        static GUIStyle editStyle;
+        static GUIStyle editStyle; static int editStyleVer = -1;
 
         void DrawEditField(Rect r)
         {
+            if (editStyle != null && editStyleVer != Ui.FontVersion) editStyle = null;
             if (editStyle == null)
             {
+                editStyleVer = Loc.Version;
                 editStyle = new GUIStyle(GUI.skin.textField);
                 if (Ui.UiFont != null) editStyle.font = Ui.UiFont;
                 editStyle.normal.background = null; editStyle.focused.background = null; editStyle.hover.background = null; editStyle.active.background = null;
@@ -885,22 +887,22 @@ namespace DMNoteKeyViewer
                 foreach (var k in list) if (string.Equals(k, label, StringComparison.OrdinalIgnoreCase)) { Toast("이미 묶인 키예요"); return; }
                 list.Add(label);
                 WriteMap(list, MapMatch());
-                Toast(KeyLabels.Display(label) + " 키를 추가했어요");
+                Toast(Loc.F("{0} 키를 추가했어요", KeyLabels.Display(label)));
                 return;
             }
             if (Multi)
             {
                 foreach (int i in SelKeyIndices()) if (i < keys.Count) keys[i] = label;
                 Changed(false);
-                Toast("고른 키 " + SelKeyIndices().Count + "개를 " + KeyLabels.Display(label) + "(으)로 바꿨어요");
+                Toast(Loc.F("고른 키 {0}개를 {1}(으)로 바꿨어요", SelKeyIndices().Count, KeyLabels.Display(label)));
                 return;
             }
             // 여러 키가 묶인 칸이면 첫 키만 바꿔요
             var cur = MapKeys();
-            if (cur.Count > 1) { cur[0] = label; WriteMap(cur, MapMatch()); Toast("첫 키를 " + KeyLabels.Display(label) + "(으)로 바꿨어요"); return; }
+            if (cur.Count > 1) { cur[0] = label; WriteMap(cur, MapMatch()); Toast(Loc.F("첫 키를 {0}(으)로 바꿨어요", KeyLabels.Display(label))); return; }
             keys[selIndex] = label;
             Changed();
-            Toast("키를 " + KeyLabels.Display(label) + "(으)로 바꿨어요");
+            Toast(Loc.F("키를 {0}(으)로 바꿨어요", KeyLabels.Display(label)));
         }
 
         // ── 노트 설정 팝업 (슬라이더 도구) ──
@@ -954,11 +956,11 @@ namespace DMNoteKeyViewer
             Ui.Box(Ui.R(x + 10, cy, cw, 2 * 32 + 8), Ui.Card, 9);
             DrawRow(new Row { Kind = RK.Number, Id = "ns6", Label = "키 표시 지연", Suffix = "ms", GetN = () => J.Num(ns, "keyDisplayDelayMs", 0), SetN = v => { make()["keyDisplayDelayMs"] = Round(Mathf.Clamp(v, 0, 30000)); apply(); } }, x + 10, cy + 4, cw, null);
             double rec = ov.CurrentPreset.Notes.RecommendedKeyDelayMs();
-            Ui.Text(Ui.R(x + 20, cy + 36, 120, 32), "추천: " + rec.ToString("0", CultureInfo.InvariantCulture) + "ms", 12, Ui.Dim);
+            Ui.Text(Ui.R(x + 20, cy + 36, 120, 32), Loc.F("추천: {0}ms", rec.ToString("0", CultureInfo.InvariantCulture)), 12, Ui.Dim);
             var btn = Ui.R(x + w - 20 - 72, cy + 41, 72, 22);
             Ui.Box(btn, Ui.Hover(btn) ? Ui.PillHover : Ui.Pill, 6);
             Ui.Text(btn, "자동 계산", 11.5f, Ui.Value, TextAnchor.MiddleCenter, true);
-            if (Ui.Click(btn)) { CommitEditIfAny(); make()["keyDisplayDelayMs"] = Math.Min(30000, rec); apply(); Toast("키 표시 지연을 " + rec.ToString("0", CultureInfo.InvariantCulture) + "ms로 맞췄어요"); }
+            if (Ui.Click(btn)) { CommitEditIfAny(); make()["keyDisplayDelayMs"] = Math.Min(30000, rec); apply(); Toast(Loc.F("키 표시 지연을 {0}ms로 맞췄어요", rec.ToString("0", CultureInfo.InvariantCulture))); }
         }
 
     }

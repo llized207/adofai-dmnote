@@ -93,7 +93,7 @@ namespace DMNoteKeyViewer
         {
             if (string.IsNullOrEmpty(settings.PresetFile)) { StatusText = "프리셋을 골라 주세요"; return; }
             string path = ResolvePath(settings.PresetFile);
-            if (!File.Exists(path)) { StatusText = "파일이 없어요: " + settings.PresetFile; return; }
+            if (!File.Exists(path)) { StatusText = Loc.F("파일이 없어요: {0}", settings.PresetFile); return; }
             if (!force && path == loadedPath && loadedPreset != null) StartBake(loadedPreset, loadedGfx, settings.TabId);
             else StartParse(path);
         }
@@ -602,7 +602,7 @@ namespace DMNoteKeyViewer
                     if (job.Error != null)
                     {
                         if (loadPath == loadedPath) loadedMtime = pendingMtime; // 깨진 파일을 1초마다 다시 읽지 않게
-                        Fail("프리셋을 읽지 못했어요: " + job.Error.Message);
+                        Fail(Loc.F("프리셋을 읽지 못했어요: {0}", job.Error.Message));
                         return;
                     }
                     workPreset = job.Preset;
@@ -624,7 +624,7 @@ namespace DMNoteKeyViewer
 
                 case Stage.Baking:
                     if (!job.Done) return;
-                    if (job.Error != null) { Fail("키뷰어를 만들지 못했어요: " + job.Error.Message); return; }
+                    if (job.Error != null) { Fail(Loc.F("키뷰어를 만들지 못했어요: {0}", job.Error.Message)); return; }
                     workScene = job.Scene;
                     stage = Stage.Uploading;
                     StatusText = "텍스처 올리는 중…";
@@ -651,7 +651,7 @@ namespace DMNoteKeyViewer
                     Warnings.AddRange(scene.Warnings);
                     stage = Stage.Idle;
                     EndLoadingUi();
-                    StatusText = "불러옴: " + Path.GetFileName(loadedPath) + " · 키 " + scene.Layout.Keys.Count + "개";
+                    StatusText = Loc.F("불러옴: {0} · 키 {1}개", Path.GetFileName(loadedPath), scene.Layout.Keys.Count);
                     Main.Log("Loaded " + loadedPath + " tab=" + scene.Layout.TabId + " keys=" + scene.Layout.Keys.Count + " scale=" + scene.Scale);
                     return;
             }

@@ -20,6 +20,7 @@ namespace DMNoteKeyViewer
     public static class SettingsUI
     {
         static int tab;
+        static bool langOpen;
         static readonly string[] TabNames = { "프리셋", "표시", "정보" };
         static string[] presetFiles;
         static string accentEdit;
@@ -29,17 +30,17 @@ namespace DMNoteKeyViewer
         static GUIStyle segOn, segOff, title, section, rowName, rowDesc, pillOn, pillOff, tabOn, tabOff, button, listOn, listOff, value, status;
         static readonly List<Texture2D> owned = new List<Texture2D>();
 
-        static readonly GUIContent CFolder = new GUIContent("폴더 열기");
-        static readonly GUIContent CPick = new GUIContent("파일 선택");
-        static readonly GUIContent CEdit = new GUIContent("편집 열기");
-        static readonly GUIContent CRefresh = new GUIContent("새로고침");
-        static readonly GUIContent CReload = new GUIContent("다시 불러오기");
-        static readonly GUIContent COn = new GUIContent("ON");
-        static readonly GUIContent COff = new GUIContent("OFF");
-        static readonly GUIContent CAlways = new GUIContent("항상");
-        static readonly GUIContent CPlayOnly = new GUIContent("플레이 중");
-        static readonly GUIContent CPresetSpeed = new GUIContent("프리셋 값");
-        static readonly GUIContent CCustomSpeed = new GUIContent("직접 설정");
+        static GUIContent CFolder { get { return new GUIContent(Loc.T("폴더 열기")); } }
+        static GUIContent CPick { get { return new GUIContent(Loc.T("파일 선택")); } }
+        static GUIContent CEdit { get { return new GUIContent(Loc.T("편집 열기")); } }
+        static GUIContent CRefresh { get { return new GUIContent(Loc.T("새로고침")); } }
+        static GUIContent CReload { get { return new GUIContent(Loc.T("다시 불러오기")); } }
+        static GUIContent COn { get { return new GUIContent(Loc.T("ON")); } }
+        static GUIContent COff { get { return new GUIContent(Loc.T("OFF")); } }
+        static GUIContent CAlways { get { return new GUIContent(Loc.T("항상")); } }
+        static GUIContent CPlayOnly { get { return new GUIContent(Loc.T("플레이 중")); } }
+        static GUIContent CPresetSpeed { get { return new GUIContent(Loc.T("프리셋 값")); } }
+        static GUIContent CCustomSpeed { get { return new GUIContent(Loc.T("직접 설정")); } }
 
         static RGBA Accent()
         {
@@ -91,7 +92,7 @@ namespace DMNoteKeyViewer
 
         static void EnsureStyles()
         {
-            string key = Main.Settings.Accent ?? "";
+            string key = (Main.Settings.Accent ?? "") + "|" + Loc.Version + "|" + Ui.FontVersion;
             if (title != null && styledAccent == key) return;
             foreach (var t in owned) if (t != null) UnityEngine.Object.Destroy(t);
             owned.Clear();
@@ -129,6 +130,12 @@ namespace DMNoteKeyViewer
             listOff.alignment = TextAnchor.MiddleLeft;
             listOff.fontStyle = FontStyle.Normal;
             listOff.fixedWidth = 0;
+            // 언어마다 글꼴이 달라서 (한글·한자·가나가 다 나오게) 모든 스타일에 같은 글꼴을 써요
+            var uf = Ui.UiFont;
+            if (uf != null)
+                foreach (var gs in new[] { title, rowName, rowDesc, status, value, pillOn, pillOff, segOn, segOff, tabOn, tabOff, button, listOn, listOff })
+                    gs.font = uf;
+            pctField = null;
         }
 
         public static bool CapturingKey; // 단축키 바꾸는 중 (그동안 단축키로 편집 창이 안 열려요)
@@ -139,10 +146,31 @@ namespace DMNoteKeyViewer
             var s = Main.Settings;
             var ov = Overlay.Instance;
 
+            GUILayout.BeginHorizontal();
             GUILayout.Label("ADOFAI KeyViewer  v" + entry.Info.Version, title);
+            GUILayout.FlexibleSpace();
+            if (GUILayout.Button("Language", langOpen ? tabOn : tabOff)) langOpen = !langOpen;
+            GUILayout.EndHorizontal();
+            if (langOpen)
+            {
+                // 언어 목록: 이름은 각자 그 나라 말로
+                GUILayout.BeginHorizontal();
+                GUILayout.FlexibleSpace();
+                for (int i = 0; i < Loc.Names.Length; i++)
+                    if (GUILayout.Button(Loc.Names[i], Loc.Lang == i ? tabOn : tabOff))
+                    {
+                        Loc.Lang = i;
+                        s.Lang = i;
+                        Main.SaveSettings();
+                        langOpen = false;
+                        presetFiles = null;
+                    }
+                GUILayout.EndHorizontal();
+                GUILayout.Space(4);
+            }
             GUILayout.BeginHorizontal();
             for (int i = 0; i < TabNames.Length; i++)
-                if (GUILayout.Button(TabNames[i], tab == i ? tabOn : tabOff)) tab = i;
+                if (GUILayout.Button(Loc.T(TabNames[i]), tab == i ? tabOn : tabOff)) tab = i;
             GUILayout.FlexibleSpace();
             GUILayout.EndHorizontal();
             GUILayout.Space(6);
@@ -150,7 +178,7 @@ namespace DMNoteKeyViewer
             if (ov == null)
             {
                 GUILayout.BeginVertical(section);
-                GUILayout.Label("모드가 꺼져 있어요. 켜면 키뷰어가 나타나요.", rowDesc);
+                GUILayout.Label(Loc.T("모드가 꺼져 있어요. 켜면 키뷰어가 나타나요."), rowDesc);
                 GUILayout.EndVertical();
                 return;
             }
@@ -167,8 +195,8 @@ namespace DMNoteKeyViewer
         {
             GUILayout.BeginHorizontal();
             GUILayout.BeginVertical();
-            GUILayout.Label(name, rowName);
-            if (desc != null) GUILayout.Label(desc, rowDesc);
+            GUILayout.Label(Loc.T(name), rowName);
+            if (desc != null) GUILayout.Label(Loc.T(desc), rowDesc);
             GUILayout.EndVertical();
             GUILayout.FlexibleSpace();
         }
@@ -211,7 +239,7 @@ namespace DMNoteKeyViewer
         /// <summary>퍼센트 줄: 막대는 1% 단위, 옆 칸에 직접 적으면 소수점까지 (Enter 또는 다른 곳을 누르면 적용).</summary>
         static bool PercentRow(string id, string name, string desc, ref float v, float min, float max)
         {
-            if (pctField == null) pctField = new GUIStyle(GUI.skin.textField) { alignment = TextAnchor.MiddleRight, fontSize = 13 };
+            if (pctField == null) { pctField = new GUIStyle(GUI.skin.textField) { alignment = TextAnchor.MiddleRight, fontSize = 13 }; if (Ui.UiFont != null) pctField.font = Ui.UiFont; }
             BeginRow(name, desc);
             GUILayout.BeginVertical();
             GUILayout.Space(8);
@@ -254,16 +282,16 @@ namespace DMNoteKeyViewer
         {
             string path = Overlay.ResolvePath(f);
             string err = Recycle.ToRecycleBin(path);
-            if (err != null) { ov.SetStatus("삭제하지 못했어요: " + err); return; }
+            if (err != null) { ov.SetStatus(Loc.F("삭제하지 못했어요: {0}", err)); return; }
             Main.Log("프리셋 삭제(휴지통): " + path);
             if (f == s.PresetFile)
             {
                 s.PresetFile = "";
                 s.TabId = "";
                 Main.SaveSettings();
-                ov.Unload("'" + f + "'을(를) 삭제했어요. 다른 프리셋을 골라 주세요");
+                ov.Unload(Loc.F("'{0}'을(를) 삭제했어요. 다른 프리셋을 골라 주세요", f));
             }
-            else ov.SetStatus("'" + f + "'을(를) 휴지통으로 옮겼어요");
+            else ov.SetStatus(Loc.F("'{0}'을(를) 휴지통으로 옮겼어요", f));
             RefreshFiles();
         }
 
@@ -273,7 +301,7 @@ namespace DMNoteKeyViewer
 
             GUILayout.BeginVertical(section);
             BeginRow("프리셋 파일", "[파일 선택]으로 DM Note에서 내보낸 .json을 고르면 바로 적용돼요. 같은 파일을 다시 내보내면 자동으로 다시 불러와요. 목록에서 오른쪽 클릭하면 삭제(휴지통)할 수 있어요.");
-            if (GUILayout.Button(FilePicker.IsOpen ? new GUIContent("선택 중…") : CPick, button) && !FilePicker.IsOpen)
+            if (GUILayout.Button(FilePicker.IsOpen ? new GUIContent(Loc.T("선택 중…")) : CPick, button) && !FilePicker.IsOpen)
                 FilePicker.Open(!string.IsNullOrEmpty(s.LastDir) && Directory.Exists(s.LastDir) ? s.LastDir : Main.PresetDir);
             if (GUILayout.Button(CFolder, button)) OpenFolder();
             if (GUILayout.Button(CRefresh, button)) RefreshFiles();
@@ -283,8 +311,8 @@ namespace DMNoteKeyViewer
             {
                 GUILayout.Button(Path.GetFileName(s.PresetFile) + "   (" + Path.GetDirectoryName(s.PresetFile) + ")", listOn);
             }
-            if (presetFiles.Length > 0) GUILayout.Label("Presets 폴더", rowDesc);
-            else if (!outside) GUILayout.Label("Presets 폴더에 .json 파일이 없어요. [파일 선택]으로 골라도 돼요.", rowDesc);
+            if (presetFiles.Length > 0) GUILayout.Label(Loc.T("Presets 폴더"), rowDesc);
+            else if (!outside) GUILayout.Label(Loc.T("Presets 폴더에 .json 파일이 없어요. [파일 선택]으로 골라도 돼요."), rowDesc);
             var ev = Event.current;
             // 레이아웃이 바뀌는 일(확인 줄 열기·삭제)은 다음 Layout 때 반영해요 (IMGUI 오류 방지)
             if (ev.type == EventType.Layout)
@@ -307,9 +335,9 @@ namespace DMNoteKeyViewer
                 if (deleteAsk == f)
                 {
                     GUILayout.BeginHorizontal();
-                    GUILayout.Label("'" + f + "' 파일을 삭제할까요? (휴지통으로 가요)", rowDesc);
-                    if (GUILayout.Button("삭제", button, GUILayout.Width(70))) pendingDelete = f;
-                    if (GUILayout.Button("취소", button, GUILayout.Width(70))) pendingAsk = "";
+                    GUILayout.Label(Loc.F("'{0}' 파일을 삭제할까요? (휴지통으로 가요)", f), rowDesc);
+                    if (GUILayout.Button(Loc.T("삭제"), button, GUILayout.Width(70))) pendingDelete = f;
+                    if (GUILayout.Button(Loc.T("취소"), button, GUILayout.Width(70))) pendingAsk = "";
                     GUILayout.EndHorizontal();
                 }
             }
@@ -330,7 +358,7 @@ namespace DMNoteKeyViewer
                     {
                         string id = pendingTabDelete, err;
                         pendingTabDelete = null; tabAsk = null;
-                        ov.SetStatus(ov.DeleteTab(id, out err) ? "탭을 삭제하고 프리셋을 저장했어요" : "탭을 삭제하지 못했어요: " + err);
+                        ov.SetStatus(ov.DeleteTab(id, out err) ? Loc.T("탭을 삭제하고 프리셋을 저장했어요") : Loc.F("탭을 삭제하지 못했어요: {0}", err));
                     }
                     if (pendingTabAsk != null) { tabAsk = pendingTabAsk == "" ? null : pendingTabAsk; pendingTabAsk = null; }
                 }
@@ -360,9 +388,9 @@ namespace DMNoteKeyViewer
                 if (tabAsk != null)
                 {
                     GUILayout.BeginHorizontal();
-                    GUILayout.Label("'" + (askName ?? tabAsk) + "' 탭을 프리셋에서 삭제할까요? (파일에 바로 저장, .bak 백업이 남아요)", rowDesc);
-                    if (GUILayout.Button("삭제", button, GUILayout.Width(70))) pendingTabDelete = tabAsk;
-                    if (GUILayout.Button("취소", button, GUILayout.Width(70))) pendingTabAsk = "";
+                    GUILayout.Label(Loc.F("'{0}' 탭을 프리셋에서 삭제할까요? (파일에 바로 저장, .bak 백업이 남아요)", askName ?? tabAsk), rowDesc);
+                    if (GUILayout.Button(Loc.T("삭제"), button, GUILayout.Width(70))) pendingTabDelete = tabAsk;
+                    if (GUILayout.Button(Loc.T("취소"), button, GUILayout.Width(70))) pendingTabAsk = "";
                     GUILayout.EndHorizontal();
                 }
                 GUILayout.EndVertical();
@@ -370,7 +398,7 @@ namespace DMNoteKeyViewer
 
             GUILayout.BeginVertical(section);
             string hk = Hotkey.Parse(Main.Settings.EditorKey).ToString();
-            BeginRow("편집 (" + hk + ")", hk + "를 누르면 바로 열고 닫아요. DM Note와 같은 편집 화면에서 키를 옮기고 모양·노트·카운터를 바꿔요. 저장하면 프리셋 파일에 바로 써요 (처음 저장할 때 .bak 백업).");
+            BeginRow(Loc.F("편집 ({0})", hk), Loc.F("{0}를 누르면 바로 열고 닫아요. DM Note와 같은 편집 화면에서 키를 옮기고 모양·노트·카운터를 바꿔요. 저장하면 프리셋 파일에 바로 써요 (처음 저장할 때 .bak 백업).", hk));
             if (GUILayout.Button(CEdit, button))
             {
                 if (ov.CurrentScene == null) ov.ReloadFromSettings();
@@ -391,7 +419,7 @@ namespace DMNoteKeyViewer
                     CapturingKey = false;
                     hkEv.Use();
                 }
-                if (GUILayout.Button(CapturingKey ? "키를 누르세요…" : hk, CapturingKey ? pillOn : button)) CapturingKey = !CapturingKey;
+                if (GUILayout.Button(CapturingKey ? Loc.T("키를 누르세요…") : hk, CapturingKey ? pillOn : button)) CapturingKey = !CapturingKey;
             }
             EndRow();
             GUILayout.EndVertical();
@@ -400,7 +428,7 @@ namespace DMNoteKeyViewer
             BeginRow("상태", ov.StatusText);
             if (GUILayout.Button(CReload, button)) ov.ReloadFromSettings(true);
             EndRow();
-            foreach (var w in ov.Warnings) GUILayout.Label("· " + w, status);
+            foreach (var w in ov.Warnings) GUILayout.Label("· " + Loc.T(w), status);
             GUILayout.EndVertical();
         }
 
@@ -411,16 +439,16 @@ namespace DMNoteKeyViewer
             if (GUILayout.Button(CAlways, !s.PlayOnly ? segOn : segOff)) { s.PlayOnly = false; Main.SaveSettings(); }
             if (GUILayout.Button(CPlayOnly, s.PlayOnly ? segOn : segOff)) { s.PlayOnly = true; Main.SaveSettings(); }
             EndRow();
-            if (s.PlayOnly && GameState.Status != null && !GameState.Known) GUILayout.Label(GameState.Status, status);
+            if (s.PlayOnly && GameState.Status != null && !GameState.Known) GUILayout.Label(Loc.T(GameState.Status), status);
             if (ToggleRow("배경색", "프리셋에 배경색이 있으면 키 뒤에 깔아요.", ref s.ShowBackground)) { Main.SaveSettings(); ov.ApplyToggles(); }
             if (ToggleRow("빠른 그리기", "노트·글자를 모아서 한 번에 그려 렉을 줄여요. 키뷰어가 이상하게 보이면 꺼 주세요.", ref s.FastDraw)) Main.SaveSettings();
-            GUILayout.Label(string.Format("이 모드가 쓰는 시간: 프레임당 평균 {0:0.00}ms (최근 최대 {1:0.00}ms) · 그리기 {2}번", Perf.AvgMs, Perf.PeakMs, Perf.DrawCalls), status);
+            GUILayout.Label(Loc.F("이 모드가 쓰는 시간: 프레임당 평균 {0:0.00}ms (최근 최대 {1:0.00}ms) · 그리기 {2}번", Perf.AvgMs, Perf.PeakMs, Perf.DrawCalls), status);
             GUILayout.EndVertical();
 
             GUILayout.BeginVertical(section);
             BeginRow("노트 속도", s.SpeedOverride
-                ? "노트가 1초에 올라가는 거리(px)예요. 프리셋 값: " + Mathf.RoundToInt(ov.PresetNoteSpeed)
-                : "프리셋에 저장된 속도(" + Mathf.RoundToInt(ov.PresetNoteSpeed) + ")를 써요.");
+                ? Loc.F("노트가 1초에 올라가는 거리(px)예요. 프리셋 값: {0}", Mathf.RoundToInt(ov.PresetNoteSpeed))
+                : Loc.F("프리셋에 저장된 속도({0})를 써요.", Mathf.RoundToInt(ov.PresetNoteSpeed)));
             if (GUILayout.Button(CPresetSpeed, !s.SpeedOverride ? segOn : segOff)) { s.SpeedOverride = false; Main.SaveSettings(); ov.ApplyToggles(); }
             if (GUILayout.Button(CCustomSpeed, s.SpeedOverride ? segOn : segOff))
             {
@@ -476,21 +504,21 @@ namespace DMNoteKeyViewer
 
             GUILayout.BeginVertical(section);
             var st = Main.Settings;
-            BeginRow("업데이트", string.IsNullOrEmpty(Updater.Message) ? "지금 v" + entry.Info.Version : Updater.Message);
+            BeginRow("업데이트", string.IsNullOrEmpty(Updater.Message) ? Loc.F("지금 v{0}", entry.Info.Version) : Updater.Message);
             switch (Updater.Current)
             {
                 case Updater.State.Ready:
-                    if (GUILayout.Button("재시작해서 적용", button)) Updater.Restart();
+                    if (GUILayout.Button(Loc.T("재시작해서 적용"), button)) Updater.Restart();
                     break;
                 case Updater.State.Available:
-                    if (GUILayout.Button("업데이트 (v" + Updater.AvailableVersion + ")", button)) Updater.DownloadAsync();
+                    if (GUILayout.Button(Loc.F("업데이트 (v{0})", Updater.AvailableVersion), button)) Updater.DownloadAsync();
                     break;
                 case Updater.State.Checking:
                 case Updater.State.Downloading:
                     GUILayout.Label("…", value);
                     break;
                 default:
-                    if (GUILayout.Button("업데이트 확인", button)) Updater.CheckAsync(false);
+                    if (GUILayout.Button(Loc.T("업데이트 확인"), button)) Updater.CheckAsync(false);
                     break;
             }
             EndRow();
@@ -500,7 +528,7 @@ namespace DMNoteKeyViewer
 
             GUILayout.BeginVertical(section);
             BeginRow("문의", "버그나 건의는 디스코드로 알려 주세요.");
-            if (GUILayout.Button("디스코드", button)) Application.OpenURL(Main.Discord);
+            if (GUILayout.Button(Loc.T("디스코드"), button)) Application.OpenURL(Main.Discord);
             EndRow();
             GUILayout.EndVertical();
         }

@@ -281,7 +281,7 @@ namespace DMNoteKeyViewer
         {
             string err;
             if (ov.SavePreset(out err)) Toast("저장했어요");
-            else Toast("저장하지 못했어요: " + err);
+            else Toast(Loc.F("저장하지 못했어요: {0}", err));
         }
 
         // ── 캔버스 ──
@@ -815,7 +815,7 @@ namespace DMNoteKeyViewer
             Ui.Text(bSave, "저장", 12, Color.white, TextAnchor.MiddleCenter, true);
             Ui.Text(bDiscard, "저장 안 함", 12, Ui.Value, TextAnchor.MiddleCenter);
             Ui.Text(bCancel, "취소", 12, Ui.Value, TextAnchor.MiddleCenter);
-            if (Ui.Click(bSave)) { string err; if (ov.SavePreset(out err)) CloseNow(reopenAfterClose); else { pop = Pop.None; Toast("저장하지 못했어요: " + err); } }
+            if (Ui.Click(bSave)) { string err; if (ov.SavePreset(out err)) CloseNow(reopenAfterClose); else { pop = Pop.None; Toast(Loc.F("저장하지 못했어요: {0}", err)); } }
             else if (Ui.Click(bDiscard)) { ov.RevertPreset(); CloseNow(reopenAfterClose); }
             else if (Ui.Click(bCancel)) pop = Pop.None;
             if (e.type == EventType.MouseDown) e.Use();

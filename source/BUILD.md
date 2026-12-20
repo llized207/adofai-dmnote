@@ -14,5 +14,7 @@
    - `A Dance of Fire and Ice_Data/Managed/UnityModManager/`: `UnityModManager.dll`, `0Harmony.dll`
 3. `./build.sh`를 실행하면 `build/DMNoteKeyViewer.zip`이 만들어져요. 경고가 하나라도 있으면 멈춰요.
 
+번역은 `tools/loc.tsv`(한국어 / English / 中文 / 日本語)에서 고치고 `python3 tools/gen_loc.py`로 `src/Core/LocData.cs`를 다시 만들어요.
+
 `tools/Tests.cs`(핵심 로직 테스트)와 `tools/Preview.cs`(게임 없이 프리셋을 그려 보는 도구)는
 `src/Core/*.cs`만으로 빌드돼요.

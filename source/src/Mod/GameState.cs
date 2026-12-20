@@ -4,6 +4,7 @@
 // C#으로 옮기고 고친 부분이 있어요. 수정: 2026-12-19 ~ 2026-12-20, 라이즈 llized. 자세한 건 NOTICE.md
 // SPDX-License-Identifier: GPL-3.0-only
 using System;
+using DMNoteKeyViewer.Core;
 using UnityEngine;
 using System.Reflection;
 
@@ -48,7 +49,7 @@ namespace DMNoteKeyViewer
             Known = ctrlInstance != null && ctrlGameworld != null;
             Status = Known
                 ? "게임 상태 읽기: scrController." + ctrlGameworld.Name + (editorPlayMode != null ? ", scnEditor." + editorPlayMode.Name : " (에디터 플레이 모드는 못 찾음)")
-                : "게임 상태를 못 읽어서 항상 표시해요 (scrController " + (ctrl == null ? "없음" : "멤버 못 찾음") + ")";
+                : Loc.F("게임 상태를 못 읽어서 항상 표시해요 (scrController {0})", Loc.T(ctrl == null ? "없음" : "멤버 못 찾음"));
             Main.Log(Status);
         }
 

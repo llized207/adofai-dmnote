@@ -75,6 +75,19 @@ static class T {
       sc.Apply(new InputEvent { Labels = new[] { "D" }, Down = true, Time = 0.2 });
       Eq("any: one key", string.Join(",", hits), "0,1");
     }
+    // 언어 바꾸기: 한국어는 그대로, 나머지는 번역표대로, 모르는 문구는 그대로, 서식은 값 채우기
+    {
+      Loc.Lang = Loc.Ko; Eq("loc ko", Loc.T("저장"), "저장");
+      Loc.Lang = Loc.En; Eq("loc en", Loc.T("저장"), "Save"); Eq("loc unknown", Loc.T("없는 문구 123"), "없는 문구 123");
+      Eq("loc fmt en", Loc.F("{0}개를 복사했어요", 3), "Copied 3");
+      Eq("loc fmt hex", Loc.F("#{0:X2}{1:X2}{2:X2} 색을 가져왔어요", 255, 0, 16), "Picked color #FF0010");
+      Loc.Lang = Loc.Zh; Eq("loc zh", Loc.T("저장"), "保存"); Eq("loc zh fmt", Loc.F("{0}개를 복사했어요", 3), "已复制 3 个");
+      Loc.Lang = Loc.Ja; Eq("loc ja", Loc.T("저장"), "保存"); Eq("loc ja fmt", Loc.F("{0}개를 복사했어요", 3), "3個をコピーしました");
+      Eq("loc multiline", Loc.T("캠 켜는 중…"), "カメラを起動中…");
+      Eq("loc sys ko", Loc.FromSystem("Korean").ToString(), "0"); Eq("loc sys ja", Loc.FromSystem("Japanese").ToString(), "3");
+      Eq("loc sys zh", Loc.FromSystem("ChineseSimplified").ToString(), "2"); Eq("loc sys other", Loc.FromSystem("French").ToString(), "1");
+      Loc.Lang = Loc.Ko;
+    }
     Console.WriteLine(fail==0 ? "모두 통과" : fail+"개 실패");
     return fail;
   }

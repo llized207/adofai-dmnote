@@ -31,7 +31,7 @@ namespace DMNoteKeyViewer
             new[] { "전체 내보내기", "현재 탭 내보내기" },
         };
 
-        const string JsonFilter = "DM Note 프리셋 (*.json)\0*.json\0모든 파일 (*.*)\0*.*\0\0";
+        static string JsonFilter { get { return Loc.T("DM Note 프리셋") + " (*.json)\0*.json\0" + Loc.T("모든 파일") + " (*.*)\0*.*\0\0"; } }
 
         void OpenFolderPopup(Rect anchor)
         {
@@ -93,26 +93,26 @@ namespace DMNoteKeyViewer
             {
                 case 0: // 전체 불러오기 = 다른 프리셋 열기
                     if (ov.HasUnsavedEdits) { Toast("먼저 저장해 주세요 (Ctrl+S). 저장하지 않으려면 Ctrl+Z로 되돌리세요"); return; }
-                    FilePicker.OpenFor(dir, JsonFilter, "불러올 프리셋 (전체)", path =>
+                    FilePicker.OpenFor(dir, JsonFilter, Loc.T("불러올 프리셋 (전체)"), path =>
                     {
                         ov.SelectPreset(path);
                         selKind = -1; sel.Clear(); viewInit = false;
-                        Toast("프리셋을 불러왔어요: " + Path.GetFileName(path));
+                        Toast(Loc.F("프리셋을 불러왔어요: {0}", Path.GetFileName(path)));
                     });
                     break;
                 case 1: // 현재 탭에 불러오기
-                    FilePicker.OpenFor(dir, JsonFilter, "현재 탭에 불러올 프리셋", path => StartTabImport(path));
+                    FilePicker.OpenFor(dir, JsonFilter, Loc.T("현재 탭에 불러올 프리셋"), path => StartTabImport(path));
                     break;
                 case 2: // 전체 내보내기
                     {
-                        string def = Path.GetFileNameWithoutExtension(ov.LoadedPath ?? "preset") + "_내보내기.json";
-                        FilePicker.SaveFor(dir, JsonFilter, "전체 내보내기", def, "json", path => WriteAsync(path, ov.CurrentPreset.Root, "전체"));
+                        string def = Path.GetFileNameWithoutExtension(ov.LoadedPath ?? "preset") + Loc.T("_내보내기") + ".json";
+                        FilePicker.SaveFor(dir, JsonFilter, Loc.T("전체 내보내기"), def, "json", path => WriteAsync(path, ov.CurrentPreset.Root, "전체"));
                         break;
                     }
                 case 3: // 현재 탭 내보내기
                     {
                         string def = SafeName(TabName(Tab)) + ".json";
-                        FilePicker.SaveFor(dir, JsonFilter, "현재 탭 내보내기", def, "json", path => WriteAsync(path, TabOnlyRoot(ov.CurrentPreset.Root, Tab), "현재 탭"));
+                        FilePicker.SaveFor(dir, JsonFilter, Loc.T("현재 탭 내보내기"), def, "json", path => WriteAsync(path, TabOnlyRoot(ov.CurrentPreset.Root, Tab), "현재 탭"));
                         break;
                     }
             }
@@ -127,7 +127,7 @@ namespace DMNoteKeyViewer
         string TabName(string id)
         {
             foreach (var t in CustomTabs()) if (t.Value == id) return t.Key;
-            switch (id) { case "4key": return "4버튼"; case "5key": return "5버튼"; case "6key": return "6버튼"; case "8key": return "8버튼"; }
+            if (id != null && id.Length > 3 && id.EndsWith("key") && (id == "4key" || id == "5key" || id == "6key" || id == "8key")) return Loc.F("{0}버튼", id.Substring(0, id.Length - 3));
             return id;
         }
 
@@ -138,8 +138,8 @@ namespace DMNoteKeyViewer
         {
             string text;
             try { text = Json.Write(root); } // 글로 바꾸는 건 지금 (편집과 겹치지 않게)
-            catch (Exception ex) { Toast("내보내지 못했어요: " + ex.Message); return; }
-            Toast(what + " 내보내는 중…");
+            catch (Exception ex) { Toast(Loc.F("내보내지 못했어요: {0}", ex.Message)); return; }
+            Toast(Loc.F("{0} 내보내는 중…", Loc.T(what)));
             new Thread(() =>
             {
                 try
@@ -147,9 +147,9 @@ namespace DMNoteKeyViewer
                     File.WriteAllText(path + ".tmp", text, new System.Text.UTF8Encoding(false));
                     if (File.Exists(path)) File.Delete(path);
                     File.Move(path + ".tmp", path);
-                    writeDone = what + " 내보냈어요: " + Path.GetFileName(path);
+                    writeDone = Loc.F("{0} 내보냈어요: {1}", Loc.T(what), Path.GetFileName(path));
                 }
-                catch (Exception ex) { writeError = "내보내지 못했어요: " + ex.Message; }
+                catch (Exception ex) { writeError = Loc.F("내보내지 못했어요: {0}", ex.Message); }
             }) { IsBackground = true }.Start();
         }
 
@@ -228,7 +228,7 @@ namespace DMNoteKeyViewer
         void StartTabImport(string path)
         {
             importName = Path.GetFileName(path);
-            Toast("불러오는 중… " + importName);
+            Toast(Loc.F("불러오는 중… {0}", importName));
             new Thread(() =>
             {
                 try { importResult = Json.Parse(File.ReadAllText(path)); }
@@ -245,7 +245,7 @@ namespace DMNoteKeyViewer
             if (r == null) return;
             importResult = null;
             var ex = r as Exception;
-            if (ex != null) { Toast("불러오지 못했어요: " + ex.Message); return; }
+            if (ex != null) { Toast(Loc.F("불러오지 못했어요: {0}", ex.Message)); return; }
             var src = r as Dictionary<string, object>;
             if (src == null) { Toast("프리셋 파일이 아니에요"); return; }
             ApplyTabImport(src);
@@ -255,7 +255,7 @@ namespace DMNoteKeyViewer
         {
             // 가져올 탭: 그 파일에서 선택돼 있던 탭 → 키가 있는 첫 탭
             Preset sp;
-            try { sp = Preset.FromRoot(src); } catch (Exception ex) { Toast("프리셋을 해석하지 못했어요: " + ex.Message); return; }
+            try { sp = Preset.FromRoot(src); } catch (Exception ex) { Toast(Loc.F("프리셋을 해석하지 못했어요: {0}", ex.Message)); return; }
             string from = J.Str(src, "selectedKeyType");
             bool ok = false;
             foreach (var t in sp.Tabs) if (t.Id == from) ok = true;
@@ -284,7 +284,7 @@ namespace DMNoteKeyViewer
             FontLib.Invalidate();
             selKind = -1; sel.Clear(); viewInit = false;
             Changed(false);
-            Toast("현재 탭에 불러왔어요: " + importName + " (" + TabNameIn(src, from) + ")");
+            Toast(Loc.F("현재 탭에 불러왔어요: {0} ({1})", importName, TabNameIn(src, from)));
         }
 
         static int Count(Dictionary<string, object> root, string key) { var l = J.Arr(root, key); return l != null ? l.Count : 0; }

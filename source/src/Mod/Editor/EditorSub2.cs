@@ -24,11 +24,11 @@ namespace DMNoteKeyViewer
         void PickImageFile(Action<string, int, int> done)
         {
             if (FilePicker.IsOpen) return;
-            FilePicker.OpenFor(Main.PresetDir, "이미지 (*.png;*.jpg;*.jpeg;*.gif;*.webp)\0*.png;*.jpg;*.jpeg;*.gif;*.webp\0모든 파일 (*.*)\0*.*\0\0", "이미지 선택", path =>
+            FilePicker.OpenFor(Main.PresetDir, Loc.T("이미지") + " (*.png;*.jpg;*.jpeg;*.gif;*.webp)\0*.png;*.jpg;*.jpeg;*.gif;*.webp\0" + Loc.T("모든 파일") + " (*.*)\0*.*\0\0", Loc.T("이미지 선택"), path =>
             {
                 byte[] data;
                 try { data = File.ReadAllBytes(path); }
-                catch (Exception ex) { Toast("이미지를 읽지 못했어요: " + ex.Message); return; }
+                catch (Exception ex) { Toast(Loc.F("이미지를 읽지 못했어요: {0}", ex.Message)); return; }
                 var test = LoadTexture(data);
                 if (test == null) { Toast("이미지 파일을 해석할 수 없어요 (png·jpg·gif·무손실 webp)"); return; }
                 int w = test.width, h = test.height;
@@ -176,11 +176,11 @@ namespace DMNoteKeyViewer
         {
             if (FilePicker.IsOpen) return;
             int kind = selKind, index = selIndex;
-            FilePicker.OpenFor(Main.PresetDir, "소리 (*.wav;*.mp3;*.ogg)\0*.wav;*.mp3;*.ogg\0모든 파일 (*.*)\0*.*\0\0", "키 소리 선택", path =>
+            FilePicker.OpenFor(Main.PresetDir, Loc.T("소리") + " (*.wav;*.mp3;*.ogg)\0*.wav;*.mp3;*.ogg\0" + Loc.T("모든 파일") + " (*.*)\0*.*\0\0", Loc.T("키 소리 선택"), path =>
             {
                 byte[] data;
                 try { data = File.ReadAllBytes(path); }
-                catch (Exception ex) { Toast("소리를 읽지 못했어요: " + ex.Message); return; }
+                catch (Exception ex) { Toast(Loc.F("소리를 읽지 못했어요: {0}", ex.Message)); return; }
                 if (data.Length > 8 * 1024 * 1024) { Toast("소리 파일이 너무 커요 (8MB까지)"); return; }
                 string ext = Path.GetExtension(path).TrimStart('.').ToLowerInvariant();
                 string reference = ov.AddSound(data, ext, Path.GetFileNameWithoutExtension(path));
@@ -436,7 +436,7 @@ namespace DMNoteKeyViewer
                     captureCb = label =>
                     {
                         string id = KeyIdForLabel(label);
-                        if (id == null) { Toast("이 탭에 " + KeyLabels.Display(label) + " 키 칸이 없어요"); return; }
+                        if (id == null) { Toast(Loc.F("이 탭에 {0} 키 칸이 없어요", KeyLabels.Display(label))); return; }
                         var cur = El();
                         var ps = cur != null ? Poses(cur, false) : null;
                         if (ps == null || pIdx >= ps.Count) return;

@@ -382,7 +382,7 @@ namespace DMNoteKeyViewer
             if (!ok || pop != Pop.Color || cpRow == null) return;
             SetHsv(new RGBA(c.r / 255f, c.g / 255f, c.b / 255f, cpA));
             ApplyPicker();
-            Toast(string.Format("#{0:X2}{1:X2}{2:X2} 색을 가져왔어요", c.r, c.g, c.b));
+            Toast(Loc.F("#{0:X2}{1:X2}{2:X2} 색을 가져왔어요", c.r, c.g, c.b));
         }
 
         void DrawColorPicker(Event e)

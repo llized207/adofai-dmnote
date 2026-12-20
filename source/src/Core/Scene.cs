@@ -320,7 +320,7 @@ namespace DMNoteKeyViewer.Core
                 if (decoded.TryGetValue(res.Id, out img)) return img;
                 img = null;
                 try { img = gfx.Decode(res.Data, res.Extension); } catch (Exception) { }
-                if (img == null) Warnings.Add("이미지를 읽지 못했어요: " + res.Id + "." + res.Extension);
+                if (img == null) Warnings.Add(Loc.F("이미지를 읽지 못했어요: {0}.{1}", res.Id, res.Extension));
                 decoded[res.Id] = img;
                 return img;
             };

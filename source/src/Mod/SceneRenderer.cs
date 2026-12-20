@@ -37,7 +37,7 @@ namespace DMNoteKeyViewer
         readonly List<DrawCmd> cmds = new List<DrawCmd>();
         /// <summary>게임 화면용: 같은 텍스처를 모아 한 번에 그려요 (편집 창은 잘라내기 때문에 IMGUI 그대로).</summary>
         public bool UseGL;
-        static GUIStyle camStyle;
+        static GUIStyle camStyle; static int camStyleVer = -1;
         public int LastDrawCalls;
         readonly List<FileText.Quad> quads = new List<FileText.Quad>();
 
@@ -344,9 +344,9 @@ namespace DMNoteKeyViewer
                             GUI.color = new Color(0.16f, 0.16f, 0.18f, 0.9f * opacity);
                             GUI.DrawTexture(rect, Texture2D.whiteTexture);
                             GUI.color = new Color(1, 1, 1, 0.5f * opacity);
-                            if (camStyle == null) camStyle = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter };
+                            if (camStyle == null || camStyleVer != Ui.FontVersion) { camStyleVer = Loc.Version; camStyle = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter }; if (Ui.UiFont != null) camStyle.font = Ui.UiFont; }
                             var ps = camStyle; ps.fontSize = Mathf.Max(8, Mathf.RoundToInt(14 * s));
-                            GUI.Label(rect, CamManager.Status(c.Tex as CamRef), ps);
+                            GUI.Label(rect, Loc.T(CamManager.Status(c.Tex as CamRef)), ps);
                             continue;
                         }
                         if (ht == null) continue;

@@ -4,6 +4,7 @@
 // C#으로 옮기고 고친 부분이 있어요. 수정: 2026-12-19 ~ 2026-12-20, 라이즈 llized. 자세한 건 NOTICE.md
 // SPDX-License-Identifier: GPL-3.0-only
 using System;
+using DMNoteKeyViewer.Core;
 using System.Collections.Generic;
 using System.IO;
 using UnityEngine;
@@ -44,6 +45,7 @@ namespace DMNoteKeyViewer
         public List<string> RecentGrad = new List<string>();    // 최근 그라데이션 (7, JSON)   // 게임 켤 때 새 버전 확인
         public bool AutoUpdate = true;     // 새 버전이 있으면 바로 받기
         public string Accent = "#7C8CFF";
+        public int Lang = -1;               // 0 한국어, 1 English, 2 中文, 3 日本語 (-1 = 아직 안 고름)
         /// <summary>키뷰어(프리셋 파일 + 탭)마다 따로 기억하는 위치·크기.</summary>
         public List<Placement> Placements = new List<Placement>();
 
@@ -103,7 +105,11 @@ namespace DMNoteKeyViewer
         public static bool Load(UnityModManager.ModEntry modEntry)
         {
             Mod = modEntry;
+            bool hadSettings = File.Exists(Path.Combine(modEntry.Path, "Settings.xml"));
             Settings = UnityModManager.ModSettings.Load<Settings>(modEntry);
+            // 언어: 처음이면 컴퓨터 언어로, 예전부터 쓰던 사람은 한국어 그대로 (설정 화면의 Language 버튼으로 바꿔요)
+            if (Settings.Lang < 0 || Settings.Lang > 3) Settings.Lang = hadSettings ? Loc.Ko : Loc.FromSystem(Application.systemLanguage.ToString());
+            Loc.Lang = Settings.Lang;
             if (!Settings.GridSnapV2) { if (Settings.GridSnap == 5f) Settings.GridSnap = 1f; Settings.GridSnapV2 = true; }
             // 설정 화면에서 뺀 항목은 고정값 (키뷰어 보이기, 노트 켜기, 불투명도 100%, 키 칸 카운터 끄기)
             Settings.Visible = true;

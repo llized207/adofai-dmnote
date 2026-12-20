@@ -4,6 +4,7 @@
 // C#으로 옮기고 고친 부분이 있어요. 수정: 2026-12-19 ~ 2026-12-20, 라이즈 llized. 자세한 건 NOTICE.md
 // SPDX-License-Identifier: GPL-3.0-only
 using System;
+using DMNoteKeyViewer.Core;
 using System.Runtime.InteropServices;
 using System.Threading;
 
@@ -63,7 +64,7 @@ namespace DMNoteKeyViewer
         /// <summary>메인 스레드에서 호출. 고른 결과는 TakeResult()로 받아요.</summary>
         public static void Open(string initialDir)
         {
-            Start(initialDir, "DM Note 프리셋 (*.json)\0*.json\0모든 파일 (*.*)\0*.*\0\0", "DM Note 프리셋 선택", null);
+            Start(initialDir, Loc.T("DM Note 프리셋") + " (*.json)\0*.json\0" + Loc.T("모든 파일") + " (*.*)\0*.*\0\0", Loc.F("{0} 선택", Loc.T("DM Note 프리셋")), null);
         }
 
         static Action<string> callback;

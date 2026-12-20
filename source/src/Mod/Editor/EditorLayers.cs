@@ -57,14 +57,14 @@ namespace DMNoteKeyViewer
             string ln = J.Str(el, "layerName");
             if (!string.IsNullOrEmpty(ln)) return ln;
             if (kind == 1) return StatsTracker.Label(J.Str(el, "statType", "kps"));
-            if (kind == 2) return "스프라이트 " + (i + 1);
-            if (kind == 3) return "캠 " + (i + 1);
+            if (kind == 2) return Loc.F("스프라이트 {0}", i + 1);
+            if (kind == 3) return Loc.F("캠 {0}", i + 1);
             var keys = J.Arr(J.Obj(ov.CurrentPreset.Root, "keys"), Tab);
             object slot = keys != null && i < keys.Count ? keys[i] : null;
             var s = slot as string;
             if (s != null) return s.Trim().Length > 0 ? KeyLabels.Display(s.Trim().ToUpperInvariant()) : "빈 키";
             var m = J.Arr(slot, "keys");
-            if (m != null && m.Count > 0) return KeyLabels.Display(Convert.ToString(m[0]).ToUpperInvariant()) + " 외 " + (m.Count - 1);
+            if (m != null && m.Count > 0) return Loc.F("{0} 외 {1}", KeyLabels.Display(Convert.ToString(m[0]).ToUpperInvariant()), m.Count - 1);
             return "빈 키";
         }
 

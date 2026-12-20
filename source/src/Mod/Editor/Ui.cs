@@ -191,7 +191,7 @@ namespace DMNoteKeyViewer
         // ── 글자 ──
         static readonly Dictionary<int, GUIStyle> textStyles = new Dictionary<int, GUIStyle>();
 
-        static Font uiFont; static bool uiFontTried;
+        static Font uiFont; static bool uiFontTried; static int fontLang = -1;
         /// <summary>
         /// 편집창 글꼴: 영문은 Arial 그대로, 한글은 맑은 고딕으로 확실히 이어 줘요.
         /// (유니티 기본 글꼴의 자동 대체가 굵게/작은 크기에서 한글을 비워 버리는 경우가 있어요)
@@ -200,18 +200,39 @@ namespace DMNoteKeyViewer
         {
             get
             {
+                if (fontLang != Loc.Lang)
+                {
+                    // 언어가 바뀌면 글꼴과 글자 스타일을 새로 만들어요 (언어마다 먼저 이어 줄 글꼴이 달라요)
+                    fontLang = Loc.Lang; uiFontTried = false; uiFont = null;
+                    textStyles.Clear(); fontText = null;
+                }
                 if (!uiFontTried)
                 {
                     uiFontTried = true;
-                    try { uiFont = Font.CreateDynamicFontFromOSFont(new[] { "Arial", "Malgun Gothic", "맑은 고딕", "Gulim", "Apple SD Gothic Neo", "Noto Sans CJK KR" }, 16); }
+                    try { uiFont = Font.CreateDynamicFontFromOSFont(FontNames(Loc.Lang), 16); }
                     catch (Exception) { uiFont = null; }
                 }
                 return uiFont;
             }
         }
 
+        /// <summary>영문은 Arial, 그다음 그 언어 글꼴을 먼저 (같은 한자라도 나라마다 모양이 달라서).</summary>
+        static string[] FontNames(int lang)
+        {
+            switch (lang)
+            {
+                case Loc.Zh: return new[] { "Arial", "Microsoft YaHei", "Microsoft JhengHei", "PingFang SC", "Noto Sans CJK SC", "Malgun Gothic", "Yu Gothic" };
+                case Loc.Ja: return new[] { "Arial", "Yu Gothic", "Meiryo", "MS Gothic", "Hiragino Sans", "Noto Sans CJK JP", "Malgun Gothic", "Microsoft YaHei" };
+                default: return new[] { "Arial", "Malgun Gothic", "맑은 고딕", "Gulim", "Apple SD Gothic Neo", "Noto Sans CJK KR", "Microsoft YaHei", "Yu Gothic" };
+            }
+        }
+
+        /// <summary>글꼴 캐시가 오래됐는지 (언어가 바뀌면 달라져요).</summary>
+        public static int FontVersion { get { var f = UiFont; return Loc.Version; } }
+
         public static GUIStyle TextStyle(float size, bool bold, TextAnchor align)
         {
+            var uf = UiFont; // 언어가 바뀌었으면 여기서 캐시가 비워져요
             int px = Math.Max(1, Mathf.RoundToInt(size * K));
             int key = px * 32 + (bold ? 16 : 0) + (int)align; // 문자열 키를 매번 만들지 않게
             GUIStyle st;
@@ -235,6 +256,7 @@ namespace DMNoteKeyViewer
         public static void Text(Rect r, string text, float size, Color color, TextAnchor align = TextAnchor.MiddleLeft, bool bold = false)
         {
             if (Event.current.type != EventType.Repaint || string.IsNullOrEmpty(text)) return;
+            text = Loc.T(text);
             var st = TextStyle(size, bold, align);
             st.normal.textColor = color;
             GUI.Label(r, text, st);
@@ -272,7 +294,7 @@ namespace DMNoteKeyViewer
         public static float TextWidth(string text, float size, bool bold)
         {
             var st = TextStyle(size, bold, TextAnchor.MiddleLeft);
-            return st.CalcSize(new GUIContent(text)).x / K;
+            return st.CalcSize(new GUIContent(Loc.T(text))).x / K;
         }
 
         // ── 입력 ──

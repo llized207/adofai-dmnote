@@ -237,7 +237,7 @@ namespace DMNoteKeyViewer
                     byte[] data;
                     using (var wc = new WebClient()) data = wc.DownloadData(url);
                     var sfnt = FontConvert.ToSfnt(data);
-                    if (sfnt == null) throw new InvalidDataException("글꼴 파일이 아니에요");
+                    if (sfnt == null) throw new InvalidDataException(Loc.T("글꼴 파일이 아니에요"));
                     string path = stem + "." + FontConvert.Ext(sfnt);
                     File.WriteAllBytes(path + ".tmp", sfnt);
                     if (File.Exists(path)) File.Delete(path);

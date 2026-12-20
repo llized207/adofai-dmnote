@@ -4,6 +4,7 @@
 // C#으로 옮기고 고친 부분이 있어요. 수정: 2026-12-19 ~ 2026-12-20, 라이즈 llized. 자세한 건 NOTICE.md
 // SPDX-License-Identifier: GPL-3.0-only
 using System;
+using DMNoteKeyViewer.Core;
 using System.IO;
 using System.Runtime.InteropServices;
 
@@ -44,7 +45,7 @@ namespace DMNoteKeyViewer
                     fFlags = FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_SILENT | FOF_NOERRORUI,
                 };
                 int r = SHFileOperationW(ref op);
-                if (r != 0 || op.fAnyOperationsAborted) return "코드 " + r;
+                if (r != 0 || op.fAnyOperationsAborted) return Loc.F("코드 {0}", r);
                 return File.Exists(path) ? "파일이 남아 있어요" : null;
             }
             catch (Exception e) { return e.Message; }

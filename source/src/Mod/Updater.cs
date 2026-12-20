@@ -52,9 +52,9 @@ namespace DMNoteKeyViewer
         {
             if (state == State.Checking || state == State.Downloading || state == State.Ready) return;
             string repo = Main.Mod.Info.Repository;
-            if (string.IsNullOrEmpty(repo)) { state = State.Disabled; message = "업데이트 주소가 없어요"; return; }
+            if (string.IsNullOrEmpty(repo)) { state = State.Disabled; message = Loc.T("업데이트 주소가 없어요"); return; }
             state = State.Checking;
-            message = "확인 중…";
+            message = Loc.T("확인 중…");
             Main.Log("업데이트 확인 시작");
             StartThread(() =>
             {
@@ -79,7 +79,7 @@ namespace DMNoteKeyViewer
                 catch (Exception e)
                 {
                     state = State.Error;
-                    message = "실패했어요: " + e.Message;
+                    message = Loc.F("실패했어요: {0}", e.Message);
                     Main.Log("Update failed: " + e);
                 }
             }) { IsBackground = true, Name = "DMNoteKeyViewer.Updater" };
@@ -191,18 +191,18 @@ namespace DMNoteKeyViewer
             if (releases != null)
                 foreach (var r in releases)
                     if (J.Str(r, "Id") == id) { latest = J.Str(r, "Version"); url = J.Str(r, "DownloadUrl"); }
-            if (latest == null || url == null) { state = State.UpToDate; message = "저장소에 이 모드 정보가 없어요"; return; }
+            if (latest == null || url == null) { state = State.UpToDate; message = Loc.T("저장소에 이 모드 정보가 없어요"); return; }
             if (Compare(latest, cur) <= 0)
             {
                 state = State.UpToDate;
-                message = "최신 버전이에요 (v" + cur + ") · " + DateTime.Now.ToString("HH:mm:ss") + " 확인";
+                message = Loc.F("최신 버전이에요 (v{0}) · {1} 확인", cur, DateTime.Now.ToString("HH:mm:ss"));
                 Main.Log("업데이트 확인: 최신 (저장소 v" + latest + ", 지금 v" + cur + ")");
                 return;
             }
             availableVersion = latest;
             availableUrl = url;
             state = State.Available;
-            message = "새 버전 v" + latest + " 이 있어요 (지금 v" + cur + ")";
+            message = Loc.F("새 버전 v{0} 이 있어요 (지금 v{1})", latest, cur);
             Main.Log("Update available: " + latest);
         }
 
@@ -210,7 +210,7 @@ namespace DMNoteKeyViewer
         {
             string latest = availableVersion;
             state = State.Downloading;
-            message = "v" + latest + " 받는 중…";
+            message = Loc.F("v{0} 받는 중…", latest);
             byte[] zip = Fetch(availableUrl);
 
             using (var za = new ZipArchive(new MemoryStream(zip), ZipArchiveMode.Read))
@@ -223,7 +223,7 @@ namespace DMNoteKeyViewer
                 if (zipVersion != latest)
                 {
                     state = State.Available;
-                    message = "GitHub에 올라간 직후라 아직 예전 파일이 받아져요. 1~3분 뒤 [업데이트]를 다시 눌러 주세요";
+                    message = Loc.T("GitHub에 올라간 직후라 아직 예전 파일이 받아져요. 1~3분 뒤 [업데이트]를 다시 눌러 주세요");
                     return;
                 }
 
@@ -257,7 +257,7 @@ namespace DMNoteKeyViewer
             readyVersion = latest;
             toastUntil = -1;
             state = State.Ready;
-            message = "v" + latest + " 업데이트 준비됨. 재시작하면 적용돼요";
+            message = Loc.F("v{0} 업데이트 준비됨. 재시작하면 적용돼요", latest);
             Main.Log("Update ready: " + latest);
         }
 
@@ -325,7 +325,7 @@ namespace DMNoteKeyViewer
 
         // ── 화면 알림 (준비되면 오른쪽 위에 잠깐) ──
         static double toastUntil = -1;  // 상태가 바뀌면 다시 띄워요
-        static GUIStyle toastBox, toastText, toastBtn;
+        static GUIStyle toastBox, toastText, toastBtn; static int toastVer = -1;
 
         public static void DrawToast()
         {
@@ -333,28 +333,31 @@ namespace DMNoteKeyViewer
             if (state != State.Ready && !avail) { toastUntil = -1; return; }
             if (toastUntil < 0) toastUntil = InputHook.Now + 15.0;
             if (InputHook.Now > toastUntil) return;
-            if (toastBox == null)
+            if (toastBox == null || toastVer != Ui.FontVersion)
             {
+                toastVer = Loc.Version;
                 toastBox = new GUIStyle(GUI.skin.box);
                 toastText = new GUIStyle(GUI.skin.label) { fontSize = 14, wordWrap = true };
                 toastText.normal.textColor = new Color(0.95f, 0.95f, 0.97f, 1);
                 toastBtn = new GUIStyle(GUI.skin.button) { fontSize = 13 };
+                var uf = Ui.UiFont;
+                if (uf != null) toastText.font = toastBtn.font = uf;
             }
             float x = Screen.width - 340, y = 20;
             GUI.Box(new Rect(x, y, 320, 82), GUIContent.none, toastBox);
-            string title = state == State.Ready ? "ADOFAI KeyViewer v" + readyVersion + " 업데이트 준비됨"
-                : state == State.Downloading ? "ADOFAI KeyViewer v" + availableVersion + " 받는 중…"
-                : "ADOFAI KeyViewer 새 버전 v" + availableVersion + " 이 있어요";
+            string title = state == State.Ready ? Loc.F("ADOFAI KeyViewer v{0} 업데이트 준비됨", readyVersion)
+                : state == State.Downloading ? Loc.F("ADOFAI KeyViewer v{0} 받는 중…", availableVersion)
+                : Loc.F("ADOFAI KeyViewer 새 버전 v{0} 이 있어요", availableVersion);
             GUI.Label(new Rect(x + 12, y + 8, 296, 36), title, toastText);
             if (state == State.Ready)
             {
-                if (GUI.Button(new Rect(x + 12, y + 46, 110, 26), "재시작", toastBtn)) Restart();
+                if (GUI.Button(new Rect(x + 12, y + 46, 110, 26), Loc.T("재시작"), toastBtn)) Restart();
             }
             else if (state == State.Available)
             {
-                if (GUI.Button(new Rect(x + 12, y + 46, 110, 26), "업데이트", toastBtn)) DownloadAsync();
+                if (GUI.Button(new Rect(x + 12, y + 46, 110, 26), Loc.T("업데이트"), toastBtn)) DownloadAsync();
             }
-            if (GUI.Button(new Rect(x + 130, y + 46, 80, 26), "나중에", toastBtn)) toastUntil = 0;
+            if (GUI.Button(new Rect(x + 130, y + 46, 80, 26), Loc.T("나중에"), toastBtn)) toastUntil = 0;
         }
     }
 }

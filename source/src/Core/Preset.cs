@@ -174,7 +174,7 @@ namespace DMNoteKeyViewer.Core
 
         public static Preset FromRoot(Dictionary<string, object> root)
         {
-            if (root == null) throw new FormatException("프리셋 파일의 맨 위가 JSON 객체가 아니에요");
+            if (root == null) throw new FormatException(Loc.T("프리셋 파일의 맨 위가 JSON 객체가 아니에요"));
             var p = new Preset { Root = root };
             p.SelectedKeyType = J.Str(root, "selectedKeyType");
 

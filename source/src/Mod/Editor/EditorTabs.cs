@@ -33,7 +33,7 @@ namespace DMNoteKeyViewer
             bool anyCustom = false;
             foreach (var t in p.Tabs) if (!Preset.IsBuiltinTab(t.Id)) anyCustom = true;
             if (!anyCustom)
-                foreach (var t in p.Tabs) list.Add(new KeyValuePair<string, string>(t.Id.Replace("key", "버튼"), t.Id));
+                foreach (var t in p.Tabs) list.Add(new KeyValuePair<string, string>(t.Id.EndsWith("key") ? Loc.F("{0}버튼", t.Id.Substring(0, t.Id.Length - 3)) : t.Id, t.Id));
             foreach (var id in p.TabOrder())
             {
                 if (Array.IndexOf(BuiltinTabs, id) >= 0) continue;
@@ -132,7 +132,7 @@ namespace DMNoteKeyViewer
             var custom = J.Arr(root, "customTabs");
             if (custom == null) { custom = new List<object>(); root["customTabs"] = custom; }
             int n = custom.Count + 1;
-            custom.Add(new Dictionary<string, object> { { "id", id }, { "name", "새 탭 " + n } });
+            custom.Add(new Dictionary<string, object> { { "id", id }, { "name", Loc.F("새 탭 {0}", n) } });
             var order = J.Arr(root, "tabOrder");
             if (order != null) order.Add(id);
             foreach (var map in new[] { "keys", "keyPositions", "statPositions", "spritePositions", "camPositions" })

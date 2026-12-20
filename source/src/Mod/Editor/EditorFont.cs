@@ -21,7 +21,7 @@ namespace DMNoteKeyViewer
         string fontSearch = "", fontFilter = "all";
         float fontScroll, fontContentH;
         const string SearchCtl = "dmnk_fsearch";
-        static GUIStyle searchStyle;
+        static GUIStyle searchStyle; static int searchStyleVer = -1;
 
         static readonly List<KeyValuePair<string, string>> FontFilters = Opts("전체", "all", "내장 폰트", "builtin", "로컬 폰트", "local", "웹 폰트", "web", "윈도우 폰트", "os");
 
@@ -73,8 +73,10 @@ namespace DMNoteKeyViewer
             var sr = Ui.R(674 + DX, 74, 216, 30);
             Ui.Box(sr, Ui.Card, 8);
             Ui.IconAt(Ui.R(684 + DX, 82, 14, 14), "search", Ui.Dim);
+            if (searchStyle != null && searchStyleVer != Ui.FontVersion) searchStyle = null;
             if (searchStyle == null)
             {
+                searchStyleVer = Loc.Version;
                 searchStyle = new GUIStyle(GUI.skin.textField);
                 if (Ui.UiFont != null) searchStyle.font = Ui.UiFont;
                 searchStyle.normal.background = searchStyle.focused.background = searchStyle.hover.background = searchStyle.active.background = null;
@@ -178,7 +180,7 @@ namespace DMNoteKeyViewer
                 if (v == "os") { fontFilter = "os"; fontScroll = 0; return; }
                 if (FilePicker.IsOpen) return;
                 int kind = selKind, index = selIndex;
-                FilePicker.OpenFor(Main.PresetDir, "폰트 (*.ttf;*.otf)\0*.ttf;*.otf\0모든 파일 (*.*)\0*.*\0\0", "폰트 파일 선택", path => AddLocalFont(path, kind, index));
+                FilePicker.OpenFor(Main.PresetDir, Loc.T("폰트") + " (*.ttf;*.otf)\0*.ttf;*.otf\0" + Loc.T("모든 파일") + " (*.*)\0*.*\0\0", Loc.T("폰트 파일 선택"), path => AddLocalFont(path, kind, index));
             });
         }
 
@@ -186,7 +188,7 @@ namespace DMNoteKeyViewer
         {
             byte[] data;
             try { data = File.ReadAllBytes(path); }
-            catch (Exception ex) { Toast("폰트를 읽지 못했어요: " + ex.Message); return; }
+            catch (Exception ex) { Toast(Loc.F("폰트를 읽지 못했어요: {0}", ex.Message)); return; }
             string family = FontLib.ReadFamilyName(data);
             if (string.IsNullOrEmpty(family)) { Toast("폰트 파일을 해석할 수 없어요"); return; }
             var root = ov.CurrentPreset.Root;
@@ -195,7 +197,7 @@ namespace DMNoteKeyViewer
             var custom = J.Arr(fs, "customFonts");
             if (custom == null) { custom = new List<object>(); fs["customFonts"] = custom; }
             foreach (var o in custom)
-                if (FontLib.Norm(J.Str(o, "name")) == FontLib.Norm(family)) { Toast("이미 있는 폰트예요: " + family); return; }
+                if (FontLib.Norm(J.Str(o, "name")) == FontLib.Norm(family)) { Toast(Loc.F("이미 있는 폰트예요: {0}", family)); return; }
             string id = "font_" + DateTime.UtcNow.Ticks.ToString("x");
             string ext = Path.GetExtension(path).TrimStart('.').ToLowerInvariant();
             custom.Add(new Dictionary<string, object> { { "id", id }, { "type", "local" }, { "name", family }, { "displayName", family }, { "enabled", true } });
@@ -206,7 +208,7 @@ namespace DMNoteKeyViewer
             if (fontFilter == "os" || fontFilter == "builtin" || fontFilter == "web") fontFilter = "all";
             if (selKind == kind && selIndex == index && El() != null) SetFont(El(), family);
             else Changed();
-            Toast("폰트를 추가했어요: " + family);
+            Toast(Loc.F("폰트를 추가했어요: {0}", family));
         }
 
         void OpenFontItemMenu(Rect anchor, FontLib.Item it, Dictionary<string, object> el)
