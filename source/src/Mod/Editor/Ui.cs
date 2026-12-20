@@ -227,6 +227,16 @@ namespace DMNoteKeyViewer
             }
         }
 
+        /// <summary>
+        /// 굵게는 영문·숫자에만 써요. 유니티가 OS 글꼴을 굵게 만들 때 한글·한자·가나 글자가 통째로 비는 경우가 있어서
+        /// (버튼 글자가 안 보이던 원인), 그런 글자가 섞이면 보통 굵기로 그려요.
+        /// </summary>
+        static bool IsLatin(string s)
+        {
+            for (int i = 0; i < s.Length; i++) if (s[i] > 0x24F && s[i] != '·' && s[i] != '…' && s[i] != '°') return false;
+            return true;
+        }
+
         /// <summary>글꼴 캐시가 오래됐는지 (언어가 바뀌면 달라져요).</summary>
         public static int FontVersion { get { var f = UiFont; return Loc.Version; } }
 
@@ -257,7 +267,7 @@ namespace DMNoteKeyViewer
         {
             if (Event.current.type != EventType.Repaint || string.IsNullOrEmpty(text)) return;
             text = Loc.T(text);
-            var st = TextStyle(size, bold, align);
+            var st = TextStyle(size, bold && IsLatin(text), align);
             st.normal.textColor = color;
             GUI.Label(r, text, st);
         }
@@ -293,8 +303,9 @@ namespace DMNoteKeyViewer
 
         public static float TextWidth(string text, float size, bool bold)
         {
-            var st = TextStyle(size, bold, TextAnchor.MiddleLeft);
-            return st.CalcSize(new GUIContent(Loc.T(text))).x / K;
+            text = Loc.T(text);
+            var st = TextStyle(size, bold && IsLatin(text), TextAnchor.MiddleLeft);
+            return st.CalcSize(new GUIContent(text)).x / K;
         }
 
         // ── 입력 ──

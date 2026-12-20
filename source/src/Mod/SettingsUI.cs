@@ -84,7 +84,7 @@ namespace DMNoteKeyViewer
             s.border = new RectOffset(radius, radius, radius, radius);
             s.normal.textColor = s.hover.textColor = s.active.textColor = ToColor(fg);
             s.alignment = TextAnchor.MiddleCenter;
-            s.fontStyle = FontStyle.Bold;
+            s.fontStyle = FontStyle.Normal; // 굵게 만든 OS 글꼴은 한글이 비는 경우가 있어요
             s.padding = new RectOffset(12, 12, 5, 5);
             s.fixedWidth = minW;
             return s;
@@ -105,10 +105,10 @@ namespace DMNoteKeyViewer
             RGBA dark = new RGBA(0.2f, 0.21f, 0.24f, 1);
             RGBA text = new RGBA(0.92f, 0.93f, 0.95f, 1);
 
-            title = new GUIStyle(GUI.skin.label) { fontSize = 18, fontStyle = FontStyle.Bold };
+            title = new GUIStyle(GUI.skin.label) { fontSize = 18, fontStyle = FontStyle.Normal };
             title.normal.textColor = ToColor(acc);
             section = Box(panel, 8, 12, 10);
-            rowName = new GUIStyle(GUI.skin.label) { fontStyle = FontStyle.Bold, wordWrap = false };
+            rowName = new GUIStyle(GUI.skin.label) { fontStyle = FontStyle.Normal, wordWrap = false };
             rowName.normal.textColor = ToColor(text);
             rowDesc = new GUIStyle(GUI.skin.label) { fontSize = 12, wordWrap = true };
             rowDesc.normal.textColor = new Color(0.62f, 0.64f, 0.68f, 1);
