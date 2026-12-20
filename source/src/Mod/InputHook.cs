@@ -63,7 +63,7 @@ namespace DMNoteKeyViewer
         volatile bool hookReady, hookFailed;
 
         readonly object gate = new object();
-        List<InputEvent> pending = new List<InputEvent>();
+        List<InputEvent> pending = new List<InputEvent>(), spare = new List<InputEvent>();
         // 눌린 물리 키 → 누를 때의 라벨 (뗄 때 같은 라벨을 떼요)
         readonly Dictionary<ulong, string[]> downKeys = new Dictionary<ulong, string[]>();
         readonly bool[] mouseDown = new bool[6];
@@ -190,13 +190,15 @@ namespace DMNoteKeyViewer
             return CallNextHookEx(msHook, nCode, wParam, lParam);
         }
 
+        static readonly string[][] MouseLabels = { new[] { "MOUSE0" }, new[] { "MOUSE1" }, new[] { "MOUSE2" }, new[] { "MOUSE3" }, new[] { "MOUSE4" }, new[] { "MOUSE5" }, new[] { "MOUSE6" }, new[] { "MOUSE7" } };
+
         void OnMouse(int btn, bool down, double t)
         {
             lock (gate)
             {
                 if (mouseDown[btn] == down) return;
                 mouseDown[btn] = down;
-                pending.Add(new InputEvent { Labels = new[] { "MOUSE" + btn }, Down = down, Time = t });
+                pending.Add(new InputEvent { Labels = MouseLabels[btn], Down = down, Time = t });
             }
         }
 
@@ -208,8 +210,11 @@ namespace DMNoteKeyViewer
             lock (gate)
             {
                 if (pending.Count == 0) return null;
+                // 두 목록을 번갈아 써요 (매 프레임 새 목록을 안 만들게). 받은 목록은 다음 Drain 전까지만 써 주세요.
                 got = pending;
-                pending = new List<InputEvent>();
+                spare.Clear();
+                pending = spare;
+                spare = got;
             }
             return got;
         }

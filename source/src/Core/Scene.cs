@@ -33,6 +33,8 @@ namespace DMNoteKeyViewer.Core
         public float X, Y, W, H;
         public float U, V, UW, VH;
         public RGBA Tint;
+        public bool VGrad;        // 세로 그라데이션: Tint = 위쪽 색, Tint2 = 아래쪽 색 (노트 끝 페이드)
+        public RGBA Tint2;
         public float Rotation, PivotX, PivotY;
         // 아핀 변환 (Affine = true 일 때 Rotation 대신): 그림 로컬 (x,y) → 원래 px
         //   X' = A*x + B*y + E,  Y' = C*x + D*y + F.  그림 상자는 (X,Y,W,H) 로컬 좌표
@@ -1087,19 +1089,19 @@ namespace DMNoteKeyViewer.Core
                     }
                 case 1: // 먼 끝 (위): 사각형 위 = 노트 끝
                     if (cap > 0 && v.BodyCapTex != null)
-                        CapSlices(v.BodyCapTex, t, t.OriginY - hi, cap, hi, cmds, sv => NoteBaker.BodyTint(v.Note, sv, t.Width, H, fade, tt.BodyCapColored));
+                        CapSlices(v.BodyCapTex, v, t, t.OriginY - hi, cap, hi, cmds, false, H, fade);
                     break;
                 case 2: // 가까운 끝 (아래, 뒤집기): 사각형 아래 = 노트 끝
                     if (cap > 0 && v.BodyCapTex != null)
-                        CapSlices(v.BodyCapFlipTex, t, t.OriginY - lo - cap, cap, lo + cap, cmds, sv => NoteBaker.BodyTint(v.Note, sv, t.Width, H, fade, tt.BodyCapColored));
+                        CapSlices(v.BodyCapFlipTex, v, t, t.OriginY - lo - cap, cap, lo + cap, cmds, false, H, fade);
                     break;
                 case 3:
                     if (cap > 0 && v.BodyCapTex != null && v.BorderCapTex != null)
-                        CapSlices(v.BorderCapTex, t, t.OriginY - hi, cap, hi, cmds, sv => NoteBaker.BorderTint(v.Note, sv, H, fade));
+                        CapSlices(v.BorderCapTex, v, t, t.OriginY - hi, cap, hi, cmds, true, H, fade);
                     break;
                 case 4:
                     if (cap > 0 && v.BodyCapTex != null && v.BorderCapTex != null)
-                        CapSlices(v.BorderCapFlipTex, t, t.OriginY - lo - cap, cap, lo + cap, cmds, sv => NoteBaker.BorderTint(v.Note, sv, H, fade));
+                        CapSlices(v.BorderCapFlipTex, v, t, t.OriginY - lo - cap, cap, lo + cap, cmds, true, H, fade);
                     break;
             }
         }
@@ -1108,18 +1110,28 @@ namespace DMNoteKeyViewer.Core
         /// 노트 끝 모서리 조각. 페이드 구간에서는 높이를 몇 줄로 나눠 줄마다 그 자리 투명도로 (한 덩어리로 칠하면 끝만 진하게 떠 보여요).
         /// y: 사각형 위쪽(화면), sTop: 사각형 위쪽의 트랙 거리 s (아래로 갈수록 s가 줄어요).
         /// </summary>
-        void CapSlices(object tex, TrackGeom t, float y, float cap, float sTop, List<DrawCmd> cmds, Func<float, RGBA> tint)
+        void CapSlices(object tex, KeyVis v, TrackGeom t, float y, float cap, float sTop, List<DrawCmd> cmds, bool border, float H, float fade)
         {
-            var a = tint(sTop); var b = tint(sTop - cap);
-            int n = Math.Abs(a.A - b.A) < 0.01f ? 1 : Math.Min(24, Math.Max(2, (int)Math.Ceiling(cap * 1.5f)));
+            // (매 프레임 람다를 만들지 않게 색 계산을 직접 불러요)
+            // 페이드 구간이면 위·아래 색을 꼭짓점 색으로 이어 그려요 (예전엔 띠 24개로 나눠서 명령이 많았어요).
+            // 페이드 경계가 조각 안에 걸칠 수 있어 4조각으로 나눠 꺾이는 곳도 맞춰요.
+            var a = CapTint(v, t, border, sTop, H, fade); var b = CapTint(v, t, border, sTop - cap, H, fade);
+            bool grad = Math.Abs(a.A - b.A) >= 0.004f;
+            int n = grad ? 4 : 1;
             for (int k = 0; k < n; k++)
             {
                 float y0 = cap * k / n, y1 = cap * (k + 1) / n;
-                var c = Tex(tex, t.OriginX, y + y0, t.Width, y1 - y0, tint(sTop - (y0 + y1) / 2f), t.Rotation, t.PivotX, t.PivotY);
+                var c = Tex(tex, t.OriginX, y + y0, t.Width, y1 - y0, grad ? CapTint(v, t, border, sTop - y0, H, fade) : a, t.Rotation, t.PivotX, t.PivotY);
+                if (grad) { c.VGrad = true; c.Tint2 = CapTint(v, t, border, sTop - y1, H, fade); }
                 c.V = 1 - y1 / cap; c.VH = (y1 - y0) / cap; // 텍스처 v는 아래가 0, 사각형 위 = v 1
                 c.Snap = true;
                 cmds.Add(c);
             }
+        }
+
+        static RGBA CapTint(KeyVis v, TrackGeom t, bool border, float s, float H, float fade)
+        {
+            return border ? NoteBaker.BorderTint(v.Note, s, H, fade) : NoteBaker.BodyTint(v.Note, s, t.Width, H, fade, v.TrackTex.BodyCapColored);
         }
 
         /// <summary>piece: 0 몸통, 1 먼 끝, 2 가까운 끝.</summary>

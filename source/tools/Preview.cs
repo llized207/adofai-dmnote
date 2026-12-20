@@ -153,7 +153,9 @@ static class Program
                 float v = c.V + (1f - ly / c.H) * c.VH;
                 float r, g, b, a;
                 Sample(tex, u, v, out r, out g, out b, out a);
-                r *= c.Tint.R; g *= c.Tint.G; b *= c.Tint.B; a *= c.Tint.A;
+                var tn = c.Tint;
+                if (c.VGrad) { float f = ly / c.H; tn = new RGBA(tn.R + (c.Tint2.R - tn.R) * f, tn.G + (c.Tint2.G - tn.G) * f, tn.B + (c.Tint2.B - tn.B) * f, tn.A + (c.Tint2.A - tn.A) * f); }
+                r *= tn.R; g *= tn.G; b *= tn.B; a *= tn.A;
                 int o = (py * ow + px) * 4;
                 float k = 1 - a;
                 dst[o] = r * a + dst[o] * k; dst[o + 1] = g * a + dst[o + 1] * k; dst[o + 2] = b * a + dst[o + 2] * k; dst[o + 3] = a + dst[o + 3] * k;

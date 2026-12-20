@@ -85,12 +85,10 @@ namespace DMNoteKeyViewer
         {
             var center = box.center;
             float rad = rot * Mathf.Deg2Rad, cs = Mathf.Cos(rad), sn = Mathf.Sin(rad);
-            Func<Vector2, Vector2> T = p =>
-            {
-                var q = new Vector2(box.x + p.x, box.y + p.y) - center;
-                return center + new Vector2(q.x * cs - q.y * sn, q.x * sn + q.y * cs);
-            };
+            // (매 프레임 람다·리스트를 만들지 않게 변환 값은 정적 칸에 담아요)
+            tBox = box; tCenter = center; tCs = cs; tSn = sn;
             float w = box.width, h = box.height, r = st.Radius * s;
+            tW = w; tH = h; tUv = uv;
             var white = Texture2D.whiteTexture;
             var zero = Vector2.zero;
 
@@ -132,11 +130,10 @@ namespace DMNoteKeyViewer
                 Rounded(path2, w, h, r, F);
                 var vc = new Color(1, 1, 1, opacity);
                 var vc0 = new Color(1, 1, 1, 0);
-                Func<Vector2, Vector2> UV = p => new Vector2(uv.x + Mathf.Clamp01(p.x / w) * uv.width, uv.y + (1 - Mathf.Clamp01(p.y / h)) * uv.height);
                 poly.Clear();
-                foreach (var p in path) poly.Add(new V { P = T(p), Uv = UV(p), C = vc });
+                foreach (var p in path) poly.Add(new V { P = T(p), Uv = VUV(p), C = vc });
                 Fan(video, poly, clip);
-                Ring(video, path, path2, vc, vc0, T, UV, clip);
+                Ring(video, path, path2, vc, vc0, true, clip);
             }
 
             // 외곽선: 상자 안쪽으로 두께만큼 (DM Note 키 테두리와 같이), 안팎 가장자리 1px 옅게
@@ -146,30 +143,47 @@ namespace DMNoteKeyViewer
                 float bw = Mathf.Min(st.BorderW * s, Mathf.Min(w, h) / 2);
                 var bc = new Color(st.BorderColor.R, st.BorderColor.G, st.BorderColor.B, st.BorderColor.A * opacity);
                 var bc0 = new Color(bc.r, bc.g, bc.b, 0);
-                var a = new List<Vector2>(); var b = new List<Vector2>(); var c2 = new List<Vector2>(); var d2 = new List<Vector2>();
+                List<Vector2> a = ringA, b = ringB, c2 = ringC, d2 = ringD;
                 Rounded(a, w, h, r, F);            // 바깥 끝 (투명)
                 Rounded(b, w, h, r, -F);           // 바깥 안쪽 (진함)
                 Rounded(c2, w, h, r, -bw + F);     // 안쪽 바깥 (진함)
                 Rounded(d2, w, h, r, -bw - F);     // 안쪽 끝 (투명)
-                Func<Vector2, Vector2> Z = p => Vector2.zero;
-                Ring(white, b, a, bc, bc0, T, Z, clip);
-                if (bw > 2 * F) Ring(white, c2, b, bc, bc, T, Z, clip);
-                Ring(white, c2, d2, bc, bc0, T, Z, clip);
+                Ring(white, b, a, bc, bc0, false, clip);
+                if (bw > 2 * F) Ring(white, c2, b, bc, bc, false, clip);
+                Ring(white, c2, d2, bc, bc0, false, clip);
             }
         }
 
         /// <summary>두 테두리 사이 띠 (안쪽 색 → 바깥 색).</summary>
-        static void Ring(Texture tex, List<Vector2> inner, List<Vector2> outer, Color ci, Color co, Func<Vector2, Vector2> T, Func<Vector2, Vector2> UV, Rect clip)
+        static readonly List<Vector2> ringA = new List<Vector2>(), ringB = new List<Vector2>(), ringC = new List<Vector2>(), ringD = new List<Vector2>();
+        static Rect tBox, tUv; static Vector2 tCenter; static float tCs, tSn, tW, tH;
+
+        /// <summary>상자 안 좌표 → 화면 (회전 포함).</summary>
+        static Vector2 T(Vector2 p)
+        {
+            var q = new Vector2(tBox.x + p.x, tBox.y + p.y) - tCenter;
+            return tCenter + new Vector2(q.x * tCs - q.y * tSn, q.x * tSn + q.y * tCs);
+        }
+
+        /// <summary>상자 안 좌표 → 영상 텍스처 좌표.</summary>
+        static Vector2 VUV(Vector2 p)
+        {
+            return new Vector2(tUv.x + Mathf.Clamp01(p.x / tW) * tUv.width, tUv.y + (1 - Mathf.Clamp01(p.y / tH)) * tUv.height);
+        }
+
+        static Vector2 UV(Vector2 p, bool video) { return video ? VUV(p) : Vector2.zero; }
+
+        static void Ring(Texture tex, List<Vector2> inner, List<Vector2> outer, Color ci, Color co, bool video, Rect clip)
         {
             int n = Math.Min(inner.Count, outer.Count);
             for (int i = 0; i < n; i++)
             {
                 int j = (i + 1) % n;
                 poly.Clear();
-                poly.Add(new V { P = T(inner[i]), Uv = UV(inner[i]), C = ci });
-                poly.Add(new V { P = T(outer[i]), Uv = UV(outer[i]), C = co });
-                poly.Add(new V { P = T(outer[j]), Uv = UV(outer[j]), C = co });
-                poly.Add(new V { P = T(inner[j]), Uv = UV(inner[j]), C = ci });
+                poly.Add(new V { P = T(inner[i]), Uv = UV(inner[i], video), C = ci });
+                poly.Add(new V { P = T(outer[i]), Uv = UV(outer[i], video), C = co });
+                poly.Add(new V { P = T(outer[j]), Uv = UV(outer[j], video), C = co });
+                poly.Add(new V { P = T(inner[j]), Uv = UV(inner[j], video), C = ci });
                 Fan(tex, poly, clip);
             }
         }

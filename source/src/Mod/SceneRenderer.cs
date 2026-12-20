@@ -50,13 +50,19 @@ namespace DMNoteKeyViewer
         /// <summary>GL로 사각형 하나 (회전·배율 반영).</summary>
         static void GlRect(Texture tex, Rect r, Rect uv, Color c, bool rot, Vector2 pv, float cs, float sn, float scale, Vector2 sc)
         {
+            GlRect(tex, r, uv, c, c, rot, pv, cs, sn, scale, sc);
+        }
+
+        /// <summary>ct: 위쪽 색, cb: 아래쪽 색.</summary>
+        static void GlRect(Texture tex, Rect r, Rect uv, Color c, Color cb, bool rot, Vector2 pv, float cs, float sn, float scale, Vector2 sc)
+        {
             Vector2 tl = new Vector2(r.xMin, r.yMin), tr = new Vector2(r.xMax, r.yMin), br = new Vector2(r.xMax, r.yMax), bl = new Vector2(r.xMin, r.yMax);
             if (scale != 1f)
             {
                 tl = sc + (tl - sc) * scale; tr = sc + (tr - sc) * scale; br = sc + (br - sc) * scale; bl = sc + (bl - sc) * scale;
             }
             if (rot) { tl = RotP(tl, pv, cs, sn); tr = RotP(tr, pv, cs, sn); br = RotP(br, pv, cs, sn); bl = RotP(bl, pv, cs, sn); }
-            GlBatch.Quad(tex, tl, tr, br, bl, uv, c, c, c, c);
+            GlBatch.Quad(tex, tl, tr, br, bl, uv, c, c, cb, cb);
         }
 
         /// <summary>파일 글꼴 글자를 GL로 (그라데이션은 꼭짓점 색으로).</summary>
@@ -302,7 +308,8 @@ namespace DMNoteKeyViewer
                 }
                 bool rot = c.Rotation != 0;
                 float rad = c.Rotation * Mathf.Deg2Rad;
-                GlRect(tx, rect, uv, col, rot, new Vector2(baseX + c.PivotX * s, baseY + c.PivotY * s), Mathf.Cos(rad), Mathf.Sin(rad), 1f, Vector2.zero);
+                var colB = c.VGrad ? new Color(c.Tint2.R, c.Tint2.G, c.Tint2.B, c.Tint2.A * opacity) : col;
+                GlRect(tx, rect, uv, col, colB, rot, new Vector2(baseX + c.PivotX * s, baseY + c.PivotY * s), Mathf.Cos(rad), Mathf.Sin(rad), 1f, Vector2.zero);
                 return true;
             }
             // 글자: 파일 글꼴이면 GL, 아니면 IMGUI
@@ -392,6 +399,19 @@ namespace DMNoteKeyViewer
                             continue;
                         }
                         if (c.Tex is CamRef) huv = CoverUV(huv, ht, c.W, c.H);
+                        if (c.VGrad)
+                        {
+                            // IMGUI는 꼭짓점 색이 없어서 얇은 띠로 나눠 그려요
+                            const int N = 6;
+                            for (int k = 0; k < N; k++)
+                            {
+                                float f0 = k / (float)N, f1 = (k + 1) / (float)N, fm = (f0 + f1) / 2f;
+                                GUI.color = new Color(c.Tint.R + (c.Tint2.R - c.Tint.R) * fm, c.Tint.G + (c.Tint2.G - c.Tint.G) * fm, c.Tint.B + (c.Tint2.B - c.Tint.B) * fm, (c.Tint.A + (c.Tint2.A - c.Tint.A) * fm) * opacity);
+                                GUI.DrawTextureWithTexCoords(new Rect(rect.x, rect.y + rect.height * f0, rect.width, rect.height * (f1 - f0)), ht,
+                                    new Rect(huv.x, huv.y + huv.height * (1 - f1), huv.width, huv.height * (f1 - f0)));
+                            }
+                            continue;
+                        }
                         GUI.DrawTextureWithTexCoords(rect, ht, huv);
                     }
                     else
