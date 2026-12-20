@@ -12,15 +12,14 @@ namespace DMNoteKeyViewer
 {
     /// <summary>
     /// 캠 영상 (WebCamTexture). 장치마다 하나만 켜고 계속 재생해요.
-    /// 게임 화면은 실시간, 편집 창은 초당 10장만 복사한 사본을 보여줘요 (렉 방지).
+    /// 게임 화면도 편집 창도 같은 실시간 영상을 그대로 보여줘요.
     /// </summary>
     public static class CamManager
     {
         sealed class Cam
         {
             public WebCamTexture Tex;
-            public RenderTexture Snap;     // 편집 창용 사본
-            public float NextSnap, StartedAt, FirstFrameAt = -1, CheckAt = -1, LastUpdate, LastRestart = -100;
+            public float StartedAt, FirstFrameAt = -1, CheckAt = -1, LastUpdate, LastRestart = -100;
             public bool GotFrame, Warned, Verified;
             public int Mode;               // 요청 방식 (검은 화면이면 다음 방식으로)
             public string Dev;
@@ -29,7 +28,6 @@ namespace DMNoteKeyViewer
         static readonly Dictionary<string, Cam> live = new Dictionary<string, Cam>();
         static string[] names;
         static float namesAt = -100;
-        const float EditorFps = 10f;
 
         /// <summary>연결된 캠 이름 (5초마다 새로 읽어요).</summary>
         public static string[] DeviceNames()
@@ -104,7 +102,7 @@ namespace DMNoteKeyViewer
             catch (Exception e) { sample = e.Message; return false; }
         }
 
-        /// <summary>그리는 쪽: CamRef → 텍스처 (없으면 null). editor면 초당 10장 사본.</summary>
+        /// <summary>그리는 쪽: CamRef → 텍스처 (없으면 null). 편집 창도 실시간.</summary>
         public static Texture Get(CamRef r, bool editor)
         {
             if (r == null) return null;
@@ -123,11 +121,10 @@ namespace DMNoteKeyViewer
                 return null;
             }
             if (!c.GotFrame) { c.GotFrame = true; c.FirstFrameAt = Time.unscaledTime; Main.Log("캠 영상 받음: " + dev + " " + t.width + "x" + t.height); }
-            if (!editor) return t;
-            return c.Snap; // Tick에서 채워요
+            return t; // 편집 창도 게임 화면과 똑같이 실시간 (프레임 그대로)
         }
 
-        /// <summary>매 프레임 (Update): 편집 창이 열려 있으면 캠마다 0.1초에 한 번 사본을 떠요.</summary>
+        /// <summary>매 프레임 (Update): 영상 확인·멈춤 감시.</summary>
         public static void Tick(bool editorOpen)
         {
             if (live.Count == 0) return;
@@ -153,23 +150,6 @@ namespace DMNoteKeyViewer
                 Main.Log("캠 영상이 멈췄어요, 다시 켜요: " + c.Dev + " (재생 " + t.isPlaying + ")");
                 if (!t.isPlaying) { try { t.Play(); c.LastUpdate = now; } catch (Exception) { } }
                 else { Start(c, c.Mode); c.LastRestart = now; return; }
-            }
-            if (!editorOpen) return;
-            foreach (var c in live.Values)
-            {
-                var t = c.Tex;
-                if (t == null || t.width <= 16) continue;
-                if (c.Snap != null && now < c.NextSnap) continue;
-                c.NextSnap = now + 1f / EditorFps;
-                if (c.Snap == null || c.Snap.width != t.width || c.Snap.height != t.height)
-                {
-                    if (c.Snap != null) { c.Snap.Release(); UnityEngine.Object.Destroy(c.Snap); }
-                    c.Snap = new RenderTexture(t.width, t.height, 0, RenderTextureFormat.ARGB32) { hideFlags = HideFlags.HideAndDontSave };
-                    c.Snap.Create();
-                }
-                var prev = RenderTexture.active;
-                Graphics.Blit(t, c.Snap);
-                RenderTexture.active = prev;
             }
         }
 
@@ -201,7 +181,6 @@ namespace DMNoteKeyViewer
                 try
                 {
                     if (c.Tex != null) { c.Tex.Stop(); UnityEngine.Object.Destroy(c.Tex); }
-                    if (c.Snap != null) { c.Snap.Release(); UnityEngine.Object.Destroy(c.Snap); }
                 }
                 catch (Exception) { }
                 Main.Log("캠 끔: " + k);
