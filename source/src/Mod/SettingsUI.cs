@@ -500,6 +500,9 @@ namespace DMNoteKeyViewer
             EndRow();
             BeginRow("버전", entry.Info.Version);
             EndRow();
+            BeginRow("참고", "DM Note (Copyright (C) 2024 DM NOTE, GPL-3.0)를 참고해서 만든 모드예요. DM Note 공식 프로그램은 아니에요. 라이선스와 수정 내역은 모드 폴더의 LICENSE, NOTICE.md에 있어요.");
+            if (GUILayout.Button("DM Note", button)) Application.OpenURL("https://github.com/DmNote-App/DmNote");
+            EndRow();
             GUILayout.EndVertical();
 
             GUILayout.BeginVertical(section);
