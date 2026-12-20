@@ -46,5 +46,5 @@ C#(Unity IMGUI)으로 옮겨 쓰고, 얼불춤 안에서 돌아가도록 고쳤�
 
 ## 소스 코드
 
-이 모드의 전체 소스는 https://github.com/llized207/adofai-dmnote 의 `source/` 폴더에 있어요.
+이 모드의 전체 소스는 https://github.com/llized207/adofai-keyviewer 의 `source/` 폴더에 있어요.
 배포하는 zip과 같은 버전이에요. 빌드 방법은 `source/BUILD.md`를 보세요.

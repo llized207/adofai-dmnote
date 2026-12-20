@@ -1,4 +1,4 @@
-ADOFAI KeyViewer v1.0.5
+ADOFAI KeyViewer v1.0.6
 제작: 라이즈 llized
 
 ■ 하는 일
@@ -81,7 +81,7 @@ F9(설정에서 바꿀 수 있어요) 또는 Ctrl+F10 → [프리셋] → [편�
 처음 설치하면 컴퓨터 언어를 따라가요 (한국어·일본어·중국어가 아니면 English).
 
 ■ 자동 업데이트
-게임을 켤 때 GitHub(llized207/adofai-dmnote)에서 새 버전을 확인해요.
+게임을 켤 때 GitHub(llized207/adofai-keyviewer)에서 새 버전을 확인해요.
 [정보] 탭에서 [업데이트 확인] → [업데이트] → [재시작해서 적용] 순서로 직접 할 수도 있어요.
 '자동으로 받기'를 켜 두면 새 버전을 바로 받고, 오른쪽 위 알림의 [재시작]으로 적용해요.
 
@@ -95,7 +95,7 @@ GNU GPL 버전 3(GPL-3.0-only)으로 배포해요. DM Note 공식 프로그램�
 - LICENSE: GPL-3.0 전문
 - NOTICE.md: 원본과 수정 내역(무엇을 언제 고쳤는지)
 - THIRD_PARTY_NOTICES.txt, licenses/: 원본 DM Note와 다른 구성 요소의 라이선스
-- 전체 소스: https://github.com/llized207/adofai-dmnote (source 폴더)
+- 전체 소스: https://github.com/llized207/adofai-keyviewer (source 폴더)
 
 ■ 문의
 디스코드: https://discord.com/users/1096652567515254795
