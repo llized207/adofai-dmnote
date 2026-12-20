@@ -645,7 +645,7 @@ namespace DMNoteKeyViewer
                         var r = Ui.R(right - 56, y + 5, 56, 22);
                         bool on = row.SubTarget != SubPop.None && sub == row.SubTarget;
                         Ui.Box(r, Ui.Hover(r) || on ? Ui.Hex("#38383b") : Ui.Hex("#303032"), 6, on ? Ui.Accent : (Color?)null, on ? 1.2f : 0);
-                        Ui.Text(r, row.Suffix ?? "설정하기", 11.5f, Ui.Value, TextAnchor.MiddleCenter, true);
+                        Ui.Text(r, string.IsNullOrEmpty(row.Suffix) ? "설정하기" : row.Suffix, 11.5f, Ui.Value, TextAnchor.MiddleCenter, true);
                         if (Ui.Click(r)) { lastBtnRect = ToScreen(r); row.Click(); }
                         break;
                     }
