@@ -98,6 +98,36 @@ namespace DMNoteKeyViewer
             else StartParse(path);
         }
 
+        public const string DefaultPresetName = "기본 프리셋.json";
+
+        /// <summary>
+        /// 편집 창 열기: 아직 프리셋이 없거나 파일이 사라졌으면 Presets 폴더에 기본 4키 프리셋을 만들어 열어요.
+        /// (다른 프리셋은 편집 창 [불러오기]로 바꿔요)
+        /// </summary>
+        public void RequestEditor()
+        {
+            if (CurrentScene != null) { EditorWindow.Open(); return; }
+            string path = string.IsNullOrEmpty(settings.PresetFile) ? null : ResolvePath(settings.PresetFile);
+            if (path == null || !File.Exists(path))
+            {
+                try
+                {
+                    string def = Path.Combine(Main.PresetDir, DefaultPresetName);
+                    if (!File.Exists(def)) File.WriteAllText(def, DefaultPresetJson, new System.Text.UTF8Encoding(false));
+                    settings.PresetFile = DefaultPresetName;
+                    settings.TabId = "";
+                    Main.SaveSettings();
+                }
+                catch (Exception e) { Main.Log("기본 프리셋을 못 만들었어요: " + e.Message); return; }
+            }
+            openEditorWhenReady = true;
+            if (stage == Stage.Idle) ReloadFromSettings();
+        }
+
+        const string DefaultPresetJson = "{\"version\":1,\"selectedKeyType\":\"4key\",\"keys\":{\"4key\":[\"D\",\"F\",\"J\",\"K\"]},\"keyPositions\":{\"4key\":[" +
+            "{\"dx\":0,\"dy\":0,\"width\":60,\"height\":60},{\"dx\":70,\"dy\":0,\"width\":60,\"height\":60}," +
+            "{\"dx\":140,\"dy\":0,\"width\":60,\"height\":60},{\"dx\":210,\"dy\":0,\"width\":60,\"height\":60}]}}";
+
         /// <summary>파일을 고르면 바로 적용.</summary>
         public void SelectPreset(string presetFile)
         {
@@ -561,8 +591,7 @@ namespace DMNoteKeyViewer
             // F9 = 편집 창 열기 (닫기는 편집 창이 받아요)
             if (!EditorWindow.IsOpen && !SettingsUI.CapturingKey && Time.frameCount - EditorWindow.ClosedFrame > 5 && Application.isFocused && Hotkey.Parse(settings.EditorKey).DownNow())
             {
-                if (CurrentScene == null) { openEditorWhenReady = true; if (stage == Stage.Idle) ReloadFromSettings(); }
-                else EditorWindow.Open();
+                RequestEditor();
             }
             LoadingScreen.Sync(LoadingUi);
             string picked = FilePicker.TakeResult();

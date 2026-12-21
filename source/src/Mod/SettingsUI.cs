@@ -22,7 +22,6 @@ namespace DMNoteKeyViewer
         static int tab;
         static bool langOpen;
         static readonly string[] TabNames = { "프리셋", "표시", "정보" };
-        static string[] presetFiles;
         static string accentEdit;
 
         // 스타일
@@ -163,7 +162,6 @@ namespace DMNoteKeyViewer
                         s.Lang = i;
                         Main.SaveSettings();
                         langOpen = false;
-                        presetFiles = null;
                     }
                 GUILayout.EndHorizontal();
                 GUILayout.Space(4);
@@ -275,73 +273,10 @@ namespace DMNoteKeyViewer
             return changed;
         }
 
-        static string deleteAsk, pendingAsk, pendingDelete;
-
-        static void DeletePreset(string f, Settings s, Overlay ov)
-        {
-            string path = Overlay.ResolvePath(f);
-            string err = Recycle.ToRecycleBin(path);
-            if (err != null) { ov.SetStatus(Loc.F("삭제하지 못했어요: {0}", err)); return; }
-            Main.Log("프리셋 삭제(휴지통): " + path);
-            if (f == s.PresetFile)
-            {
-                s.PresetFile = "";
-                s.TabId = "";
-                Main.SaveSettings();
-                ov.Unload(Loc.F("'{0}'을(를) 삭제했어요. 다른 프리셋을 골라 주세요", f));
-            }
-            else ov.SetStatus(Loc.F("'{0}'을(를) 휴지통으로 옮겼어요", f));
-            RefreshFiles();
-        }
 
         static void DrawPresetTab(Settings s, Overlay ov)
         {
-            if (presetFiles == null) RefreshFiles();
-
-            GUILayout.BeginVertical(section);
-            BeginRow("프리셋 파일", "[파일 선택]으로 DM Note에서 내보낸 .json을 고르면 바로 적용돼요. 같은 파일을 다시 내보내면 자동으로 다시 불러와요. 목록에서 오른쪽 클릭하면 삭제(휴지통)할 수 있어요.");
-            if (GUILayout.Button(FilePicker.IsOpen ? new GUIContent(Loc.T("선택 중…")) : CPick, button) && !FilePicker.IsOpen)
-                FilePicker.Open(!string.IsNullOrEmpty(s.LastDir) && Directory.Exists(s.LastDir) ? s.LastDir : Main.PresetDir);
-            if (GUILayout.Button(CFolder, button)) OpenFolder();
-            if (GUILayout.Button(CRefresh, button)) RefreshFiles();
-            EndRow();
-            bool outside = !string.IsNullOrEmpty(s.PresetFile) && Path.IsPathRooted(s.PresetFile);
-            if (outside)
-            {
-                GUILayout.Button(Path.GetFileName(s.PresetFile) + "   (" + Path.GetDirectoryName(s.PresetFile) + ")", listOn);
-            }
-            if (presetFiles.Length > 0) GUILayout.Label(Loc.T("Presets 폴더"), rowDesc);
-            else if (!outside) GUILayout.Label(Loc.T("Presets 폴더에 .json 파일이 없어요. [파일 선택]으로 골라도 돼요."), rowDesc);
-            var ev = Event.current;
-            // 레이아웃이 바뀌는 일(확인 줄 열기·삭제)은 다음 Layout 때 반영해요 (IMGUI 오류 방지)
-            if (ev.type == EventType.Layout)
-            {
-                if (pendingDelete != null) { var d = pendingDelete; pendingDelete = null; deleteAsk = null; DeletePreset(d, s, ov); }
-                if (pendingAsk != null) { deleteAsk = pendingAsk == "" ? null : pendingAsk; pendingAsk = null; }
-            }
-            foreach (var f in presetFiles)
-            {
-                bool sel = f == s.PresetFile;
-                // 오른쪽 클릭 → 삭제 확인 (버튼이 클릭을 먹기 전에 먼저 봐요)
-                var st = sel ? listOn : listOff;
-                var lr = GUILayoutUtility.GetRect(new GUIContent(f), st);
-                if ((ev.type == EventType.MouseDown || ev.type == EventType.ContextClick) && ev.button == 1 && lr.Contains(ev.mousePosition))
-                {
-                    pendingAsk = f;
-                    ev.Use();
-                }
-                if (GUI.Button(lr, f, st) && ev.button == 0) ov.SelectPreset(f);
-                if (deleteAsk == f)
-                {
-                    GUILayout.BeginHorizontal();
-                    GUILayout.Label(Loc.F("'{0}' 파일을 삭제할까요? (휴지통으로 가요)", f), rowDesc);
-                    if (GUILayout.Button(Loc.T("삭제"), button, GUILayout.Width(70))) pendingDelete = f;
-                    if (GUILayout.Button(Loc.T("취소"), button, GUILayout.Width(70))) pendingAsk = "";
-                    GUILayout.EndHorizontal();
-                }
-            }
-            GUILayout.EndVertical();
-
+            // 프리셋 파일 고르기는 편집 창 [불러오기]에서 해요 (설정 화면의 파일 목록은 뺐어요)
             // 탭 고르기·삭제는 편집 창에서 해요 (설정 화면의 탭 목록은 뺐어요)
 
             GUILayout.BeginVertical(section);
@@ -349,8 +284,7 @@ namespace DMNoteKeyViewer
             BeginRow(Loc.F("편집 ({0})", hk), Loc.F("{0}를 누르면 바로 열고 닫아요. DM Note와 같은 편집 화면에서 키를 옮기고 모양·노트·카운터를 바꿔요. 저장하면 프리셋 파일에 바로 써요 (처음 저장할 때 .bak 백업).", hk));
             if (GUILayout.Button(CEdit, button))
             {
-                if (ov.CurrentScene == null) ov.ReloadFromSettings();
-                else EditorWindow.Open();
+                ov.RequestEditor();
             }
             EndRow();
             BeginRow("편집 단축키", CapturingKey ? "바꿀 키를 누르세요 (Ctrl·Shift·Alt 같이 가능, Esc = 취소)" : "누르고 원하는 키를 누르면 바뀌어요.");
@@ -482,18 +416,6 @@ namespace DMNoteKeyViewer
             if (GUILayout.Button(Loc.T("디스코드"), button)) Application.OpenURL(Main.Discord);
             EndRow();
             GUILayout.EndVertical();
-        }
-
-        static void RefreshFiles()
-        {
-            try
-            {
-                var list = new List<string>();
-                foreach (var f in Directory.GetFiles(Main.PresetDir, "*.json")) list.Add(Path.GetFileName(f));
-                list.Sort(StringComparer.OrdinalIgnoreCase);
-                presetFiles = list.ToArray();
-            }
-            catch (Exception) { presetFiles = new string[0]; }
         }
 
         static void OpenFolder()
