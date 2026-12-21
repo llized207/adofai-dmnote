@@ -92,6 +92,13 @@ static class Program
         var cmds = new List<DrawCmd>();
         scene.BuildCommands(t, cmds);
 
+        if (Environment.GetEnvironmentVariable("DUMP_Y") != null)
+        {
+            float py = float.Parse(Environment.GetEnvironmentVariable("DUMP_Y"), CultureInfo.InvariantCulture) / view + scene.BoundsY;
+            float pxx = float.Parse(Environment.GetEnvironmentVariable("DUMP_X"), CultureInfo.InvariantCulture) / view + scene.BoundsX;
+            int ci = 0;
+            foreach (var c in cmds) { if (c.Kind == CmdKind.Texture && pxx >= c.X && pxx <= c.X + c.W && py >= c.Y - 3 && py <= c.Y + c.H + 3) { var tx = c.Tex as Tex; Console.WriteLine(string.Format("#{0} y {1:0.000}..{2:0.000} x {3:0.0}+{4:0.0} v {5:0.000}+{6:0.000} tint {7:0.00},{8:0.00} tex {9}x{10} vg {11}", ci, c.Y, c.Y + c.H, c.X, c.W, c.V, c.VH, c.Tint.R, c.Tint.A, tx != null ? tx.W : 0, tx != null ? tx.H : 0, c.VGrad)); } ci++; }
+        }
         int ow = (int)Math.Ceiling(scene.BoundsW * view) + 2, oh = (int)Math.Ceiling(scene.BoundsH * view) + 2;
         var outPx = new float[ow * oh * 4]; // premult
         var texts = new StringBuilder("[");

@@ -228,9 +228,13 @@ namespace DMNoteKeyViewer.Core
                 t.CapH = capH;
                 int cp = Math.Max(1, (int)Math.Ceiling(capH * scale));
                 bool horizontalPaint = n.BodyGradient != null && Math.Abs(Math.Sin(n.BodyGradient.Angle * Math.PI / 180.0)) > 0.05;
-                t.BodyCapColored = horizontalPaint;
+                // 본체 색이 노트 길이 방향으로 안 바뀌고 불투명하면 테두리까지 한 장에 구워요.
+                // (두 장으로 나누면 안쪽 경계에서 텍스처 보간 때문에 반투명한 줄이 생겨 뒤가 비쳐요)
+                bool solidBody = n.BodyGradient == null || horizontalPaint;
+                bool combined = bw > 0 && solidBody && n.BodyAt(w / 2f, h * 0.5f, w, h).A >= 0.999f;
+                t.BodyCapColored = horizontalPaint || combined;
                 t.BodyCap = new Canvas(wp, cp);
-                if (bw > 0) t.BorderCap = new Canvas(wp, cp);
+                if (bw > 0 && !combined) t.BorderCap = new Canvas(wp, cp);
                 // 캡 로컬: y=0 이 노트 끝, 아래로 갈수록 노트 안쪽. 노트는 아래로 충분히 길다고 봄
                 float tall = capH * 4 + 2;
                 for (int py = 0; py < cp; py++)
@@ -242,8 +246,18 @@ namespace DMNoteKeyViewer.Core
                         float dOuter = Sdf.RoundRect(x, y, 0, 0, w, tall, r) * scale;
                         float covO = Sdf.Cov(dOuter);
                         if (covO <= 0) continue;
-                        PRGBA col = horizontalPaint ? n.BodyAt(x, h * 0.5f, w, h) : new PRGBA(1, 1, 1, 1);
-                        if (horizontalPaint && col.A > 1e-4f) col = col.Scale(1f / col.A); // 알파는 틴트로
+                        PRGBA col = horizontalPaint || combined ? n.BodyAt(x, h * 0.5f, w, h) : new PRGBA(1, 1, 1, 1);
+                        if ((horizontalPaint || combined) && col.A > 1e-4f) col = col.Scale(1f / col.A); // 알파는 틴트로
+                        if (combined)
+                        {
+                            // 본체를 깔고 그 위에 테두리 (색까지 구워서 틴트는 투명도만)
+                            float ix = sideV ? bw : 0, iy = sideH ? bw : 0;
+                            float dIn = Sdf.RoundRect(x, y, ix, iy, w - ix * 2, tall, Math.Max(0, r - bw)) * scale;
+                            float bnd = Math.Max(0, covO - Sdf.Cov(dIn));
+                            t.BodyCap.Over(px, py, col, covO);
+                            if (bnd > 0) t.BodyCap.Over(px, py, PRGBA.From(n.BorderColor), bnd);
+                            continue;
+                        }
                         float band = 0;
                         if (t.BorderCap != null)
                         {
