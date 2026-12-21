@@ -30,6 +30,10 @@ namespace DMNoteKeyViewer
         public float EditorW = 905f, EditorH = 490f; // 편집 창 크기 (설계 px)
         public float EditorScale = 0.85f; // 편집 창 글자·버튼 배율
         public string EditorKey = "F9";     // 편집 창 열고 닫는 단축키
+        public string HideKey = "";         // 키뷰어 숨기기/보이기 단축키 ("" = 안 씀)
+        public bool RecordMode = false;     // 녹화 모드: 모드 알림·불러오는 화면을 게임 화면에 안 띄워요
+        public bool KeyLimiter = false;     // 키뷰어에 있는 키만 얼불춤 판정에 넣어요
+        public string SecondTab = "";       // 같이 보여줄 두 번째 탭 (손·발 등, "" = 없음)
         public float GridSnap = 1f;        // 옮기기·크기 바꾸기 격자 (px, 1 = 1px 단위)
         public bool GridSnapV2;            // 예전 기본값 5 → 1로 한 번 바꿨는지
         public float OverlayMargin = 0f;   // 게임 화면 가장자리에서 띄우는 여백 (px, 1080p 기준)
@@ -81,6 +85,17 @@ namespace DMNoteKeyViewer
                 }
             SavePlacement(presetFile, tab);
             return false;
+        }
+
+        /// <summary>두 번째 탭용: 저장된 위치·크기 (없으면 오른쪽 아래로 새로 만들어요).</summary>
+        public static Placement GetPlacement(string presetFile, string tab)
+        {
+            string key = PlacementKey(presetFile, tab);
+            foreach (var p in Settings.Placements) if (p.Key == key) return p;
+            var e = new Placement { Key = key, PosX = 0.98f, PosY = 0.95f, Size = Settings.Size };
+            Settings.Placements.Add(e);
+            SaveSettings();
+            return e;
         }
 
         /// <summary>지금 위치·크기를 이 키뷰어 것으로 저장.</summary>

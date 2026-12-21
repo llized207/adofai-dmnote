@@ -137,7 +137,28 @@ namespace DMNoteKeyViewer
             pctField = null;
         }
 
-        public static bool CapturingKey; // 단축키 바꾸는 중 (그동안 단축키로 편집 창이 안 열려요)
+        static int capturing;
+        static float secondRebakeAt = -1; // 0 없음, 1 편집 단축키, 2 숨기기 단축키
+        /// <summary>단축키 바꾸는 중 (그동안 단축키가 안 먹어요).</summary>
+        public static bool CapturingKey { get { return capturing != 0; } set { capturing = value ? 1 : 0; } }
+
+        /// <summary>단축키 고르는 버튼. 바뀌면 새 문자열, 지우면 "" (Backspace), 그대로면 null.</summary>
+        static string HotkeyButton(int which, string cur, bool clearable)
+        {
+            string shown = string.IsNullOrEmpty(cur) ? Loc.T("없음") : Hotkey.Parse(cur).ToString();
+            string res = null;
+            var ev = Event.current;
+            if (capturing == which && ev.type == EventType.KeyDown && !Hotkey.IsModifier(ev.keyCode))
+            {
+                if (ev.keyCode == KeyCode.Backspace && clearable) res = "";
+                else if (ev.keyCode != KeyCode.Escape)
+                    res = new Hotkey { Key = ev.keyCode, Ctrl = ev.control || ev.command, Shift = ev.shift, Alt = ev.alt }.ToString();
+                capturing = 0;
+                ev.Use();
+            }
+            if (GUILayout.Button(capturing == which ? Loc.T("키를 누르세요…") : shown, capturing == which ? pillOn : button)) capturing = capturing == which ? 0 : which;
+            return res;
+        }
 
         public static void Draw(UnityModManager.ModEntry entry)
         {
@@ -323,21 +344,10 @@ namespace DMNoteKeyViewer
                 ov.RequestEditor();
             }
             EndRow();
-            BeginRow("편집 단축키", CapturingKey ? "바꿀 키를 누르세요 (Ctrl·Shift·Alt 같이 가능, Esc = 취소)" : "누르고 원하는 키를 누르면 바뀌어요.");
+            BeginRow("편집 단축키", capturing == 1 ? "바꿀 키를 누르세요 (Ctrl·Shift·Alt 같이 가능, Esc = 취소)" : "누르고 원하는 키를 누르면 바뀌어요.");
             {
-                var hkEv = Event.current;
-                if (CapturingKey && hkEv.type == EventType.KeyDown && !Hotkey.IsModifier(hkEv.keyCode))
-                {
-                    if (hkEv.keyCode != KeyCode.Escape)
-                    {
-                        var nk = new Hotkey { Key = hkEv.keyCode, Ctrl = hkEv.control || hkEv.command, Shift = hkEv.shift, Alt = hkEv.alt };
-                        Main.Settings.EditorKey = nk.ToString();
-                        Main.SaveSettings();
-                    }
-                    CapturingKey = false;
-                    hkEv.Use();
-                }
-                if (GUILayout.Button(CapturingKey ? Loc.T("키를 누르세요…") : hk, CapturingKey ? pillOn : button)) CapturingKey = !CapturingKey;
+                string nk = HotkeyButton(1, Main.Settings.EditorKey, false);
+                if (!string.IsNullOrEmpty(nk)) { Main.Settings.EditorKey = nk; Main.SaveSettings(); }
             }
             EndRow();
             GUILayout.EndVertical();
@@ -391,6 +401,49 @@ namespace DMNoteKeyViewer
             }
             if (PercentRow("posx", "가로 위치", "0% = 왼쪽 끝, 100% = 오른쪽 끝. 마이너스·100% 넘게 하면 화면 밖으로 더 밀어요", ref s.PosX, -1f, 2f)) Main.SavePlacement(s.PresetFile, ov.CurrentTab);
             if (PercentRow("posy", "세로 위치", "0% = 위쪽 끝, 100% = 아래쪽 끝. 마이너스·100% 넘게 하면 화면 밖으로 더 밀어요", ref s.PosY, -1f, 2f)) Main.SavePlacement(s.PresetFile, ov.CurrentTab);
+            GUILayout.EndVertical();
+
+            // 같이 보기: 두 번째 탭 (손·발 등)
+            GUILayout.BeginVertical(section);
+            BeginRow("같이 보기", "다른 탭 하나를 같이 띄워요 (예: 손 탭 + 발 탭). 입력·카운터는 두 탭 다 따로 세요.");
+            EndRow();
+            var p = ov.CurrentPreset;
+            if (p != null)
+            {
+                GUILayout.BeginHorizontal();
+                GUILayout.Space(12);
+                if (GUILayout.Button(Loc.T("없음"), string.IsNullOrEmpty(s.SecondTab) ? segOn : segOff)) { s.SecondTab = ""; Main.SaveSettings(); ov.StartSecond(); }
+                int shownTabs = 0;
+                foreach (var t in p.Tabs)
+                {
+                    if (t.Id == ov.CurrentTab) continue;
+                    if (shownTabs > 0 && shownTabs % 5 == 0) { GUILayout.EndHorizontal(); GUILayout.BeginHorizontal(); GUILayout.Space(12); }
+                    shownTabs++;
+                    if (GUILayout.Button(string.IsNullOrEmpty(t.Name) ? t.Id : t.Name, s.SecondTab == t.Id ? segOn : segOff)) { s.SecondTab = t.Id; Main.SaveSettings(); ov.StartSecond(); }
+                }
+                GUILayout.FlexibleSpace();
+                GUILayout.EndHorizontal();
+                if (!string.IsNullOrEmpty(s.SecondTab) && s.SecondTab != ov.CurrentTab)
+                {
+                    var pl = Main.GetPlacement(s.PresetFile, s.SecondTab);
+                    float sz = pl.Size, px = pl.PosX, py = pl.PosY;
+                    if (PercentRow("size2", "같이 보기 크기", "두 번째 탭의 크기예요.", ref sz, 0.25f, 3f)) { pl.Size = sz; Main.SaveSettings(); secondRebakeAt = Time.realtimeSinceStartup + 0.4f; }
+                    if (PercentRow("posx2", "같이 보기 가로 위치", "0% = 왼쪽 끝, 100% = 오른쪽 끝", ref px, -1f, 2f)) { pl.PosX = px; Main.SaveSettings(); }
+                    if (PercentRow("posy2", "같이 보기 세로 위치", "0% = 위쪽 끝, 100% = 아래쪽 끝", ref py, -1f, 2f)) { pl.PosY = py; Main.SaveSettings(); }
+                }
+            }
+            if (secondRebakeAt > 0 && Time.realtimeSinceStartup >= secondRebakeAt) { secondRebakeAt = -1; ov.StartSecond(); }
+            GUILayout.EndVertical();
+
+            GUILayout.BeginVertical(section);
+            BeginRow("숨기기 단축키", capturing == 2 ? "바꿀 키를 누르세요 (Backspace = 안 씀, Esc = 취소)" : "누르면 키뷰어를 숨기고, 한 번 더 누르면 다시 보여요." + (Overlay.HiddenByKey ? " " + Loc.T("(지금 숨김)") : ""));
+            {
+                string nk = HotkeyButton(2, s.HideKey, true);
+                if (nk != null) { s.HideKey = nk; if (nk == "") Overlay.HiddenByKey = false; Main.SaveSettings(); }
+            }
+            EndRow();
+            if (ToggleRow("녹화 모드", "업데이트 알림 같은 모드 알림을 게임 화면에 띄우지 않아요. 녹화·방송할 때 켜 두세요.", ref s.RecordMode)) Main.SaveSettings();
+            if (ToggleRow("키 리미터", "키뷰어에 있는 키(같이 보기 탭 포함)만 얼불춤 판정에 들어가요. 게임의 키 제한 기능을 빌려 쓰고, 게임 설정은 바꾸지 않아요. 플레이 중에만 적용돼요." + (KeyLimiter.Status.Length > 0 ? " " + Loc.T(KeyLimiter.Status) : ""), ref s.KeyLimiter)) Main.SaveSettings();
             GUILayout.EndVertical();
 
             GUILayout.BeginVertical(section);

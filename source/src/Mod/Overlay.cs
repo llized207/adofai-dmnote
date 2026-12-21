@@ -217,12 +217,17 @@ namespace DMNoteKeyViewer
 
         void SaveCounts(bool force)
         {
-            if (scene == null || (!scene.Stats.Dirty && !force)) return;
+            bool d1 = scene != null && (scene.Stats.Dirty || force), d2 = scene2 != null && (scene2.Stats.Dirty || force);
+            if (!d1 && !d2) return;
             LoadCounterStore();
-            var tab = new Dictionary<string, object>();
-            foreach (var kv in scene.Stats.KeyCounts) tab[kv.Key] = (double)kv.Value;
-            counterStore[scene.Layout.TabId] = tab;
-            scene.Stats.Dirty = false;
+            foreach (var sc in new[] { d1 ? scene : null, d2 ? scene2 : null })
+            {
+                if (sc == null) continue;
+                var tab = new Dictionary<string, object>();
+                foreach (var kv in sc.Stats.KeyCounts) tab[kv.Key] = (double)kv.Value;
+                counterStore[sc.Layout.TabId] = tab;
+                sc.Stats.Dirty = false;
+            }
             string text = Json.Write(counterStore), path = CounterPath;
             // 파일 쓰기는 따로 (게임 화면이 잠깐 멈추지 않게)
             ThreadPool.QueueUserWorkItem(_ =>
@@ -248,6 +253,7 @@ namespace DMNoteKeyViewer
             AbandonWork();
             stage = Stage.Idle;
             if (scene != null) { SaveCounts(false); scene.Dispose(); scene = null; }
+            DropSecond();
             loadedPreset = null; loadedGfx = null; loadedPath = null;
             HasUnsavedEdits = false;
             StatusText = status;
@@ -620,18 +626,37 @@ namespace DMNoteKeyViewer
                 foreach (var e in events) if (InputCapture != null) InputCapture(e);
             if (events != null && scene != null)
                 foreach (var e in events) scene.Apply(e);
+            if (events != null && scene2 != null)
+                foreach (var e in events) scene2.Apply(e);
             if (scene != null) { scene.Pump(InputHook.Now); scene.Stats.Tick(InputHook.Now); } // 숨겨져 있어도 KPS 계산은 계속
-            if (scene != null && scene.HasCursors)
+            if (scene2 != null) { scene2.Pump(InputHook.Now); scene2.Stats.Tick(InputHook.Now); }
+            PumpSecond();
+            if (wasEditorOpen && !EditorWindow.IsOpen && stage == Stage.Idle) StartSecond();
+            wasEditorOpen = EditorWindow.IsOpen;
+            // 숨기기 단축키
+            if (!string.IsNullOrEmpty(settings.HideKey) && !EditorWindow.IsOpen && !SettingsUI.CapturingKey && Application.isFocused && Hotkey.Parse(settings.HideKey).DownNow())
+                HiddenByKey = !HiddenByKey;
+            // 키 리미터: 키뷰어 키만 판정에 (보이는 탭들의 키)
+            KeyLimiter.Sync(settings.KeyLimiter && scene != null, LimiterLabels());
+            if ((scene != null && scene.HasCursors) || (scene2 != null && scene2.HasCursors))
             {
                 float cdx, cdy, cu, cv;
-                if (CursorInput.Read(out cdx, out cdy, out cu, out cv)) scene.Pointer(cdx, cdy, cu, cv, InputHook.Now);
+                if (CursorInput.Read(out cdx, out cdy, out cu, out cv))
+                {
+                    if (scene != null) scene.Pointer(cdx, cdy, cu, cv, InputHook.Now);
+                    if (scene2 != null) scene2.Pointer(cdx, cdy, cu, cv, InputHook.Now);
+                }
             }
-            if (scene != null && scene.HasKnobs)
+            if ((scene != null && scene.HasKnobs) || (scene2 != null && scene2.HasKnobs))
             {
                 // 노브: 마우스 휠 (24칸 = 1바퀴, DM Note 가상 휠 축과 같게)
                 var wd = Input.mouseScrollDelta;
-                if (wd.y != 0) scene.Axis("WHEEL:VERTICAL", wd.y / 24.0, InputHook.Now);
-                if (wd.x != 0) scene.Axis("WHEEL:HORIZONTAL", wd.x / 24.0, InputHook.Now);
+                foreach (var sc in new[] { scene, scene2 })
+                {
+                    if (sc == null) continue;
+                    if (wd.y != 0) sc.Axis("WHEEL:VERTICAL", wd.y / 24.0, InputHook.Now);
+                    if (wd.x != 0) sc.Axis("WHEEL:HORIZONTAL", wd.x / 24.0, InputHook.Now);
+                }
             }
         }
 
@@ -683,12 +708,17 @@ namespace DMNoteKeyViewer
                         var pr = loadedPreset;
                         scene.KeyPressed += k => { if (SoundPlayer.Instance != null) SoundPlayer.Instance.OnKey(pr, k); };
                     }
-                    bakeCache.Prune(scene.UsedKeys, loadedGfx);
+                    {
+                        var keep = new HashSet<string>(scene.UsedKeys);
+                        if (scene2 != null) keep.UnionWith(scene2.UsedKeys);
+                        bakeCache.Prune(keep, loadedGfx);
+                    }
                     CamManager.Keep(scene.CamDevices);
                     SceneVersion++;
                     if (openEditorWhenReady) { openEditorWhenReady = false; EditorWindow.Open(); }
                     ApplyToggles();
                     if (settings.TabId != scene.Layout.TabId) { settings.TabId = scene.Layout.TabId; Main.SaveSettings(); }
+                    StartSecond();
                     Warnings.Clear();
                     Warnings.AddRange(scene.Warnings);
                     stage = Stage.Idle;
@@ -769,11 +799,78 @@ namespace DMNoteKeyViewer
 
         public void ApplyToggles()
         {
-            if (scene == null) return;
-            scene.NotesEnabled = settings.ShowNotes;
-            scene.BackgroundEnabled = settings.ShowBackground;
-            scene.NoteSpeedOverride = settings.SpeedOverride ? settings.NoteSpeed : 0f;
-            scene.KeyCountersEnabled = settings.KeyCounters;
+            foreach (var sc in new[] { scene, scene2 })
+            {
+                if (sc == null) continue;
+                sc.NotesEnabled = settings.ShowNotes;
+                sc.BackgroundEnabled = settings.ShowBackground;
+                sc.NoteSpeedOverride = settings.SpeedOverride ? settings.NoteSpeed : 0f;
+                sc.KeyCountersEnabled = settings.KeyCounters;
+            }
+        }
+
+        // ── 같이 보기 (두 번째 탭: 손·발 등) ──
+        Scene scene2;
+        Job job2;
+        bool wasEditorOpen;
+        int gen2;
+        /// <summary>숨기기 단축키로 숨겼는지 (게임 다시 켜면 보여요).</summary>
+        public static bool HiddenByKey;
+
+        public string SecondTabShown { get { return scene2 != null ? scene2.Layout.TabId : null; } }
+
+        void DropSecond()
+        {
+            gen2++;
+            job2 = null;
+            if (scene2 != null) { scene2.Dispose(); scene2 = null; }
+        }
+
+        /// <summary>두 번째 탭을 굽기 시작해요 (메인 탭이 다 된 뒤).</summary>
+        public void StartSecond()
+        {
+            string t2 = settings.SecondTab;
+            var preset = loadedPreset;
+            if (scene != null && scene2 != null) SaveCounts(false);
+            DropSecond();
+            if (EditorWindow.IsOpen) return; // 편집 중엔 안 보여요 (닫으면 다시 구워요)
+            if (string.IsNullOrEmpty(t2) || preset == null || scene == null || t2 == scene.Layout.TabId) return;
+            bool found = false;
+            foreach (var t in preset.Tabs) if (t.Id == t2) found = true;
+            if (!found) return;
+            var pl = Main.GetPlacement(settings.PresetFile, t2);
+            float sc2 = Mathf.Max(0.1f, pl.Size * Screen.height / 1080f);
+            var gfx = loadedGfx; var cache = bakeCache;
+            bool notes = settings.ShowNotes, bg = settings.ShowBackground;
+            var j = job2 = new Job();
+            new Thread(() =>
+            {
+                try { j.Scene = new Scene(preset, t2, sc2, gfx, cache) { NotesEnabled = notes, BackgroundEnabled = bg }; }
+                catch (Exception e) { j.Error = e; }
+                j.Done = true;
+            }) { IsBackground = true }.Start();
+        }
+
+        void PumpSecond()
+        {
+            var j = job2;
+            if (j == null || !j.Done || stage != Stage.Idle) return;
+            if (j.Error != null) { Main.Log("두 번째 탭을 못 만들었어요: " + j.Error.Message); job2 = null; return; }
+            if (loadedGfx != null && loadedGfx.Flush(int.MaxValue, 4) > 0) return;
+            job2 = null;
+            if (scene2 != null) scene2.Dispose();
+            scene2 = j.Scene;
+            PushCountsToScene(scene2);
+            ApplyToggles();
+        }
+
+        IEnumerable<string> LimiterLabels()
+        {
+            foreach (var sc in new[] { scene, scene2 })
+            {
+                if (sc == null) continue;
+                foreach (var k in sc.Layout.Keys) foreach (var n in k.Names) yield return n;
+            }
         }
 
         readonly SceneRenderer renderer = new SceneRenderer();
@@ -789,8 +886,8 @@ namespace DMNoteKeyViewer
 
         void OnGUI()
         {
-            Updater.DrawToast();
-            if (scene == null || !settings.Visible) return;
+            if (!settings.RecordMode) Updater.DrawToast();
+            if (scene == null || !settings.Visible || (HiddenByKey && !EditorWindow.IsOpen)) return;
             if (Event.current.type != EventType.Repaint) return;
             // 편집 중에는 '플레이 중에만'이어도 보여줘요 (바꾼 내용을 바로 확인)
             if (settings.PlayOnly && !EditorWindow.IsOpen && !GameState.IsPlaying()) return;
@@ -806,6 +903,16 @@ namespace DMNoteKeyViewer
             renderer.UseGL = settings.FastDraw;
             long pt = Perf.Now();
             renderer.Draw(scene, InputHook.Now, ox - scene.BoundsX * s, oy - scene.BoundsY * s, s, Mathf.Clamp01(settings.Opacity));
+            if (scene2 != null && !EditorWindow.IsOpen)
+            {
+                // 두 번째 탭: 자기 위치·크기 (설정의 '같이 보기')
+                var pl = Main.GetPlacement(settings.PresetFile, scene2.Layout.TabId);
+                float s2 = Mathf.Max(0.1f, pl.Size * Screen.height / 1080f);
+                float bw2 = scene2.BoundsW * s2, bh2 = scene2.BoundsH * s2;
+                float ox2 = mg + Place(pl.PosX, Screen.width - 2 * mg, bw2);
+                float oy2 = mg + Place(pl.PosY, Screen.height - 2 * mg, bh2);
+                renderer.Draw(scene2, InputHook.Now, ox2 - scene2.BoundsX * s2, oy2 - scene2.BoundsY * s2, s2, Mathf.Clamp01(settings.Opacity));
+            }
             Perf.Add(pt);
             Perf.DrawCalls = renderer.LastDrawCalls;
             GUI.depth = depth;
@@ -827,6 +934,7 @@ namespace DMNoteKeyViewer
             generation++;
             if (scene != null) scene.Dispose();
             scene = null;
+            DropSecond();
             if (input != null) input.Dispose();
             input = null;
             if (Instance == this) Instance = null;
