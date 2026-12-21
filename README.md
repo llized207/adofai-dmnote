@@ -6,8 +6,14 @@ DM Note에서 내보낸 키뷰어 프리셋(.json)을 읽어서 게임 화면 �
 
 제작: 라이즈 llized · 문의: [디스코드](https://discord.com/users/1096652567515254795)
 
+## ⬇️ 다운로드
+
+### **[DMNoteKeyViewer.zip 받기 (클릭)](https://github.com/llized207/adofai-keyviewer/raw/main/DMNoteKeyViewer.zip)**
+
+누르면 바로 최신 버전 zip이 받아져요.
+
 ## 설치
-1. `DMNoteKeyViewer.zip`을 받아요.
+1. 위의 **[DMNoteKeyViewer.zip 받기](https://github.com/llized207/adofai-keyviewer/raw/main/DMNoteKeyViewer.zip)** 를 눌러 zip을 받아요.
 2. UMM 설치 프로그램의 Mods 탭에 끌어다 놓거나, 압축을 풀어 게임 폴더 `Mods\DMNoteKeyViewer\`에 넣어요.
 3. 한 번 설치한 뒤에는 게임을 켤 때 자동으로 새 버전을 받아요.
 
