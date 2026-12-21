@@ -137,7 +137,22 @@ namespace DMNoteKeyViewer
             }
 
             // 외곽선: 상자 안쪽으로 두께만큼 (DM Note 키 테두리와 같이), 안팎 가장자리 1px 옅게
-            if (st.BorderW > 0.01f && st.BorderColor.A > 0.001f)
+            if (st.BorderW > 0.01f && st.BorderGradient != null)
+            {
+                // 그라데이션 외곽선: 점마다 그 자리 색 (각도는 키 테두리와 같은 규칙)
+                const float F = 0.5f;
+                float bw = Mathf.Min(st.BorderW * s, Mathf.Min(w, h) / 2);
+                tGrad = st.BorderGradient; tOpacity = opacity;
+                List<Vector2> a = ringA, b = ringB, c2 = ringC, d2 = ringD;
+                Rounded(a, w, h, r, F);
+                Rounded(b, w, h, r, -F);
+                Rounded(c2, w, h, r, -bw + F);
+                Rounded(d2, w, h, r, -bw - F);
+                RingG(white, b, a, 1f, 0f, clip);
+                if (bw > 2 * F) RingG(white, c2, b, 1f, 1f, clip);
+                RingG(white, c2, d2, 1f, 0f, clip);
+            }
+            else if (st.BorderW > 0.01f && st.BorderColor.A > 0.001f)
             {
                 const float F = 0.5f;
                 float bw = Mathf.Min(st.BorderW * s, Mathf.Min(w, h) / 2);
@@ -172,6 +187,30 @@ namespace DMNoteKeyViewer
         }
 
         static Vector2 UV(Vector2 p, bool video) { return video ? VUV(p) : Vector2.zero; }
+
+        static DMNoteKeyViewer.Core.Gradient tGrad; static float tOpacity;
+
+        /// <summary>상자 안 점의 그라데이션 색 × k (가장자리 옅게).</summary>
+        static Color GC(Vector2 p, float k)
+        {
+            var c = tGrad.At(p.x, p.y, tW, tH).ToStraight();
+            return new Color(c.R, c.G, c.B, c.A * tOpacity * k);
+        }
+
+        static void RingG(Texture tex, List<Vector2> inner, List<Vector2> outer, float ki, float ko, Rect clip)
+        {
+            int n = Math.Min(inner.Count, outer.Count);
+            for (int i = 0; i < n; i++)
+            {
+                int j = (i + 1) % n;
+                poly.Clear();
+                poly.Add(new V { P = T(inner[i]), C = GC(inner[i], ki) });
+                poly.Add(new V { P = T(outer[i]), C = GC(outer[i], ko) });
+                poly.Add(new V { P = T(outer[j]), C = GC(outer[j], ko) });
+                poly.Add(new V { P = T(inner[j]), C = GC(inner[j], ki) });
+                Fan(tex, poly, clip);
+            }
+        }
 
         static void Ring(Texture tex, List<Vector2> inner, List<Vector2> outer, Color ci, Color co, bool video, Rect clip)
         {

@@ -177,6 +177,7 @@ namespace DMNoteKeyViewer.Core
             public bool FlipX, FlipY;
             public float Radius, BorderW;            // 라운딩·외곽선 (px)
             public RGBA BorderColor = RGBA.White;
+            public Gradient BorderGradient;          // 있으면 외곽선을 그라데이션으로
             public ShadowSpec Shadow;
         }
 
@@ -655,6 +656,8 @@ namespace DMNoteKeyViewer.Core
                         Radius = Math.Max(0, J.Num(raw, "radius", 0)), BorderW = Math.Max(0, J.Num(raw, "borderWidth", 0)),
                         BorderColor = Css.ParseOr(J.Str(raw, "borderColor"), RGBA.White),
                     };
+                    var cbg = Gradient.Parse(J.Raw(raw, "borderGradient"));
+                    if (cbg != null && cbg.Stops.Count >= 2) cv.BorderGradient = cbg;
                     bool shSpec;
                     cv.Shadow = KeyStyle.ParseShadow(J.Raw(raw, "shadow"), out shSpec);
                     if (cv.CropL + cv.CropR > 0.95f) cv.CropR = 0.95f - cv.CropL;

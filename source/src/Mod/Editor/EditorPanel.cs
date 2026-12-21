@@ -575,8 +575,9 @@ namespace DMNoteKeyViewer
             g.Rows.Add(Num("cbw", "외곽선 두께", "borderWidth", 0, "px", el, 0, 50));
             g.Rows.Add(new Row
             {
-                Kind = RK.ColorRow, Label = "외곽선 색",
-                Acc = _ => CAcc.Custom(() => Css.ParseOr(J.Str(el, "borderColor"), RGBA.White), bcol => { el["borderColor"] = ColorString(bcol); if (J.Num(el, "borderWidth", 0) <= 0) el["borderWidth"] = 2.0; Changed(); }),
+                Kind = RK.ColorRow, Label = "외곽선 색", Overlay = true,
+                // 단색 또는 그라데이션 (borderGradient). 두께가 0이면 2px로 켜요
+                Acc = _ => new CAcc(el, "borderColor", "borderGradient", RGBA.White, null, null, null) { OnChanged = () => { if (J.Num(el, "borderWidth", 0) <= 0) el["borderWidth"] = 2.0; } },
             });
             cards.Add(g);
             Func<Dictionary<string, object>> sh = () =>
