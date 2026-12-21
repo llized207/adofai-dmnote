@@ -20,7 +20,10 @@ namespace DMNoteKeyViewer.Core
     public static class KeyBaker
     {
         /// <summary>키 면 한 상태를 구워요 (그림자·배경·이미지·테두리. 글자는 Unity에서 따로).</summary>
-        public static Baked Bake(FaceStyle f, float w, float h, float scale, Img image)
+        public static Baked Bake(FaceStyle f, float w, float h, float scale, Img image) { return Bake(f, w, h, scale, image, 0); }
+
+        /// <summary>part: 0 전부, 1 그림자만, 2 그림자 빼고 (자리·크기는 셋 다 같아요 → 그룹 그림자용).</summary>
+        public static Baked Bake(FaceStyle f, float w, float h, float scale, Img image, int part)
         {
             if (f.Invisible) return null;
             float pad = 1f / scale * 2f;
@@ -50,13 +53,13 @@ namespace DMNoteKeyViewer.Core
                     float covOuter = Sdf.Cov(dOuter);
 
                     // 1. 그림자 (요소 바깥에만)
-                    if (f.Shadow != null && covOuter < 1f)
+                    if (f.Shadow != null && covOuter < 1f && part != 2)
                     {
                         float ds = Sdf.RoundRect(x - f.Shadow.OffsetX, y - f.Shadow.OffsetY, 0, 0, w, h, r) * scale;
                         float sc = Sdf.Blurred(ds, f.Shadow.Blur * 0.5f * scale) * (1f - covOuter);
                         if (sc > 0) cv.Over(px, py, f.Shadow.Gradient != null ? f.Shadow.At(x - f.Shadow.OffsetX, y - f.Shadow.OffsetY, w, h) : PRGBA.From(f.Shadow.Color), sc);
                     }
-                    if (covOuter <= 0) continue;
+                    if (covOuter <= 0 || part == 1) continue;
 
                     float covInner = bw > 0
                         ? Sdf.Cov(Sdf.RoundRect(x, y, bw, bw, iw, ih, ir) * scale)

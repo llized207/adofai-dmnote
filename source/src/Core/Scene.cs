@@ -115,6 +115,9 @@ namespace DMNoteKeyViewer.Core
             public GraphState Graph;
             public KnobState Knob;
             public CursorState Cursor;
+            // 그룹 그림자: 그림자만 따로 (그룹 요소들의 그림자를 먼저 다 그리고 면을 그 위에)
+            public Baked IdleShadow, ActiveShadow;
+            public object IdleShadowTex, ActiveShadowTex;
             public RGBA KnobIdleInd, KnobActiveInd;
             public string StatType;
             public string Label;          // 표시할 이름 (키: 표시명, 칸: KPS/Total…)
@@ -162,6 +165,7 @@ namespace DMNoteKeyViewer.Core
         {
             public float Z;
             public int Kind, Order;
+            public string Group;       // 그림자를 같이 쓰는 그룹 (없으면 null)
             public KeyVis Key;
             public SpriteVis Sprite;
             public CamVis Cam;
@@ -179,7 +183,12 @@ namespace DMNoteKeyViewer.Core
             public RGBA BorderColor = RGBA.White;
             public Gradient BorderGradient;          // 있으면 외곽선을 그라데이션으로
             public ShadowSpec Shadow;
+            public CamPart ShadowOnly, BodyOnly;
+            public Dictionary<string, object> Raw;
         }
+
+        /// <summary>캠 일부만 그리기 (그룹 그림자): Part 1 그림자만, 2 그림자 빼고.</summary>
+        public sealed class CamPart { public CamVis Cam; public int Part; }
 
         readonly List<CamVis> cams = new List<CamVis>();
         /// <summary>이 장면이 쓰는 캠 장치 이름 ("" = 기본 캠).</summary>
@@ -230,17 +239,19 @@ namespace DMNoteKeyViewer.Core
         }
 
         /// <summary>키 모양을 굽고 (이미지가 움직이면 프레임마다) 올려요.</summary>
-        void BakeFace(FaceStyle face, KeyElement k, Img img, out Baked baked, out object tex, out Anim anim)
+        void BakeFace(FaceStyle face, KeyElement k, Img img, out Baked baked, out object tex, out Anim anim) { BakeFace(face, k, img, out baked, out tex, out anim, 0); }
+
+        void BakeFace(FaceStyle face, KeyElement k, Img img, out Baked baked, out object tex, out Anim anim, int part)
         {
             anim = null;
-            baked = KeyBaker.Bake(face, k.W, k.H, Scale, img);
+            baked = KeyBaker.Bake(face, k.W, k.H, Scale, img, part);
             tex = baked != null ? Up(baked.Canvas) : null;
             if (baked == null || img == null || !img.Animated) return;
             anim = new Anim { Tex = new object[img.Frames.Length], Delays = img.Delays, Total = img.TotalMs };
             anim.Tex[0] = tex;
             for (int i = 1; i < img.Frames.Length; i++)
             {
-                var b = KeyBaker.Bake(face, k.W, k.H, Scale, img.Frames[i]);
+                var b = KeyBaker.Bake(face, k.W, k.H, Scale, img.Frames[i], part);
                 anim.Tex[i] = b != null ? Up(b.Canvas) : tex;
             }
         }
@@ -646,7 +657,7 @@ namespace DMNoteKeyViewer.Core
                     if (raw == null || J.Bool(raw, "hidden", false)) continue;
                     var cv = new CamVis
                     {
-                        Order = i,
+                        Order = i, Raw = raw,
                         X = J.Num(raw, "dx", 0) - Layout.OffsetX, Y = J.Num(raw, "dy", 0) - Layout.OffsetY,
                         W = J.Num(raw, "width", 320), H = J.Num(raw, "height", 180),
                         Rotation = J.Num(raw, "rotation", 0), Z = J.Num(raw, "zIndex", 0),
@@ -688,7 +699,115 @@ namespace DMNoteKeyViewer.Core
                 return c != 0 ? c : a.Order.CompareTo(b.Order);
             });
 
+            SetupGroupShadows(preset, decode);
             ComputeBounds();
+        }
+
+        readonly Dictionary<string, List<Elem>> groupMembers = new Dictionary<string, List<Elem>>();
+        readonly HashSet<string> groupShadowDone = new HashSet<string>();
+
+        /// <summary>그룹 요소 하나의 그림자만.</summary>
+        void AddShadowOnly(Elem el, double now, List<DrawCmd> cmds)
+        {
+            if (el.Cam != null)
+            {
+                if (el.Cam.Shadow == null) return;
+                AddCam(el.Cam, cmds, el.Cam.ShadowOnly);
+                return;
+            }
+            var v = el.Key;
+            if (v == null) return;
+            var k = v.Key;
+            bool pr; float rot = k.Rotation;
+            if (v.Knob != null)
+            {
+                pr = PressVisible && v.Knob.Active(now);
+                if (PressVisible) rot += (float)(v.Knob.Angle(now) % 360.0);
+            }
+            else pr = v.Pressed && PressVisible;
+            var b = pr ? v.ActiveShadow : v.IdleShadow;
+            var tex = pr ? v.ActiveShadowTex : v.IdleShadowTex;
+            if (b == null || tex == null) return;
+            cmds.Add(Tex(tex, k.X - b.PadX, k.Y - b.PadY, b.DrawW, b.DrawH, RGBA.White, rot, k.X + k.W / 2f, k.Y + k.H / 2f));
+        }
+
+        /// <summary>편집 중 끌기·회전 미리보기 오프셋 (그 요소가 끌리고 있으면).</summary>
+        void ApplyOff(Elem el, int before, List<DrawCmd> cmds)
+        {
+            if (OffKind < 0 && OffMany == null) return;
+            int kind = el.Cam != null ? 3 : el.Sprite != null ? 2 : el.Key.ElemKind != 0 ? el.Key.ElemKind : (el.Key.IsStat ? 1 : 0);
+            int idx = el.Cam != null ? el.Cam.Order : el.Sprite != null ? el.Sprite.Rt.Def.Order : el.Key.Key.Index;
+            if (!((kind == OffKind && idx == OffIndex) || (OffMany != null && OffMany.Contains(kind * 1000000 + idx)))) return;
+            for (int i = before; i < cmds.Count; i++)
+            {
+                var c = cmds[i];
+                if (c.Affine) { c.E += OffX; c.F += OffY; }
+                else { c.X += OffX; c.Y += OffY; c.PivotX += OffX; c.PivotY += OffY; }
+                if (OffRot != 0) RotateCmd(ref c);
+                cmds[i] = c;
+            }
+        }
+
+        sealed class SplitBake { public Baked Body, Shadow; public object BodyTex, ShadowTex; public Anim BodyAnim; }
+
+        /// <summary>
+        /// 레이어 그룹(layerGroups[탭] + 요소 groupId)으로 묶인 요소들은 그림자를 그룹 바깥에만:
+        /// 그림자를 따로 구워 두고, 그리는 쪽이 그룹 그림자를 먼저 다 그린 뒤 면을 그 위에 그려요.
+        /// </summary>
+        void SetupGroupShadows(Preset preset, Func<EmbeddedResource, Img> decode)
+        {
+            var defs = J.Arr(J.Obj(preset.Root, "layerGroups"), Layout.TabId);
+            if (defs == null || defs.Count == 0) return;
+            var ids = new HashSet<string>();
+            foreach (var d in defs) { string id = J.Str(d, "id"); if (!string.IsNullOrEmpty(id)) ids.Add(id); }
+            var count = new Dictionary<string, int>();
+            foreach (var el in elems)
+            {
+                var raw = el.Key != null ? el.Key.Key.Raw : el.Cam != null ? el.Cam.Raw : null;
+                string g = J.Str(raw, "groupId");
+                if (string.IsNullOrEmpty(g) || !ids.Contains(g)) continue;
+                el.Group = g;
+                int n; count.TryGetValue(g, out n); count[g] = n + 1;
+            }
+            foreach (var el in elems)
+            {
+                if (el.Group == null) continue;
+                if (count[el.Group] < 2) { el.Group = null; continue; }
+                List<Elem> gl;
+                if (!groupMembers.TryGetValue(el.Group, out gl)) groupMembers[el.Group] = gl = new List<Elem>();
+                gl.Add(el);
+                if (el.Cam != null)
+                {
+                    el.Cam.ShadowOnly = new CamPart { Cam = el.Cam, Part = 1 };
+                    el.Cam.BodyOnly = new CamPart { Cam = el.Cam, Part = 2 };
+                    continue;
+                }
+                var v = el.Key;
+                if (v == null) continue;
+                bool same = ReferenceEquals(v.IdleFace, v.ActiveFace);
+                SplitState(v, false, decode);
+                if (same) { v.Active = v.Idle; v.ActiveTex = v.IdleTex; v.ActiveAnim = v.IdleAnim; v.ActiveShadow = v.IdleShadow; v.ActiveShadowTex = v.IdleShadowTex; }
+                else SplitState(v, true, decode);
+            }
+        }
+
+        void SplitState(KeyVis v, bool active, Func<EmbeddedResource, Img> decode)
+        {
+            var face = active ? v.ActiveFace : v.IdleFace;
+            if (face == null || face.Shadow == null || face.Invisible) return;
+            var k = v.Key;
+            string key = "split|" + v.ElemKind + "|" + StyleKey(k.Raw, false) + "|" + k.W + "x" + k.H + "|" + (active ? 1 : 0);
+            var kk = k;
+            var sb = Cached(key, () =>
+            {
+                var r = new SplitBake();
+                BakeFace(face, kk, decode(face.Image), out r.Body, out r.BodyTex, out r.BodyAnim, 2);
+                r.Shadow = KeyBaker.Bake(face, kk.W, kk.H, Scale, null, 1);
+                r.ShadowTex = r.Shadow != null ? Up(r.Shadow.Canvas) : null;
+                return r;
+            });
+            if (active) { v.Active = sb.Body; v.ActiveTex = sb.BodyTex; v.ActiveAnim = sb.BodyAnim; v.ActiveShadow = sb.Shadow; v.ActiveShadowTex = sb.ShadowTex; }
+            else { v.Idle = sb.Body; v.IdleTex = sb.BodyTex; v.IdleAnim = sb.BodyAnim; v.IdleShadow = sb.Shadow; v.IdleShadowTex = sb.ShadowTex; }
         }
 
         static float Clamp01(float v) { return v < 0 ? 0 : v > 0.9f ? 0.9f : v; }
@@ -965,25 +1084,24 @@ namespace DMNoteKeyViewer.Core
             float speed = NoteSpeedOverride > 0 ? NoteSpeedOverride : NoteCfg.Speed;
             if (NotesEnabled) DrawNoteGroup(-1, now, speed, cmds);
             // 2. 키·스프라이트 (zIndex 순), 사이사이 그 자리의 노트
+            if (groupShadowDone.Count > 0) groupShadowDone.Clear();
             for (int ei = 0; ei < elems.Count; ei++)
             {
                 var el = elems[ei];
+                // 그룹: 맨 아래 요소 차례에 그룹 그림자를 먼저 다 그려요 (요소 사이엔 그림자가 안 보이게)
+                if (el.Group != null && groupShadowDone.Add(el.Group))
+                {
+                    var gl = groupMembers[el.Group];
+                    for (int gi = 0; gi < gl.Count; gi++)
+                    {
+                        int b0 = cmds.Count;
+                        AddShadowOnly(gl[gi], now, cmds);
+                        ApplyOff(gl[gi], b0, cmds);
+                    }
+                }
                 int before = cmds.Count;
                 BuildElement(el, now, cmds);
-                if (OffKind >= 0 || OffMany != null)
-                {
-                    int kind = el.Cam != null ? 3 : el.Sprite != null ? 2 : el.Key.ElemKind != 0 ? el.Key.ElemKind : (el.Key.IsStat ? 1 : 0);
-                    int idx = el.Cam != null ? el.Cam.Order : el.Sprite != null ? el.Sprite.Rt.Def.Order : el.Key.Key.Index;
-                    if ((kind == OffKind && idx == OffIndex) || (OffMany != null && OffMany.Contains(kind * 1000000 + idx)))
-                        for (int i = before; i < cmds.Count; i++)
-                        {
-                            var c = cmds[i];
-                            if (c.Affine) { c.E += OffX; c.F += OffY; }
-                            else { c.X += OffX; c.Y += OffY; c.PivotX += OffX; c.PivotY += OffY; }
-                            if (OffRot != 0) RotateCmd(ref c);
-                            cmds[i] = c;
-                        }
-                }
+                ApplyOff(el, before, cmds);
                 if (NotesEnabled && el.Sprite != null) DrawNoteGroup(ei, now, speed, cmds);
             }
         }
@@ -1285,14 +1403,16 @@ namespace DMNoteKeyViewer.Core
         }
 
         /// <summary>캠: 자르기·반전은 텍스처 좌표로 (그리는 쪽이 CamRef를 실제 영상으로 바꿔요).</summary>
-        void AddCam(CamVis cv, List<DrawCmd> cmds)
+        void AddCam(CamVis cv, List<DrawCmd> cmds) { AddCam(cv, cmds, cv.BodyOnly); }
+
+        void AddCam(CamVis cv, List<DrawCmd> cmds, CamPart part)
         {
             var c = Tex(cv.Ref, cv.X, cv.Y, cv.W, cv.H, RGBA.White, cv.Rotation, cv.X + cv.W / 2f, cv.Y + cv.H / 2f);
             c.U = cv.CropL; c.UW = 1 - cv.CropL - cv.CropR;
             c.V = cv.CropB; c.VH = 1 - cv.CropT - cv.CropB; // 텍스처 v는 아래가 0
             if (cv.FlipX) { c.U += c.UW; c.UW = -c.UW; }
             if (cv.FlipY) { c.V += c.VH; c.VH = -c.VH; }
-            c.Extra = cv;
+            c.Extra = part != null ? (object)part : cv;
             cmds.Add(c);
         }
 

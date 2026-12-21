@@ -81,7 +81,10 @@ namespace DMNoteKeyViewer
         /// <summary>
         /// box: 화면 좌표 상자 (회전 전), rot: 가운데 기준 회전(도), s: 배율(그림자·외곽선 px → 화면), uv: 영상 좌표 (cover 반영).
         /// </summary>
-        public static void Draw(Texture video, Rect box, float rot, float s, Rect uv, Scene.CamVis st, float opacity, Rect clip)
+        public static void Draw(Texture video, Rect box, float rot, float s, Rect uv, Scene.CamVis st, float opacity, Rect clip) { Draw(video, box, rot, s, uv, st, opacity, clip, 0); }
+
+        /// <summary>part: 0 전부, 1 그림자만, 2 그림자 빼고 (그룹 그림자).</summary>
+        public static void Draw(Texture video, Rect box, float rot, float s, Rect uv, Scene.CamVis st, float opacity, Rect clip, int part)
         {
             var center = box.center;
             float rad = rot * Mathf.Deg2Rad, cs = Mathf.Cos(rad), sn = Mathf.Sin(rad);
@@ -93,7 +96,7 @@ namespace DMNoteKeyViewer
             var zero = Vector2.zero;
 
             // 그림자: 안쪽은 진하게, 흐림만큼 바깥으로 옅어지는 띠
-            if (st.Shadow != null && (st.Shadow.Color.A > 0.001f || st.Shadow.Gradient != null))
+            if (part != 2 && st.Shadow != null && (st.Shadow.Color.A > 0.001f || st.Shadow.Gradient != null))
             {
                 var sh = st.Shadow;
                 var off = new Vector2(sh.OffsetX * s, sh.OffsetY * s);
@@ -137,6 +140,7 @@ namespace DMNoteKeyViewer
                 }
             }
 
+            if (part == 1) return;
             // 영상: 안쪽은 그대로, 가장자리 1px은 옅어지게 (계단 현상 줄이기)
             if (video != null)
             {

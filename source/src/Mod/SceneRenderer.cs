@@ -276,6 +276,14 @@ namespace DMNoteKeyViewer
             return uv;
         }
 
+        static bool CamOf(object extra, out Scene.CamVis cv, out int part)
+        {
+            var p = extra as Scene.CamPart;
+            if (p != null) { cv = p.Cam; part = p.Part; return true; }
+            cv = extra as Scene.CamVis; part = 0;
+            return cv != null;
+        }
+
         static Vector2 Aff(DrawCmd c, float u, float v, float bx, float by, float s)
         {
             return new Vector2(bx + (c.A * u + c.B * v + c.E) * s, by + (c.C * u + c.D * v + c.F) * s);
@@ -324,10 +332,11 @@ namespace DMNoteKeyViewer
                 }
                 var mesh = c.Extra as TriMesh;
                 if (mesh != null) { GlMesh(tx, mesh, c, baseX, baseY, s, opacity); return true; }
-                if (c.Tex is CamRef && c.Extra is Scene.CamVis)
+                Scene.CamVis camv; int camPart;
+                if (c.Tex is CamRef && CamOf(c.Extra, out camv, out camPart))
                 {
                     uv = CoverUV(uv, tx, c.W, c.H);
-                    CamDraw.Draw(tx, new Rect(rect.x + ScreenOffset.x, rect.y + ScreenOffset.y, rect.width, rect.height), c.Rotation, s, uv, (Scene.CamVis)c.Extra, opacity, ScreenClip);
+                    CamDraw.Draw(tx, new Rect(rect.x + ScreenOffset.x, rect.y + ScreenOffset.y, rect.width, rect.height), c.Rotation, s, uv, camv, opacity, ScreenClip, camPart);
                     return true;
                 }
                 bool rot = c.Rotation != 0;
@@ -402,6 +411,8 @@ namespace DMNoteKeyViewer
                         var ht = TexOf(c.Tex);
                         if (ht == null && c.Tex is CamRef && EditorView)
                         {
+                            var cpp = c.Extra as Scene.CamPart;
+                            if (cpp != null && cpp.Part == 1) continue; // 그림자 몫은 자리 표시 안 해요
                             // 편집 창: 캠이 없거나 아직 켜지는 중이면 자리 표시
                             GUI.color = new Color(0.16f, 0.16f, 0.18f, 0.9f * opacity);
                             GUI.DrawTexture(rect, Texture2D.whiteTexture);
@@ -414,12 +425,13 @@ namespace DMNoteKeyViewer
                         if (ht == null) continue;
                         GUI.color = new Color(c.Tint.R, c.Tint.G, c.Tint.B, c.Tint.A * opacity);
                         var huv = new Rect(c.U, c.V, c.UW, c.VH);
-                        if (c.Tex is CamRef && c.Extra is Scene.CamVis && GlBatch.Begin())
+                        Scene.CamVis camv2; int camPart2;
+                        if (c.Tex is CamRef && CamOf(c.Extra, out camv2, out camPart2) && GlBatch.Begin())
                         {
                             // 캠: 둥근 모서리·그림자·외곽선은 GL로 (회전도 직접)
                             huv = CoverUV(huv, ht, c.W, c.H);
                             var r0 = new Rect(baseX + c.X * s + ScreenOffset.x, baseY + c.Y * s + ScreenOffset.y, c.W * s, c.H * s);
-                            CamDraw.Draw(ht, r0, c.Rotation, s, huv, (Scene.CamVis)c.Extra, opacity, ScreenClip);
+                            CamDraw.Draw(ht, r0, c.Rotation, s, huv, camv2, opacity, ScreenClip, camPart2);
                             GlBatch.End();
                             continue;
                         }
