@@ -276,7 +276,6 @@ namespace DMNoteKeyViewer
         }
 
         static string deleteAsk, pendingAsk, pendingDelete;
-        static string tabAsk, pendingTabAsk, pendingTabDelete;
 
         static void DeletePreset(string f, Settings s, Overlay ov)
         {
@@ -343,58 +342,7 @@ namespace DMNoteKeyViewer
             }
             GUILayout.EndVertical();
 
-            var p = ov.CurrentPreset;
-            if (p != null && p.Tabs.Count > 0)
-            {
-                GUILayout.BeginVertical(section);
-                BeginRow("탭", "프리셋 안의 키 배열 중 하나를 골라요. 오른쪽 클릭하면 삭제할 수 있어요.");
-                EndRow();
-                GUILayout.BeginHorizontal();
-                int col = 0;
-                var ev2 = Event.current;
-                if (ev2.type == EventType.Layout)
-                {
-                    if (pendingTabDelete != null)
-                    {
-                        string id = pendingTabDelete, err;
-                        pendingTabDelete = null; tabAsk = null;
-                        ov.SetStatus(ov.DeleteTab(id, out err) ? Loc.T("탭을 삭제하고 프리셋을 저장했어요") : Loc.F("탭을 삭제하지 못했어요: {0}", err));
-                    }
-                    if (pendingTabAsk != null) { tabAsk = pendingTabAsk == "" ? null : pendingTabAsk; pendingTabAsk = null; }
-                }
-                string askName = null;
-                foreach (var t in p.Tabs)
-                {
-                    bool sel = t.Id == ov.CurrentTab;
-                    var st = sel ? listOn : listOff;
-                    var r = GUILayoutUtility.GetRect(new GUIContent(t.Name), st, GUILayout.MinWidth(90));
-                    // 오른쪽 클릭 → 삭제 확인
-                    if ((ev2.type == EventType.MouseDown || ev2.type == EventType.ContextClick) && ev2.button == 1 && r.Contains(ev2.mousePosition))
-                    {
-                        pendingTabAsk = t.Id;
-                        ev2.Use();
-                    }
-                    if (GUI.Button(r, t.Name, st) && ev2.button == 0 && !sel)
-                    {
-                        s.TabId = t.Id;
-                        Main.SaveSettings();
-                        ov.Rebake();
-                    }
-                    if (t.Id == tabAsk) askName = t.Name;
-                    if (++col % 5 == 0) { GUILayout.FlexibleSpace(); GUILayout.EndHorizontal(); GUILayout.BeginHorizontal(); }
-                }
-                GUILayout.FlexibleSpace();
-                GUILayout.EndHorizontal();
-                if (tabAsk != null)
-                {
-                    GUILayout.BeginHorizontal();
-                    GUILayout.Label(Loc.F("'{0}' 탭을 프리셋에서 삭제할까요? (파일에 바로 저장, .bak 백업이 남아요)", askName ?? tabAsk), rowDesc);
-                    if (GUILayout.Button(Loc.T("삭제"), button, GUILayout.Width(70))) pendingTabDelete = tabAsk;
-                    if (GUILayout.Button(Loc.T("취소"), button, GUILayout.Width(70))) pendingTabAsk = "";
-                    GUILayout.EndHorizontal();
-                }
-                GUILayout.EndVertical();
-            }
+            // 탭 고르기·삭제는 편집 창에서 해요 (설정 화면의 탭 목록은 뺐어요)
 
             GUILayout.BeginVertical(section);
             string hk = Hotkey.Parse(Main.Settings.EditorKey).ToString();
