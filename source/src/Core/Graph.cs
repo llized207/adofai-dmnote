@@ -15,10 +15,13 @@ namespace DMNoteKeyViewer.Core
     /// </summary>
     public sealed class TriMesh
     {
-        public readonly List<float> Pos = new List<float>(); // x, y, x, y, ...
-        public readonly List<RGBA> Col = new List<RGBA>();
-        public int Count { get { return Col.Count; } }
-        public void Clear() { Pos.Clear(); Col.Clear(); }
+        // 배열로 (List.Add보다 빨라요). 꼭짓점 i: (Pos[2i], Pos[2i+1]), Col[i]
+        public float[] Pos = new float[192];
+        public RGBA[] Col = new RGBA[96];
+        public int Count;
+        /// <summary>모양이 바뀔 때마다 올라가요 (그리는 쪽 캐시용).</summary>
+        public int Version;
+        public void Clear() { Count = 0; Version++; }
 
         // 상자 밖은 잘라요 (overflow: hidden)
         public float ClipW, ClipH;
@@ -47,7 +50,15 @@ namespace DMNoteKeyViewer.Core
             for (int i = 1; i + 1 < n; i++) { Add(ax[0], ay[0], ac[0]); Add(ax[i], ay[i], ac[i]); Add(ax[i + 1], ay[i + 1], ac[i + 1]); }
         }
 
-        void Add(float x, float y, RGBA c) { Pos.Add(x); Pos.Add(y); Col.Add(c); }
+        void Add(float x, float y, RGBA c)
+        {
+            if (Count >= Col.Length)
+            {
+                Array.Resize(ref Col, Col.Length * 2);
+                Array.Resize(ref Pos, Col.Length * 2);
+            }
+            Pos[2 * Count] = x; Pos[2 * Count + 1] = y; Col[Count] = c; Count++;
+        }
 
         // edge: 0 x>=v, 1 x<=v, 2 y>=v, 3 y<=v
         static int ClipEdge(float[] sx, float[] sy, RGBA[] sc, int n, float[] dx, float[] dy, RGBA[] dc, int edge, float v)
@@ -108,6 +119,10 @@ namespace DMNoteKeyViewer.Core
         double nextTick = -1, animT0 = -10;
         int maxVal = 1; long sum; int cnt; int avg;
         public readonly TriMesh Mesh = new TriMesh();
+        /// <summary>평균 점선 (평균이 바뀔 때만 다시 만들어요).</summary>
+        public readonly TriMesh AvgMesh = new TriMesh();
+        bool dirty = true, animating;
+        float bw = -1, bh = -1, bf = -1; int bmode = -1; float lastAvgY = float.NaN, lastAvgW = -1;
 
         static readonly float[] Preview = { 8, 10, 11, 13, 12, 14, 15, 16, 14, 13, 12, 14, 15, 14, 14 };
 
@@ -157,58 +172,92 @@ namespace DMNoteKeyViewer.Core
             if (guard >= 50) nextTick = now + TickSec;
             if (changed)
             {
+                // 값이 하나도 안 바뀌었으면 (쉬는 중: 전부 0) 다시 그리지 않아요
+                bool same = !animating;
+                if (same) for (int i = 0; i < hist.Length; i++) if (hist[i] != cur[i]) { same = false; break; }
+                if (same) return;
                 Array.Copy(cur, start, cur.Length);
                 animT0 = now;
+                animating = true;
+                dirty = true;
             }
-            if (!Animate) { Array.Copy(hist, cur, cur.Length); return; }
+            if (!animating) return;
+            if (!Animate) { Array.Copy(hist, cur, cur.Length); animating = false; dirty = true; return; }
             double p = Math.Min(1.0, (now - animT0) / AnimSec);
             float e = (float)(1 - (1 - p) * (1 - p) * (1 - p));
             for (int i = 0; i < cur.Length; i++) cur[i] = start[i] + (hist[i] - start[i]) * e;
+            if (p >= 1) animating = false;
+            dirty = true;
         }
 
         /// <summary>
         /// 그리기. w·h = 테두리 안쪽 크기, feather = 1화면 px (원래 px 단위, 선 가장자리 부드럽게).
         /// preview면 편집 화면용 고정 기록.
         /// </summary>
-        public void Build(float w, float h, float feather, bool preview)
+        double lastBuild = -10;
+
+        public void Build(float w, float h, float feather, bool preview) { Build(w, h, feather, preview, double.MaxValue); }
+
+        /// <summary>now: 애니메이션 중에는 1/90초에 한 번만 다시 만들어요 (눈으로는 차이 없음).</summary>
+        public void Build(float w, float h, float feather, bool preview, double now)
         {
+            int mode = preview ? 1 : 0;
+            bool same = w == bw && h == bh && feather == bf && mode == bmode;
+            if (!dirty && same) return; // 그대로
+            if (same && animating && now - lastBuild < 1 / 90.0 && now >= lastBuild) return;
+            lastBuild = now;
+            dirty = false; bw = w; bh = h; bf = feather; bmode = mode;
             var m = Mesh;
             m.Clear();
             m.ClipW = w; m.ClipH = h;
-            if (w <= 0 || h <= 0) return;
+            if (w <= 0 || h <= 0) { AvgMesh.Clear(); return; }
             float[] data = preview ? Preview : cur;
             float max = preview ? 18 : Math.Max(maxVal, 1);
             float av = preview ? 12 : avg;
-            if (Bar) BuildBars(m, data, max, w, h);
-            else BuildLine(m, data, max, av, w, h, feather);
+            if (Bar) { BuildBars(m, data, max, w, h); if (AvgMesh.Count > 0) AvgMesh.Clear(); lastAvgY = float.NaN; }
+            else
+            {
+                BuildLine(m, data, max, w, h, feather);
+                float ay = ShowAvg ? h * (1 - Math.Min(av / max, 1f)) : float.NaN;
+                if (!(ay == lastAvgY) || w != lastAvgW || (float.IsNaN(ay) != float.IsNaN(lastAvgY)))
+                {
+                    lastAvgY = ay; lastAvgW = w;
+                    var am = AvgMesh;
+                    am.Clear();
+                    am.ClipW = w; am.ClipH = h;
+                    if (!float.IsNaN(ay))
+                    {
+                        // 평균선 (점선 2,2 · 두께 1 · 투명도 0.5)
+                        var ca = Alpha(0.5f);
+                        for (float x = 0; x < w; x += 4)
+                        {
+                            float xe = Math.Min(w, x + 2);
+                            am.Quad(x, ay - 0.5f, ca, xe, ay - 0.5f, ca, xe, ay + 0.5f, ca, x, ay + 0.5f, ca);
+                        }
+                    }
+                }
+            }
         }
 
         static float Y(float v, float max, float h) { return v <= 0 ? h * 1.01f : h * (1 - Math.Min(v / max, 1f)); }
 
         RGBA Alpha(float a) { return Color.WithAlpha(Color.A * a); }
 
-        void BuildLine(TriMesh m, float[] d, float max, float av, float w, float h, float f)
+        float[] ys = new float[0], xs = new float[0];
+
+        void BuildLine(TriMesh m, float[] d, float max, float w, float h, float f)
         {
             int n = d.Length;
             float den = Math.Max(n - 1, 1);
             float baseY = h * 1.01f;
+            if (ys.Length < n) { ys = new float[n]; xs = new float[n]; }
+            for (int i = 0; i < n; i++) { ys[i] = Y(d[i], max, h); xs[i] = i / den * w; }
             // 채우기 (왼쪽 0.05 → 오른쪽 0.15)
             for (int i = 0; i + 1 < n; i++)
             {
-                float x0 = i / den * w, x1 = (i + 1) / den * w;
+                float x0 = xs[i], x1 = xs[i + 1];
                 var c0 = Alpha(0.05f + 0.10f * x0 / w); var c1 = Alpha(0.05f + 0.10f * x1 / w);
-                m.Quad(x0, Y(d[i], max, h), c0, x1, Y(d[i + 1], max, h), c1, x1, baseY, c1, x0, baseY, c0);
-            }
-            // 평균선 (점선 2,2 · 두께 1 · 투명도 0.5)
-            if (ShowAvg)
-            {
-                float ay = h * (1 - Math.Min(av / max, 1f));
-                var ca = Alpha(0.5f);
-                for (float x = 0; x < w; x += 4)
-                {
-                    float xe = Math.Min(w, x + 2);
-                    m.Quad(x, ay - 0.5f, ca, xe, ay - 0.5f, ca, xe, ay + 0.5f, ca, x, ay + 0.5f, ca);
-                }
+                m.Quad(x0, ys[i], c0, x1, ys[i + 1], c1, x1, baseY, c1, x0, baseY, c0);
             }
             if (n < 2) return;
             // 선 (두께 2, 왼쪽 0.3 → 오른쪽 1). 가장자리는 1화면 px 부드럽게
@@ -217,12 +266,12 @@ namespace DMNoteKeyViewer.Core
             float pX = 0, pY = 0, pIx = 0, pIy = 0, pOx = 0, pOy = 0; RGBA pc = default(RGBA);
             for (int i = 0; i < n; i++)
             {
-                float x = i / den * w, y = Y(d[i], max, h);
+                float x = xs[i], y = ys[i];
                 // 이 점의 법선 (꺾이는 곳은 두 선의 가운데, 너무 길어지지 않게)
                 float nx, ny, k;
                 float dx0 = 0, dy0 = 0, dx1 = 0, dy1 = 0;
-                if (i > 0) { dx0 = x - (i - 1) / den * w; dy0 = y - Y(d[i - 1], max, h); Norm(ref dx0, ref dy0); }
-                if (i + 1 < n) { dx1 = (i + 1) / den * w - x; dy1 = Y(d[i + 1], max, h) - y; Norm(ref dx1, ref dy1); }
+                if (i > 0) { dx0 = x - xs[i - 1]; dy0 = y - ys[i - 1]; Norm(ref dx0, ref dy0); }
+                if (i + 1 < n) { dx1 = xs[i + 1] - x; dy1 = ys[i + 1] - y; Norm(ref dx1, ref dy1); }
                 if (i == 0) { nx = -dy1; ny = dx1; k = 1; }
                 else if (i + 1 == n) { nx = -dy0; ny = dx0; k = 1; }
                 else
@@ -351,8 +400,11 @@ namespace DMNoteKeyViewer.Core
         public bool Active(double now) { return now - LastMove < 0.15; }
 
         /// <summary>표시 막대: 위 12%, 가운데, 너비 8%, 높이 76%, 둥근 4px.</summary>
+        float iw = -1, ih = -1; RGBA ic;
         public void BuildIndicator(float w, float h, RGBA c)
         {
+            if (w == iw && h == ih && c.R == ic.R && c.G == ic.G && c.B == ic.B && c.A == ic.A) return; // 그대로
+            iw = w; ih = h; ic = c;
             var m = Indicator;
             m.Clear();
             m.ClipW = w; m.ClipH = h;

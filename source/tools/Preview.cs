@@ -201,7 +201,7 @@ static class Program
         float cs = (float)Math.Cos(rad), sn = (float)Math.Sin(rad);
         var P = m.Pos; var C = m.Col;
         float[] X = new float[3], Y = new float[3];
-        for (int i = 0; i + 2 < C.Count; i += 3)
+        for (int i = 0; i + 2 < m.Count; i += 3)
         {
             for (int k = 0; k < 3; k++)
             {

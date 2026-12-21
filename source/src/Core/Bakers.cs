@@ -186,6 +186,13 @@ namespace DMNoteKeyViewer.Core
 
         static float Fade(float s, float h, float fadeTop)
         {
+            if (fadeTop < 1024f)
+            {
+                // 위쪽만 (대부분): 예전처럼 빨리
+                if (fadeTop <= 0) return 1f;
+                float fl = 1f - Css.Clamp01(s / h);
+                return Css.Clamp01(fl / (fadeTop / h));
+            }
             float bottom = (float)Math.Floor(fadeTop / 1024f);
             float top = fadeTop - bottom * 1024f;
             float f = 1f;

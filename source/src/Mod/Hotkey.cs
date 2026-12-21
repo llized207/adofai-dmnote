@@ -13,12 +13,14 @@ namespace DMNoteKeyViewer
     {
         public KeyCode Key; public bool Ctrl, Shift, Alt;
 
-        static string lastS; static Hotkey lastH;
+        static string lastS, lastS2; static Hotkey lastH, lastH2;
 
-        /// <summary>같은 글자면 다시 풀지 않아요 (매 프레임 불러서).</summary>
+        /// <summary>같은 글자면 다시 풀지 않아요 (매 프레임 불러서). 단축키 두 개(편집·숨기기)를 번갈아 불러도 되게 두 칸.</summary>
         public static Hotkey Parse(string s)
         {
-            if (ReferenceEquals(s, lastS) && s != null) return lastH;
+            if (s != null && ReferenceEquals(s, lastS)) return lastH;
+            if (s != null && ReferenceEquals(s, lastS2)) return lastH2;
+            lastS2 = lastS; lastH2 = lastH;
             lastH = ParseNow(s); lastS = s;
             return lastH;
         }

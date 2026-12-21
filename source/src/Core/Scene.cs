@@ -130,6 +130,7 @@ namespace DMNoteKeyViewer.Core
             public object BodyTex, BodyCapTex, BorderCapTex, GlowTex, GlowCapTex;
             public object BodyCapFlipTex, BorderCapFlipTex, GlowCapFlipTex; // 가까운 끝용 (위아래 뒤집음)
             public NoteLane Lane;
+            public readonly List<KeyValuePair<float, float>> Spans = new List<KeyValuePair<float, float>>();
         }
 
         readonly IGfx gfx;
@@ -142,7 +143,6 @@ namespace DMNoteKeyViewer.Core
         readonly List<KeyVis> touched = new List<KeyVis>();
 
         double KeyDelay { get { return NoteCfg.KeyDisplayDelayMs / 1000.0; } }
-        readonly List<KeyValuePair<float, float>> spans = new List<KeyValuePair<float, float>>();
         readonly HashSet<object> ownedTex = new HashSet<object>();
         readonly BakeCache cache;
         readonly bool ownsCache;
@@ -188,6 +188,7 @@ namespace DMNoteKeyViewer.Core
         readonly List<SpriteVis> sprites = new List<SpriteVis>();
         readonly List<KeyVis> statVis = new List<KeyVis>();
         readonly List<KeyVis> graphVis = new List<KeyVis>();
+        double graphNow;
         readonly List<KeyVis> knobVis = new List<KeyVis>();
 
         /// <summary>축 입력 (회전 수). 이 축에 묶인 노브를 돌려요.</summary>
@@ -332,7 +333,8 @@ namespace DMNoteKeyViewer.Core
 
         /// <summary>이 탭의 노트 설정 (전역 + 탭별 덮어쓰기).</summary>
         public NoteSettings NoteCfg;
-        float FadePack { get { return NoteBaker.PackFade(NoteCfg.EffFadeTop, NoteCfg.EffFadeBottom); } }
+        float fadePack = float.NaN;
+        float FadePack { get { if (float.IsNaN(fadePack)) fadePack = NoteBaker.PackFade(NoteCfg.EffFadeTop, NoteCfg.EffFadeBottom); return fadePack; } }
 
         public Scene(Preset preset, string tabId, float scale, IGfx gfx) : this(preset, tabId, scale, gfx, null) { }
 
@@ -949,6 +951,7 @@ namespace DMNoteKeyViewer.Core
         {
             cmds.Clear();
             Stats.Tick(now);
+            graphNow = now;
             for (int gi = 0; gi < graphVis.Count; gi++) { var g = graphVis[gi].Graph; g.Tick(now, Stats.Value(g.StatType)); }
             // 0. 배경색 (요소들이 차지하는 상자)
             if (BackgroundEnabled && Preset.Background.HasValue)
@@ -1028,33 +1031,56 @@ namespace DMNoteKeyViewer.Core
         }
 
         /// <summary>그 자리에 속한 키들의 노트 (빛 번짐 먼저, 본체 나중).</summary>
+        // 자리별 키 목록 (그리는 순서대로, 한 번만 만들어요)
+        Dictionary<int, List<KeyVis>> slotKeys;
+
         void DrawNoteGroup(int slot, double now, float speed, List<DrawCmd> cmds)
         {
             if (noteSlot == null) NoteSlot(null);
             if (!usedSlots.Contains(slot)) return;
-            for (int pass = 0; pass < 2; pass++)
+            if (slotKeys == null)
+            {
+                slotKeys = new Dictionary<int, List<KeyVis>>();
                 foreach (var v in drawOrder)
                 {
-                    if (v.Lane == null || v.Lane.Notes.Count == 0) continue;
-                    if (NoteSlot(v) != slot) continue;
+                    if (v.Lane == null) continue;
+                    int sl = NoteSlot(v);
+                    List<KeyVis> l;
+                    if (!slotKeys.TryGetValue(sl, out l)) slotKeys[sl] = l = new List<KeyVis>();
+                    l.Add(v);
+                }
+            }
+            List<KeyVis> keysHere;
+            if (!slotKeys.TryGetValue(slot, out keysHere)) return;
+            for (int pass = 0; pass < 2; pass++)
+                for (int ki = 0; ki < keysHere.Count; ki++)
+                {
+                    var v = keysHere[ki];
+                    if (v.Lane.Notes.Count == 0) continue;
                     var t = v.Track;
-                    v.Lane.Visible(now, speed, t.Length, spans);
-                    if (spans.Count == 0) continue;
-                    if (NoteCfg.Reverse)
+                    var spans = v.Spans;
+                    if (pass == 0)
                     {
-                        // 거꾸로: 트랙 안에서 위치만 뒤집어요 (DM Note 셰이더와 같이)
-                        for (int si = 0; si < spans.Count; si++)
+                        // 보이는 구간은 한 번만 계산해요 (본체 단계에서 다시 씀)
+                        v.Lane.Visible(now, speed, t.Length, spans);
+                        if (NoteCfg.Reverse)
                         {
-                            var sp0 = spans[si];
-                            spans[si] = new KeyValuePair<float, float>(t.Length - sp0.Value, t.Length - sp0.Key);
+                            // 거꾸로: 트랙 안에서 위치만 뒤집어요 (DM Note 셰이더와 같이)
+                            for (int si = 0; si < spans.Count; si++)
+                            {
+                                var sp0 = spans[si];
+                                spans[si] = new KeyValuePair<float, float>(t.Length - sp0.Value, t.Length - sp0.Key);
+                            }
                         }
                     }
+                    if (spans.Count == 0) continue;
                     // 같은 조각끼리 모아 그려요 (같은 텍스처가 이어지면 한 번에 그려져요).
                     // 한 레인의 노트끼리는 겹치지 않아서 순서를 바꿔도 결과가 같아요.
                     int pieces = pass == 0 ? 3 : 5;
                     for (int pc = 0; pc < pieces; pc++)
-                        foreach (var sp in spans)
+                        for (int si = 0; si < spans.Count; si++)
                         {
+                            var sp = spans[si];
                             if (pass == 0) AddGlow(v, sp.Key, sp.Value, cmds, pc);
                             else AddBody(v, sp.Key, sp.Value, cmds, pc);
                         }
@@ -1127,11 +1153,10 @@ namespace DMNoteKeyViewer.Core
             float bw = face != null && face.Border != null ? face.BorderWidth : 0;
             float w = k.W - 2 * bw, h = k.H - 2 * bw;
             if (w <= 0 || h <= 0) return;
-            v.Graph.Build(w, h, 1f / Math.Max(0.1f, Scale), !PressVisible);
-            if (v.Graph.Mesh.Count == 0) return;
+            v.Graph.Build(w, h, 1f / Math.Max(0.1f, Scale), !PressVisible, graphNow);
             var c = Tex(whiteTex, k.X + bw, k.Y + bw, w, h, RGBA.White, k.Rotation, k.X + k.W / 2f, k.Y + k.H / 2f);
-            c.Extra = v.Graph.Mesh;
-            cmds.Add(c);
+            if (v.Graph.Mesh.Count > 0) { c.Extra = v.Graph.Mesh; cmds.Add(c); }
+            if (v.Graph.AvgMesh.Count > 0) { c.Extra = v.Graph.AvgMesh; cmds.Add(c); }
         }
 
         float[] MeasureText(string text, float size, bool bold, string font)

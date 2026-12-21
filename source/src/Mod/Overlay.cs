@@ -637,7 +637,13 @@ namespace DMNoteKeyViewer
             if (!string.IsNullOrEmpty(settings.HideKey) && !EditorWindow.IsOpen && !SettingsUI.CapturingKey && Application.isFocused && Hotkey.Parse(settings.HideKey).DownNow())
                 HiddenByKey = !HiddenByKey;
             // 키 리미터: 키뷰어 키만 판정에 (보이는 탭들의 키)
-            KeyLimiter.Sync(settings.KeyLimiter && scene != null, LimiterLabels());
+            // (장면이 바뀌거나 켜고 끌 때만 다시 맞춰요: 매 프레임 목록을 만들지 않게)
+            bool limOn = settings.KeyLimiter && scene != null;
+            if (limOn != limiterWasOn || !ReferenceEquals(scene, limiterScene) || !ReferenceEquals(scene2, limiterScene2))
+            {
+                limiterWasOn = limOn; limiterScene = scene; limiterScene2 = scene2;
+                KeyLimiter.Sync(limOn, limOn ? LimiterLabels() : null);
+            }
             if ((scene != null && scene.HasCursors) || (scene2 != null && scene2.HasCursors))
             {
                 float cdx, cdy, cu, cv;
@@ -651,12 +657,8 @@ namespace DMNoteKeyViewer
             {
                 // 노브: 마우스 휠 (24칸 = 1바퀴, DM Note 가상 휠 축과 같게)
                 var wd = Input.mouseScrollDelta;
-                foreach (var sc in new[] { scene, scene2 })
-                {
-                    if (sc == null) continue;
-                    if (wd.y != 0) sc.Axis("WHEEL:VERTICAL", wd.y / 24.0, InputHook.Now);
-                    if (wd.x != 0) sc.Axis("WHEEL:HORIZONTAL", wd.x / 24.0, InputHook.Now);
-                }
+                if (wd.y != 0) { if (scene != null) scene.Axis("WHEEL:VERTICAL", wd.y / 24.0, InputHook.Now); if (scene2 != null) scene2.Axis("WHEEL:VERTICAL", wd.y / 24.0, InputHook.Now); }
+                if (wd.x != 0) { if (scene != null) scene.Axis("WHEEL:HORIZONTAL", wd.x / 24.0, InputHook.Now); if (scene2 != null) scene2.Axis("WHEEL:HORIZONTAL", wd.x / 24.0, InputHook.Now); }
             }
         }
 
@@ -813,6 +815,7 @@ namespace DMNoteKeyViewer
         Scene scene2;
         Job job2;
         bool wasEditorOpen;
+        bool limiterWasOn; Scene limiterScene, limiterScene2;
         int gen2;
         /// <summary>숨기기 단축키로 숨겼는지 (게임 다시 켜면 보여요).</summary>
         public static bool HiddenByKey;

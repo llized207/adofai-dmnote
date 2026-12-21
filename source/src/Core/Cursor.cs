@@ -252,8 +252,15 @@ namespace DMNoteKeyViewer.Core
         public void Tick(double at) { Advance(at); }
 
         /// <summary>그리기 (preview = 편집 화면 미리보기: 가운데 점과 짧은 궤적).</summary>
+        float lbx, lby; bool lbDot; int lbMode = -1; float lbW = -1, lbH = -1; bool hadTrail = true;
+
         public void Build(float w, float h, double at, bool preview)
         {
+            // 점이 그대로고 궤적도 없으면 다시 만들지 않아요
+            int mode = preview ? 1 : 0;
+            bool trailNow = !preview && trail.Count > 1;
+            if (mode == lbMode && w == lbW && h == lbH && !trailNow && !hadTrail && (preview || (hasDot == lbDot && dotX == lbx && dotY == lby))) return;
+            lbMode = mode; lbW = w; lbH = h; lbDot = hasDot; lbx = dotX; lby = dotY; hadTrail = trailNow;
             var m = Mesh;
             m.Clear();
             m.ClipW = w; m.ClipH = h;

@@ -289,7 +289,7 @@ namespace DMNoteKeyViewer
             var pv = new Vector2(baseX + c.PivotX * s, baseY + c.PivotY * s);
             var uv = new Vector2(0.5f, 0.5f);
             var P = m.Pos; var C = m.Col;
-            for (int i = 0; i + 2 < C.Count; i += 3)
+            for (int i = 0; i + 2 < m.Count; i += 3)
             {
                 var a = new Vector2(baseX + (c.X + P[2 * i]) * s, baseY + (c.Y + P[2 * i + 1]) * s);
                 var b = new Vector2(baseX + (c.X + P[2 * i + 2]) * s, baseY + (c.Y + P[2 * i + 3]) * s);
