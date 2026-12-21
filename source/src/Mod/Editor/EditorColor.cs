@@ -194,6 +194,8 @@ namespace DMNoteKeyViewer
             cpModeMenu = false;
             cpChanged = false;
             LoadPicker();
+            Palette.EnsureLoaded();
+            try { Palette.Collect(ov.CurrentPreset != null ? ov.CurrentPreset.Root : null, presetSolid, presetGrad); } catch (Exception) { presetSolid.Clear(); presetGrad.Clear(); }
             pop = Pop.Color;
             float hh = PickerHeight();
             float px = wx + (PanelX - PW - 8) * K;
@@ -213,6 +215,7 @@ namespace DMNoteKeyViewer
             if (cpRow.Stateful) h += 26 + 12;
             if (cpGrad) h += 12 + 12;
             h += 118 + 12 + 10 + 6 + 10 + 12 + 26 + 12 + 16 + 6 + 16 + 12;
+            h += 20 + 8; // 팔레트 탭 (최근 / 고정 / 이 키뷰어)
             if (CpAcc().CanGradient) h += 26 + 10; else h += -2;
             return h;
         }
@@ -308,17 +311,13 @@ namespace DMNoteKeyViewer
         // ── 최근 색 (DM Note 팔레트: 단색 7, 그라데이션 7) ──
         void RememberColor()
         {
-            var s = settings;
-            if (s.RecentSolid == null) s.RecentSolid = new List<string>();
-            if (s.RecentGrad == null) s.RecentGrad = new List<string>();
-            string entry; List<string> list;
-            if (cpGrad && cpG != null) { entry = Json.Write(GradToJson(cpG)); list = s.RecentGrad; }
-            else { entry = ColorString(CpColor()); list = s.RecentSolid; }
-            list.Remove(entry);
-            list.Insert(0, entry);
-            while (list.Count > 7) list.RemoveAt(list.Count - 1);
-            Main.SaveSettings();
+            // 프리셋과 상관없이 palette.json에 (키뷰어를 바꿔도 남아요)
+            if (cpGrad && cpG != null) Palette.Remember(Json.Write(GradToJson(cpG)), true);
+            else Palette.Remember(ColorString(CpColor()), false);
         }
+
+        // 이 키뷰어(프리셋)에 쓰인 색: 색 고르기를 열 때 한 번 모아요
+        readonly List<string> presetSolid = new List<string>(), presetGrad = new List<string>();
 
         // ── 그리기 텍스처 ──
         readonly Dictionary<string, Texture2D> pickTex = new Dictionary<string, Texture2D>();
@@ -499,11 +498,26 @@ namespace DMNoteKeyViewer
             }, TextAnchor.MiddleCenter);
             y += 38 * K;
 
-            // 팔레트 (최근 단색 7 · 그라데이션 7)
+            // 팔레트 탭: 최근 / 고정 / 이 키뷰어 (오른쪽 클릭 = 고정·고정 해제)
+            {
+                float tw = w / 3f;
+                for (int ti = 0; ti < 3; ti++)
+                {
+                    var tr = new Rect(x0 + ti * tw, y, tw, 20 * K);
+                    bool on = Palette.Tab == ti;
+                    if (on) Ui.Box(tr, Ui.TabSel, 6, Ui.TabSelBorder, 1);
+                    Ui.Text(tr, ti == 0 ? "최근" : ti == 1 ? "고정" : "이 키뷰어", 11, on ? Ui.Value : Ui.Dim, TextAnchor.MiddleCenter, on);
+                    if (!cpModeMenu && Ui.Click(tr) && !on) { Palette.Tab = ti; Palette.Save(); }
+                }
+                y += 28 * K;
+            }
             float cell = 16 * K, gap = (w - 7 * cell) / 6f;
             for (int row = 0; row < 2; row++)
             {
-                var list = row == 0 ? settings.RecentSolid : settings.RecentGrad;
+                bool gRow = row == 1;
+                var list = Palette.Tab == 1 ? (gRow ? Palette.PinGrad : Palette.PinSolid)
+                         : Palette.Tab == 2 ? (gRow ? presetGrad : presetSolid)
+                         : (gRow ? Palette.RecentGrad : Palette.RecentSolid);
                 for (int i = 0; i < 7; i++)
                 {
                     var cr = new Rect(x0 + i * (cell + gap), y + row * (cell + 6 * K), cell, cell);
@@ -513,6 +527,18 @@ namespace DMNoteKeyViewer
                     if (row == 0) sc = Css.ParseOr(entry, RGBA.White);
                     else { try { sg = Gradient.Parse(Json.Parse(entry)); } catch (Exception) { } if (sg == null) continue; }
                     DrawSwatch(cr, sc, sg);
+                    // 고정된 색은 오른쪽 위에 작은 점
+                    if (Palette.Tab != 1 && Palette.IsPinned(entry, gRow))
+                        Ui.Box(new Rect(cr.xMax - 5 * K, cr.y - 1 * K, 6 * K, 6 * K), Ui.Accent, 3);
+                    var ev = Event.current;
+                    if (!cpModeMenu && !Ui.Blocked && ev.type == EventType.MouseDown && ev.button == 1 && cr.Contains(ev.mousePosition))
+                    {
+                        bool nowPinned;
+                        if (!Palette.TogglePin(entry, gRow, out nowPinned)) Toast(Loc.F("고정은 {0}개까지예요 (고정 탭에서 오른쪽 클릭으로 빼요)", Palette.Max));
+                        else Toast(nowPinned ? "색을 고정했어요" : "고정을 풀었어요");
+                        ev.Use();
+                        continue;
+                    }
                     if (!cpModeMenu && Ui.Click(cr))
                     {
                         if (row == 0)

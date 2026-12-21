@@ -487,3 +487,9 @@ HID 장치 (얼불춤에선 못 읽어요)	HID device (not readable in ADOFAI)	H
 키 리미터	Key limiter	按键限制	キーリミッター
 키뷰어에 있는 키(같이 보기 탭 포함)만 얼불춤 판정에 들어가요. 게임의 키 제한 기능을 빌려 쓰고, 게임 설정은 바꾸지 않아요. 플레이 중에만 적용돼요.	Only keys in the key viewer (including the second tab) count as hits. Uses the game's own key limiter without changing game settings. Applies only while playing.	只有按键显示中的按键（包括第二标签页）会计入判定。借用游戏自带的按键限制，不修改游戏设置。仅在游玩时生效。	キービューアにあるキー（2つ目のタブを含む）だけが判定に入ります。ゲームのキー制限機能を借り、ゲーム設定は変えません。プレイ中のみ有効です。
 이 얼불춤 버전에선 키 제한을 못 찾았어요	Couldn't find the key limiter in this ADOFAI version	在此版本的冰与火之舞中找不到按键限制	このADOFAIバージョンではキー制限が見つかりません
+최근	Recent	最近	最近
+고정	Pinned	固定	固定
+이 키뷰어	This viewer	此按键显示	このビューア
+고정은 {0}개까지예요 (고정 탭에서 오른쪽 클릭으로 빼요)	Up to {0} pinned (right-click in the Pinned tab to remove)	最多固定 {0} 个（在固定标签页右键移除）	固定は{0}個までです（固定タブで右クリックして外します）
+색을 고정했어요	Color pinned	已固定颜色	色を固定しました
+고정을 풀었어요	Unpinned	已取消固定	固定を解除しました

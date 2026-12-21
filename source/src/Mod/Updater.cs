@@ -35,7 +35,7 @@ namespace DMNoteKeyViewer
         public static string ReadyVersion { get { return readyVersion; } }
 
         // 업데이트로 덮어쓰지 않는 사용자 파일
-        static readonly HashSet<string> UserFiles = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "Settings.xml", "counters.json" };
+        static readonly HashSet<string> UserFiles = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "Settings.xml", "counters.json", "palette.json" };
 
         public static void CleanupOld()
         {
