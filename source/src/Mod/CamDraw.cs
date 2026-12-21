@@ -93,7 +93,7 @@ namespace DMNoteKeyViewer
             var zero = Vector2.zero;
 
             // 그림자: 안쪽은 진하게, 흐림만큼 바깥으로 옅어지는 띠
-            if (st.Shadow != null && st.Shadow.Color.A > 0.001f)
+            if (st.Shadow != null && (st.Shadow.Color.A > 0.001f || st.Shadow.Gradient != null))
             {
                 var sh = st.Shadow;
                 var off = new Vector2(sh.OffsetX * s, sh.OffsetY * s);
@@ -103,7 +103,8 @@ namespace DMNoteKeyViewer
                 float inset = Mathf.Min(blur / 2, Mathf.Min(w, h) / 2 - 0.5f);
                 Rounded(path, w, h, r, -inset);
                 poly.Clear();
-                foreach (var p in path) poly.Add(new V { P = T(p + off), Uv = zero, C = col });
+                tShadow = sh; tOpacity = opacity;
+                foreach (var p in path) poly.Add(new V { P = T(p + off), Uv = zero, C = SC(p, col, 1) });
                 Fan(white, poly, clip);
                 if (blur > 0.5f)
                 {
@@ -113,10 +114,10 @@ namespace DMNoteKeyViewer
                     {
                         int j = (i + 1) % n;
                         poly.Clear();
-                        poly.Add(new V { P = T(path[i] + off), C = col });
-                        poly.Add(new V { P = T(path2[i] + off), C = clear });
-                        poly.Add(new V { P = T(path2[j] + off), C = clear });
-                        poly.Add(new V { P = T(path[j] + off), C = col });
+                        poly.Add(new V { P = T(path[i] + off), C = SC(path[i], col, 1) });
+                        poly.Add(new V { P = T(path2[i] + off), C = SC(path2[i], clear, 0) });
+                        poly.Add(new V { P = T(path2[j] + off), C = SC(path2[j], clear, 0) });
+                        poly.Add(new V { P = T(path[j] + off), C = SC(path[j], col, 1) });
                         Fan(white, poly, clip);
                     }
                 }
@@ -189,6 +190,15 @@ namespace DMNoteKeyViewer
         static Vector2 UV(Vector2 p, bool video) { return video ? VUV(p) : Vector2.zero; }
 
         static DMNoteKeyViewer.Core.Gradient tGrad; static float tOpacity;
+        static ShadowSpec tShadow;
+
+        /// <summary>그림자 색: 그라데이션이면 그 자리 색 × k, 아니면 단색 그대로.</summary>
+        static Color SC(Vector2 p, Color solid, float k)
+        {
+            if (tShadow == null || tShadow.Gradient == null) return solid;
+            var c = tShadow.Gradient.At(p.x, p.y, tW, tH).ToStraight();
+            return new Color(c.R, c.G, c.B, c.A * tOpacity * k);
+        }
 
         /// <summary>상자 안 점의 그라데이션 색 × k (가장자리 옅게).</summary>
         static Color GC(Vector2 p, float k)

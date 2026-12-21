@@ -79,7 +79,13 @@ namespace DMNoteKeyViewer
 
         public bool CanGradient { get { return gradKey != null || customSetG != null; } }
 
-        /// <summary>단색만 (그림자 색 등).</summary>
+        /// <summary>단색 + 그라데이션 (그림자 색 등, 저장 자리를 직접 정해요).</summary>
+        public static CAcc CustomG(Func<RGBA> get, Action<RGBA> set, Func<Gradient> getG, Action<Gradient> setG)
+        {
+            return new CAcc { customGet = get, customSet = set, customGetG = getG, customSetG = setG };
+        }
+
+        /// <summary>단색만.</summary>
         public static CAcc Custom(Func<RGBA> get, Action<RGBA> set)
         {
             return new CAcc { customGet = get, customSet = set };

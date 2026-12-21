@@ -220,6 +220,21 @@ namespace DMNoteKeyViewer
             return ShadowDefaults(act)[field];
         }
 
+        /// <summary>기본값 없이 (없으면 null).</summary>
+        object ShadowRaw(Dictionary<string, object> el, bool act, string field)
+        {
+            var o = J.Obj(el, act ? "activeShadow" : "shadow");
+            if (o != null && o.ContainsKey(field)) return o[field];
+            if (act) { var i = J.Obj(el, "shadow"); if (i != null && i.ContainsKey(field)) return i[field]; }
+            return null;
+        }
+
+        void ShadowRemove(Dictionary<string, object> el, bool act, string field)
+        {
+            var o = J.Obj(el, act ? "activeShadow" : "shadow");
+            if (o != null) o.Remove(field);
+        }
+
         void ShadowSet(Dictionary<string, object> el, bool act, string field, object v)
         {
             string key = act ? "activeShadow" : "shadow";
@@ -254,10 +269,12 @@ namespace DMNoteKeyViewer
             {
                 new Row
                 {
-                    Kind = RK.ColorRow, Label = "색상",
-                    Acc = _ => CAcc.Custom(
+                    Kind = RK.ColorRow, Label = "색상", Overlay = true,
+                    Acc = _ => CAcc.CustomG(
                         () => Css.ParseOr(ShadowGet(el, act, "color") as string, new RGBA(0, 0, 0, 0.3f)),
-                        c => ShadowSet(el, act, "color", ColorString(c))),
+                        c => { ShadowRemove(el, act, "gradient"); ShadowSet(el, act, "color", ColorString(c)); },
+                        () => DMNoteKeyViewer.Core.Gradient.Parse(ShadowRaw(el, act, "gradient")),
+                        g => { ShadowSet(el, act, "gradient", GradToJson(g)); ShadowSet(el, act, "color", ColorString(g.Stops[0].Color)); }),
                 },
                 new Row
                 {

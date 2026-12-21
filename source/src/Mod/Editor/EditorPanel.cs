@@ -590,8 +590,12 @@ namespace DMNoteKeyViewer
             h.Rows.Add(new Row { Kind = RK.Toggle, Label = "그림자", GetB = () => { var o = J.Obj(el, "shadow"); return o != null && J.Bool(o, "enabled", true); }, SetB = v => { sh()["enabled"] = v; Changed(); } });
             h.Rows.Add(new Row
             {
-                Kind = RK.ColorRow, Label = "그림자 색",
-                Acc = _ => CAcc.Custom(() => Css.ParseOr(J.Str(J.Obj(el, "shadow"), "color"), new RGBA(0, 0, 0, 0.5f)), scol => { var o = sh(); o["color"] = ColorString(scol); o["enabled"] = true; Changed(); }),
+                Kind = RK.ColorRow, Label = "그림자 색", Overlay = true,
+                Acc = _ => CAcc.CustomG(
+                    () => Css.ParseOr(J.Str(J.Obj(el, "shadow"), "color"), new RGBA(0, 0, 0, 0.5f)),
+                    scol => { var o = sh(); o["color"] = ColorString(scol); o.Remove("gradient"); o["enabled"] = true; Changed(); },
+                    () => Gradient.Parse(J.Raw(J.Obj(el, "shadow"), "gradient")),
+                    sgr => { var o = sh(); o["gradient"] = GradToJson(sgr); o["color"] = ColorString(sgr.Stops[0].Color); o["enabled"] = true; Changed(); }),
             });
             h.Rows.Add(new Row
             {

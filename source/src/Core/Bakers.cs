@@ -54,7 +54,7 @@ namespace DMNoteKeyViewer.Core
                     {
                         float ds = Sdf.RoundRect(x - f.Shadow.OffsetX, y - f.Shadow.OffsetY, 0, 0, w, h, r) * scale;
                         float sc = Sdf.Blurred(ds, f.Shadow.Blur * 0.5f * scale) * (1f - covOuter);
-                        if (sc > 0) cv.Over(px, py, PRGBA.From(f.Shadow.Color), sc);
+                        if (sc > 0) cv.Over(px, py, f.Shadow.Gradient != null ? f.Shadow.At(x - f.Shadow.OffsetX, y - f.Shadow.OffsetY, w, h) : PRGBA.From(f.Shadow.Color), sc);
                     }
                     if (covOuter <= 0) continue;
 

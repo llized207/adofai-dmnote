@@ -12,6 +12,10 @@ namespace DMNoteKeyViewer.Core
     {
         public float OffsetX, OffsetY, Blur;
         public RGBA Color;
+        public Gradient Gradient; // 있으면 그림자를 그라데이션으로 (요소 상자 기준 각도)
+
+        /// <summary>요소 상자 안 (x, y) 자리의 그림자 색 (premultiplied).</summary>
+        public PRGBA At(float x, float y, float w, float h) { return Gradient != null ? Gradient.At(x, y, w, h) : PRGBA.From(Color); }
     }
 
     public sealed class ImageTransform
@@ -89,13 +93,16 @@ namespace DMNoteKeyViewer.Core
             if (!(o is Dictionary<string, object>)) return null;
             specified = true;
             if (!J.Bool(o, "enabled", true)) return null;
-            return new ShadowSpec
+            var sp = new ShadowSpec
             {
                 OffsetX = J.Num(o, "offsetX", 0),
                 OffsetY = J.Num(o, "offsetY", 0),
                 Blur = Math.Max(0, J.Num(o, "blur", 0)),
                 Color = Css.ParseOr(J.Str(o, "color"), new RGBA(0, 0, 0, 0.3f)),
             };
+            var g = Gradient.Parse(J.Raw(o, "gradient"));
+            if (g != null && g.Stops.Count >= 2) sp.Gradient = g;
+            return sp;
         }
 
         public static FaceStyle Resolve(KeyElement k, bool active, Preset preset)
