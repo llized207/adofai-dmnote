@@ -111,6 +111,10 @@ namespace DMNoteKeyViewer.Core
             public TextStyle Text;
             public bool HasText;
             public bool IsStat;
+            public int ElemKind;          // 0 키, 1 통계 칸, 4 그래프, 5 노브 (편집 화면 종류)
+            public GraphState Graph;
+            public KnobState Knob;
+            public RGBA KnobIdleInd, KnobActiveInd;
             public string StatType;
             public string Label;          // 표시할 이름 (키: 표시명, 칸: KPS/Total…)
             public CounterSettings Counter;
@@ -182,6 +186,21 @@ namespace DMNoteKeyViewer.Core
         readonly List<Elem> elems = new List<Elem>();
         readonly List<SpriteVis> sprites = new List<SpriteVis>();
         readonly List<KeyVis> statVis = new List<KeyVis>();
+        readonly List<KeyVis> graphVis = new List<KeyVis>();
+        readonly List<KeyVis> knobVis = new List<KeyVis>();
+
+        /// <summary>축 입력 (회전 수). 이 축에 묶인 노브를 돌려요.</summary>
+        public void Axis(string axisId, double revs, double now)
+        {
+            for (int i = 0; i < knobVis.Count; i++)
+            {
+                var kn = knobVis[i].Knob;
+                if (kn.AxisId == axisId) kn.Add(revs, now);
+            }
+        }
+
+        /// <summary>이 장면에 노브가 있는지 (휠 읽기용).</summary>
+        public bool HasKnobs { get { return knobVis.Count > 0; } }
         readonly HashSet<string> pressedIds = new HashSet<string>();
 
         sealed class FaceBake
@@ -435,6 +454,93 @@ namespace DMNoteKeyViewer.Core
                     statVis.Add(v);
                 }
 
+            // 그래프 (graphPositions): 바탕은 키와 같은 규칙, 위에 선·막대
+            var gpl = J.Arr(J.Obj(preset.Root, "graphPositions"), tabId);
+            if (gpl != null)
+                for (int i = 0; i < gpl.Count; i++)
+                {
+                    var raw = gpl[i] as Dictionary<string, object>;
+                    if (raw == null || J.Bool(raw, "hidden", false)) continue;
+                    var k = new KeyElement
+                    {
+                        Index = i, Raw = raw, Id = J.Str(raw, "id"),
+                        X = J.Num(raw, "dx", 0) - Layout.OffsetX, Y = J.Num(raw, "dy", 0) - Layout.OffsetY,
+                        W = J.Num(raw, "width", 120), H = J.Num(raw, "height", 60),
+                        Rotation = J.Num(raw, "rotation", 0), Z = J.Num(raw, "zIndex", 0),
+                    };
+                    if (k.W <= 0 || k.H <= 0) continue;
+                    var v = new KeyVis { Key = k, IsStat = true, ElemKind = 4, StatType = "graph", Graph = GraphState.Parse(raw) };
+                    string fk = "graph|" + StyleKey(raw, false) + "|" + k.W + "x" + k.H;
+                    var kk = k;
+                    var fb = Cached(fk, () =>
+                    {
+                        var f = new FaceBake();
+                        f.IdleFace = KeyStyle.Resolve(kk, false, preset);
+                        BakeFace(f.IdleFace, kk, decode(f.IdleFace.Image), out f.Idle, out f.IdleTex, out f.IdleAnim);
+                        return f;
+                    });
+                    v.IdleFace = v.ActiveFace = fb.IdleFace;
+                    v.Idle = v.Active = fb.Idle;
+                    v.IdleTex = v.ActiveTex = fb.IdleTex;
+                    v.IdleAnim = v.ActiveAnim = fb.IdleAnim;
+                    v.Text = KeyStyle.ResolveText(k);
+                    v.Label = "";
+                    v.HasText = false;
+                    elems.Add(new Elem { Z = k.Z, Kind = 4, Order = i, Key = v });
+                    graphVis.Add(v);
+                }
+
+            // 노브 (knobPositions): 면 전체가 축 값만큼 돌아요. 라운딩이 없으면 동그라미
+            var kpl = J.Arr(J.Obj(preset.Root, "knobPositions"), tabId);
+            if (kpl != null)
+                for (int i = 0; i < kpl.Count; i++)
+                {
+                    var raw0 = kpl[i] as Dictionary<string, object>;
+                    if (raw0 == null || J.Bool(raw0, "hidden", false)) continue;
+                    float kw = J.Num(raw0, "width", 60), kh = J.Num(raw0, "height", 60);
+                    if (kw <= 0 || kh <= 0) continue;
+                    var raw = raw0;
+                    if (J.Raw(raw0, "borderRadius") == null)
+                    {
+                        raw = new Dictionary<string, object>(raw0);
+                        raw["borderRadius"] = (double)(Math.Min(kw, kh) / 2f);
+                    }
+                    var k = new KeyElement
+                    {
+                        Index = i, Raw = raw, Id = J.Str(raw, "id"),
+                        X = J.Num(raw, "dx", 0) - Layout.OffsetX, Y = J.Num(raw, "dy", 0) - Layout.OffsetY,
+                        W = kw, H = kh,
+                        Rotation = J.Num(raw, "rotation", 0), Z = J.Num(raw, "zIndex", 0),
+                    };
+                    var v = new KeyVis { Key = k, IsStat = true, ElemKind = 5, StatType = "knob", Knob = KnobState.Parse(raw0) };
+                    string fk = "knob|" + StyleKey(raw, false) + "|" + k.W + "x" + k.H;
+                    var kk = k;
+                    var fb = Cached(fk, () =>
+                    {
+                        var f = new FaceBake();
+                        f.IdleFace = KeyStyle.Resolve(kk, false, preset);
+                        f.ActiveFace = KeyStyle.Resolve(kk, true, preset);
+                        BakeFace(f.IdleFace, kk, decode(f.IdleFace.Image), out f.Idle, out f.IdleTex, out f.IdleAnim);
+                        BakeFace(f.ActiveFace, kk, decode(f.ActiveFace.Image), out f.Active, out f.ActiveTex, out f.ActiveAnim);
+                        return f;
+                    });
+                    v.IdleFace = fb.IdleFace; v.ActiveFace = fb.ActiveFace;
+                    v.Idle = fb.Idle; v.Active = fb.Active;
+                    v.IdleTex = fb.IdleTex; v.ActiveTex = fb.ActiveTex;
+                    v.IdleAnim = fb.IdleAnim; v.ActiveAnim = fb.ActiveAnim;
+                    v.Text = KeyStyle.ResolveText(k);
+                    v.Label = "";
+                    // 막대 색: 단색 테두리를 직접 정했으면 그 색, 아니면 글자 기본색
+                    string bc = J.Str(raw0, "borderColor"), abc = J.Str(raw0, "activeBorderColor");
+                    bool grad = J.Raw(raw0, "borderGradient") != null;
+                    v.KnobIdleInd = !grad && !string.IsNullOrEmpty(bc) ? Css.ParseOr(bc, Css.Rgba(237, 238, 242, 0.78f)) : Css.Rgba(237, 238, 242, 0.78f);
+                    bool agrad = J.Raw(raw0, "activeBorderGradient") != null || (string.IsNullOrEmpty(abc) && grad);
+                    string ac = !string.IsNullOrEmpty(abc) ? abc : bc;
+                    v.KnobActiveInd = !agrad && !string.IsNullOrEmpty(ac) ? Css.ParseOr(ac, Css.Rgba(20, 20, 24, 0.9f)) : Css.Rgba(20, 20, 24, 0.9f);
+                    elems.Add(new Elem { Z = k.Z, Kind = 5, Order = i, Key = v });
+                    knobVis.Add(v);
+                }
+
             // 스프라이트
             var spl = J.Arr(J.Obj(preset.Root, "spritePositions"), tabId);
             if (spl != null)
@@ -629,7 +735,7 @@ namespace DMNoteKeyViewer.Core
                 else
                 {
                     var k = el.Key.Key;
-                    list.Add(new ElemInfo { Kind = el.Key.IsStat ? 1 : 0, Index = k.Index, X = k.X, Y = k.Y, W = k.W, H = k.H, Rotation = k.Rotation, Z = k.Z });
+                    list.Add(new ElemInfo { Kind = el.Key.ElemKind != 0 ? el.Key.ElemKind : el.Key.IsStat ? 1 : 0, Index = k.Index, X = k.X, Y = k.Y, W = k.W, H = k.H, Rotation = k.Rotation, Z = k.Z });
                 }
             }
             return list;
@@ -639,6 +745,8 @@ namespace DMNoteKeyViewer.Core
         {
             foreach (var v in keys) yield return v;
             foreach (var v in statVis) yield return v;
+            foreach (var v in graphVis) yield return v;
+            foreach (var v in knobVis) yield return v;
         }
 
         static void GrowRotated(Action<float, float> grow, float x, float y, float w, float h, float rot, float cx, float cy)
@@ -793,6 +901,7 @@ namespace DMNoteKeyViewer.Core
         {
             cmds.Clear();
             Stats.Tick(now);
+            for (int gi = 0; gi < graphVis.Count; gi++) { var g = graphVis[gi].Graph; g.Tick(now, Stats.Value(g.StatType)); }
             // 0. 배경색 (요소들이 차지하는 상자)
             if (BackgroundEnabled && Preset.Background.HasValue)
                 cmds.Add(Tex(whiteTex, 0, 0, Layout.Width, Layout.Height, Preset.Background.Value, 0, 0, 0));
@@ -809,7 +918,7 @@ namespace DMNoteKeyViewer.Core
                 BuildElement(el, now, cmds);
                 if (OffKind >= 0 || OffMany != null)
                 {
-                    int kind = el.Cam != null ? 3 : el.Sprite != null ? 2 : (el.Key.IsStat ? 1 : 0);
+                    int kind = el.Cam != null ? 3 : el.Sprite != null ? 2 : el.Key.ElemKind != 0 ? el.Key.ElemKind : (el.Key.IsStat ? 1 : 0);
                     int idx = el.Cam != null ? el.Cam.Order : el.Sprite != null ? el.Sprite.Rt.Def.Order : el.Key.Key.Index;
                     if ((kind == OffKind && idx == OffIndex) || (OffMany != null && OffMany.Contains(kind * 1000000 + idx)))
                         for (int i = before; i < cmds.Count; i++)
@@ -911,6 +1020,7 @@ namespace DMNoteKeyViewer.Core
                 if (el.Cam != null) { AddCam(el.Cam, cmds); return; }
                 var v = el.Key;
                 var k = v.Key;
+                if (v.Knob != null) { AddKnob(v, now, cmds); return; }
                 bool pr = v.Pressed && PressVisible;
                 var b = pr ? v.Active : v.Idle;
                 var an = pr ? v.ActiveAnim : v.IdleAnim;
@@ -919,8 +1029,47 @@ namespace DMNoteKeyViewer.Core
                 float cx = k.X + k.W / 2f, cy = k.Y + k.H / 2f;
                 if (b != null && tex != null)
                     cmds.Add(Tex(tex, k.X - b.PadX, k.Y - b.PadY, b.DrawW, b.DrawH, RGBA.White, k.Rotation, cx, cy));
+                if (v.Graph != null) { AddGraph(v, face, cmds); return; }
                 if (!face.Invisible) AddTextAndCounter(v, face, now, cmds);
             }
+        }
+
+        void AddKnob(KeyVis v, double now, List<DrawCmd> cmds)
+        {
+            var k = v.Key;
+            var kn = v.Knob;
+            bool act = PressVisible && kn.Active(now);
+            var b = act ? v.Active : v.Idle;
+            var an = act ? v.ActiveAnim : v.IdleAnim;
+            var tex = an != null ? an.At(now) : (act ? v.ActiveTex : v.IdleTex);
+            var face = act ? v.ActiveFace : v.IdleFace;
+            float rot = k.Rotation + (PressVisible ? (float)(kn.Angle(now) % 360.0) : 0f);
+            float cx = k.X + k.W / 2f, cy = k.Y + k.H / 2f;
+            if (b != null && tex != null)
+                cmds.Add(Tex(tex, k.X - b.PadX, k.Y - b.PadY, b.DrawW, b.DrawH, RGBA.White, rot, cx, cy));
+            // 이미지가 있으면 막대는 없어요
+            if (face == null || face.Image != null) return;
+            float bw = face.Border != null ? face.BorderWidth : 0;
+            float w = k.W - 2 * bw, h = k.H - 2 * bw;
+            if (w <= 0 || h <= 0) return;
+            kn.BuildIndicator(w, h, act ? v.KnobActiveInd : v.KnobIdleInd);
+            var c = Tex(whiteTex, k.X + bw, k.Y + bw, w, h, RGBA.White, rot, cx, cy);
+            c.Extra = kn.Indicator;
+            cmds.Add(c);
+        }
+
+        void AddGraph(KeyVis v, FaceStyle face, List<DrawCmd> cmds)
+        {
+            var k = v.Key;
+            // 테두리 안쪽에 그려요 (overflow: hidden, 패딩 상자)
+            float bw = face != null && face.Border != null ? face.BorderWidth : 0;
+            float w = k.W - 2 * bw, h = k.H - 2 * bw;
+            if (w <= 0 || h <= 0) return;
+            v.Graph.Build(w, h, 1f / Math.Max(0.1f, Scale), !PressVisible);
+            if (v.Graph.Mesh.Count == 0) return;
+            var c = Tex(whiteTex, k.X + bw, k.Y + bw, w, h, RGBA.White, k.Rotation, k.X + k.W / 2f, k.Y + k.H / 2f);
+            c.Extra = v.Graph.Mesh;
+            cmds.Add(c);
         }
 
         float[] MeasureText(string text, float size, bool bold, string font)

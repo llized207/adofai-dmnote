@@ -87,9 +87,27 @@ static class Program
                 events.Add(new InputEvent { Labels = new[] { label }, Down = false, Time = double.Parse(range[1], CultureInfo.InvariantCulture) });
         }
         events.Sort((a, b) => a.Time.CompareTo(b.Time));
-        foreach (var e in events) if (e.Time <= t) scene.Apply(e);
-
         var cmds = new List<DrawCmd>();
+        if (Environment.GetEnvironmentVariable("SIM") != null)
+        {
+            // 60fps로 시간을 흘려요 (그래프 기록 등)
+            int ei = 0;
+            for (double ft = 0; ft < t; ft += 1 / 60.0)
+            {
+                while (ei < events.Count && events[ei].Time <= ft) scene.Apply(events[ei++]);
+                scene.BuildCommands(ft, cmds);
+            }
+            while (ei < events.Count && events[ei].Time <= t) scene.Apply(events[ei++]);
+        }
+        else foreach (var e in events) if (e.Time <= t) scene.Apply(e);
+
+        var axisEnv = Environment.GetEnvironmentVariable("AXIS"); // "WHEEL:VERTICAL=0.125@0.5"
+        if (axisEnv != null)
+            foreach (var a in axisEnv.Split(','))
+            {
+                int eq = a.LastIndexOf('='), at = a.LastIndexOf('@');
+                scene.Axis(a.Substring(0, eq), double.Parse(a.Substring(eq + 1, at - eq - 1), CultureInfo.InvariantCulture), double.Parse(a.Substring(at + 1), CultureInfo.InvariantCulture));
+            }
         scene.BuildCommands(t, cmds);
 
         if (Environment.GetEnvironmentVariable("DUMP_Y") != null)
@@ -104,6 +122,7 @@ static class Program
         var texts = new StringBuilder("[");
         foreach (var c in cmds)
         {
+            if (c.Kind == CmdKind.Texture && c.Extra is TriMesh) { Tris(outPx, ow, oh, c, (TriMesh)c.Extra, scene.BoundsX, scene.BoundsY, view); continue; }
             if (c.Kind == CmdKind.Texture) { if (c.Tex is Tex) Blit(outPx, ow, oh, c, (Tex)c.Tex, scene.BoundsX, scene.BoundsY, view); }
             else
             {
@@ -167,6 +186,43 @@ static class Program
                 float k = 1 - a;
                 dst[o] = r * a + dst[o] * k; dst[o + 1] = g * a + dst[o + 1] * k; dst[o + 2] = b * a + dst[o + 2] * k; dst[o + 3] = a + dst[o + 3] * k;
             }
+    }
+
+    static void Tris(float[] dst, int ow, int oh, DrawCmd c, TriMesh m, float bx, float by, float view)
+    {
+        double rad = c.Rotation * Math.PI / 180.0;
+        float cs = (float)Math.Cos(rad), sn = (float)Math.Sin(rad);
+        var P = m.Pos; var C = m.Col;
+        float[] X = new float[3], Y = new float[3];
+        for (int i = 0; i + 2 < C.Count; i += 3)
+        {
+            for (int k = 0; k < 3; k++)
+            {
+                float lx = c.X + P[2 * (i + k)], ly = c.Y + P[2 * (i + k) + 1];
+                float dx = lx - c.PivotX, dy = ly - c.PivotY;
+                X[k] = (c.PivotX + dx * cs - dy * sn - bx) * view; Y[k] = (c.PivotY + dx * sn + dy * cs - by) * view;
+            }
+            float den = (Y[1] - Y[2]) * (X[0] - X[2]) + (X[2] - X[1]) * (Y[0] - Y[2]);
+            if (Math.Abs(den) < 1e-9f) continue;
+            int x0 = Math.Max(0, (int)Math.Floor(Math.Min(X[0], Math.Min(X[1], X[2])))), x1 = Math.Min(ow - 1, (int)Math.Ceiling(Math.Max(X[0], Math.Max(X[1], X[2]))));
+            int y0 = Math.Max(0, (int)Math.Floor(Math.Min(Y[0], Math.Min(Y[1], Y[2])))), y1 = Math.Min(oh - 1, (int)Math.Ceiling(Math.Max(Y[0], Math.Max(Y[1], Y[2]))));
+            for (int py = y0; py <= y1; py++)
+                for (int px = x0; px <= x1; px++)
+                {
+                    float sx = px + 0.5f, sy = py + 0.5f;
+                    float w0 = ((Y[1] - Y[2]) * (sx - X[2]) + (X[2] - X[1]) * (sy - Y[2])) / den;
+                    float w1 = ((Y[2] - Y[0]) * (sx - X[2]) + (X[0] - X[2]) * (sy - Y[2])) / den;
+                    float w2 = 1 - w0 - w1;
+                    if (w0 < 0 || w1 < 0 || w2 < 0) continue;
+                    float r = C[i].R * w0 + C[i + 1].R * w1 + C[i + 2].R * w2;
+                    float g = C[i].G * w0 + C[i + 1].G * w1 + C[i + 2].G * w2;
+                    float b = C[i].B * w0 + C[i + 1].B * w1 + C[i + 2].B * w2;
+                    float a = (C[i].A * w0 + C[i + 1].A * w1 + C[i + 2].A * w2) * c.Tint.A;
+                    int o = (py * ow + px) * 4;
+                    float kk = 1 - a;
+                    dst[o] = r * a + dst[o] * kk; dst[o + 1] = g * a + dst[o + 1] * kk; dst[o + 2] = b * a + dst[o + 2] * kk; dst[o + 3] = a + dst[o + 3] * kk;
+                }
+        }
     }
 
     static void BlitAffine(float[] dst, int ow, int oh, DrawCmd c, Tex tex, float bx, float by, float view)

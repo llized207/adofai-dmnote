@@ -44,7 +44,7 @@ namespace DMNoteKeyViewer
             snapTargets.Clear(); guides.Clear(); sizeMatches.Clear(); sizeBadge = null;
             moveDX = moveDY = 0;
             var selected = new HashSet<int>(Selected());
-            for (int kind = 0; kind < 4; kind++)
+            for (int kind = 0; kind < KindCount; kind++)
             {
                 var arr = ElemList(kind);
                 if (arr == null) continue;

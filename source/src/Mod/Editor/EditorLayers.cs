@@ -24,7 +24,7 @@ namespace DMNoteKeyViewer
         List<Layer> Layers()
         {
             var list = new List<Layer>();
-            for (int kind = 0; kind < 4; kind++)
+            for (int kind = 0; kind < KindCount; kind++)
             {
                 var arr = ElemList(kind);
                 if (arr == null) continue;
@@ -59,6 +59,8 @@ namespace DMNoteKeyViewer
             if (kind == 1) return StatsTracker.Label(J.Str(el, "statType", "kps"));
             if (kind == 2) return Loc.F("스프라이트 {0}", i + 1);
             if (kind == 3) return Loc.F("캠 {0}", i + 1);
+            if (kind == 4) return Loc.F("그래프 {0}", i + 1);
+            if (kind == 5) return Loc.F("노브 {0}", i + 1);
             var keys = J.Arr(J.Obj(ov.CurrentPreset.Root, "keys"), Tab);
             object slot = keys != null && i < keys.Count ? keys[i] : null;
             var s = slot as string;
@@ -183,7 +185,7 @@ namespace DMNoteKeyViewer
                     bool hov = !layerDragging && inView && r.Contains(m);
                     if (on) Ui.Box(r, Ui.Hex("#3a2f5c"), 6);
                     else if (hov || dragged) Ui.Box(r, Ui.Hex("#28282b"), 6);
-                    string icon = L.Kind == 3 ? "cam" : L.Kind == 2 ? "image" : L.Kind == 1 ? "stat" : "keycap";
+                    string icon = L.Kind == 3 ? "cam" : L.Kind == 2 ? "image" : L.Kind == 1 || L.Kind == 4 || L.Kind == 5 ? "stat" : "keycap";
                     var col = L.Hidden ? Ui.Hex("#5a5a5e") : Ui.Icon;
                     Ui.IconAt(Ui.R(686 + DX, y + 7.5f, 13, 13), icon, col);
                     Ui.Text(Ui.R(708 + DX, y, 140, rowH - 2), L.Name, 12, L.Hidden ? Ui.Dim : Ui.Value, TextAnchor.MiddleLeft, on);
@@ -289,7 +291,7 @@ namespace DMNoteKeyViewer
                                 OpenDropdown(new Rect(r.x, r.y - (c.Count * 28 + 8) * K - 4 * K, 280 * K, (c.Count * 28 + 8) * K), c, v2 =>
                                 {
                                     if (v2 != "yes") return;
-                                    for (int kind = 0; kind < 4; kind++) { var arr = ElemList(kind); if (arr != null) arr.Clear(); }
+                                    for (int kind = 0; kind < KindCount; kind++) { var arr = ElemList(kind); if (arr != null) arr.Clear(); }
                                     var keys = J.Arr(J.Obj(ov.CurrentPreset.Root, "keys"), Tab);
                                     if (keys != null) keys.Clear();
                                     selKind = -1; sel.Clear();
@@ -322,7 +324,7 @@ namespace DMNoteKeyViewer
                     }
                 case 4: // 추가
                     {
-                        var opts = Opts("키 추가", "key", "KPS 칸 추가", "stat", "스프라이트 추가 (이미지 고르기)", "sprite", "캠 추가", "cam");
+                        var opts = Opts("키 추가", "key", "KPS 칸 추가", "stat", "그래프 추가", "graph", "노브 추가", "knob", "스프라이트 추가 (이미지 고르기)", "sprite", "캠 추가", "cam");
                         float h = (opts.Count * 28 + 8) * K, w = 230 * K;
                         float cx = viewX + canvasRect.width / 2 / Z, cy = viewY + (BarY - TitleH) * K / 2 / Z;
                         OpenDropdown(new Rect(r.x, r.y - h - 4 * K, w, h), opts, v =>
@@ -330,11 +332,49 @@ namespace DMNoteKeyViewer
                             if (v == "key") AddKey(cx, cy);
                             else if (v == "stat") AddStat(cx, cy);
                             else if (v == "cam") AddCam(cx, cy);
+                            else if (v == "graph") AddGraph(cx, cy);
+                            else if (v == "knob") AddKnob(cx, cy);
                             else AddSprite(cx, cy);
                         });
                         break;
                     }
             }
+        }
+
+        void AddGraph(float cx, float cy)
+        {
+            var list = EnsureArr("graphPositions");
+            float w = 120, h = 60, maxZ = 0;
+            foreach (var L in Layers()) maxZ = Mathf.Max(maxZ, L.Z);
+            list.Add(new Dictionary<string, object>
+            {
+                { "id", Guid.NewGuid().ToString() },
+                { "dx", Round(cx - w / 2) }, { "dy", Round(cy - h / 2) }, { "width", (double)w }, { "height", (double)h },
+                { "zIndex", (double)(maxZ + 1) },
+                { "statType", "kps" }, { "graphType", "line" }, { "graphSpeed", 1000.0 }, { "graphColor", "#86EFAC" }, { "showAvgLine", true },
+            });
+            SelectSingle(4, list.Count - 1);
+            panelOpen = true; layerPage = false;
+            Changed(false);
+            Toast("그래프를 추가했어요");
+        }
+
+        void AddKnob(float cx, float cy)
+        {
+            var list = EnsureArr("knobPositions");
+            float w = 60, h = 60, maxZ = 0;
+            foreach (var L in Layers()) maxZ = Mathf.Max(maxZ, L.Z);
+            list.Add(new Dictionary<string, object>
+            {
+                { "id", Guid.NewGuid().ToString() },
+                { "dx", Round(cx - w / 2) }, { "dy", Round(cy - h / 2) }, { "width", (double)w }, { "height", (double)h },
+                { "zIndex", (double)(maxZ + 1) },
+                { "axisId", "WHEEL:VERTICAL" }, { "sensitivity", 1.0 }, { "reverse", false },
+            });
+            SelectSingle(5, list.Count - 1);
+            panelOpen = true; layerPage = false;
+            Changed(false);
+            Toast("노브를 추가했어요. 마우스 휠로 돌아가요");
         }
 
         void AddCam(float cx, float cy)

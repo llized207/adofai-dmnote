@@ -419,3 +419,27 @@ DM Note (Copyright (C) 2024 DM NOTE, GPL-3.0)를 참고해서 만든 모드예�
 노트 거꾸로	Reverse notes	音符反向	ノーツを逆に
 아래쪽 페이드	Bottom fade	底部渐隐	下部フェード
 이 탭만 따로 쓰는 노트 설정이에요	Note settings used only by this tab	这是此标签页单独使用的音符设置	このタブだけで使うノーツ設定です
+그래프	Graph	图表	グラフ
+노브	Knob	旋钮	ノブ
+그래프 {0}	Graph {0}	图表 {0}	グラフ {0}
+노브 {0}	Knob {0}	旋钮 {0}	ノブ {0}
+그래프 추가	Add graph	添加图表	グラフを追加
+노브 추가	Add knob	添加旋钮	ノブを追加
+그래프 삭제	Delete graph	删除图表	グラフを削除
+노브 삭제	Delete knob	删除旋钮	ノブを削除
+그래프 종류	Graph type	图表类型	グラフの種類
+선	Line	折线	線
+막대	Bar	柱状	棒
+그래프 속도	Graph speed	图表速度	グラフ速度
+그래프 색상	Graph color	图表颜色	グラフの色
+평균선 표시	Show average line	显示平均线	平均線を表示
+그래프 애니메이션	Graph animation	图表动画	グラフアニメーション
+그래프를 추가했어요	Graph added	已添加图表	グラフを追加しました
+회전 입력	Rotation input	旋转输入	回転入力
+마우스 휠 (세로)	Mouse wheel (vertical)	鼠标滚轮（垂直）	マウスホイール（縦）
+마우스 휠 (가로)	Mouse wheel (horizontal)	鼠标滚轮（水平）	マウスホイール（横）
+HID 장치 (얼불춤에선 못 읽어요)	HID device (not readable in ADOFAI)	HID 设备（冰与火之舞中无法读取）	HIDデバイス（ADOFAIでは読めません）
+회전 배율	Rotation multiplier	旋转倍率	回転倍率
+방향 반전	Reverse direction	反转方向	方向を反転
+돌리는 중	Turning	旋转中	回転中
+노브를 추가했어요. 마우스 휠로 돌아가요	Knob added. It turns with the mouse wheel	已添加旋钮。用鼠标滚轮转动	ノブを追加しました。マウスホイールで回ります

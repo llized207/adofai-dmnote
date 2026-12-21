@@ -491,7 +491,7 @@ namespace DMNoteKeyViewer
         {
             var ids = new HashSet<string>();
             var sb = new System.Text.StringBuilder();
-            foreach (var m in new[] { "keyPositions", "statPositions", "spritePositions", "camPositions" })
+            foreach (var m in new[] { "keyPositions", "statPositions", "spritePositions", "camPositions", "graphPositions", "knobPositions" })
             {
                 var arr = J.Arr(J.Obj(preset.Root, m), tab);
                 if (arr != null) sb.Append(Json.Write(arr));
@@ -620,6 +620,13 @@ namespace DMNoteKeyViewer
             if (events != null && scene != null)
                 foreach (var e in events) scene.Apply(e);
             if (scene != null) { scene.Pump(InputHook.Now); scene.Stats.Tick(InputHook.Now); } // 숨겨져 있어도 KPS 계산은 계속
+            if (scene != null && scene.HasKnobs)
+            {
+                // 노브: 마우스 휠 (24칸 = 1바퀴, DM Note 가상 휠 축과 같게)
+                var wd = Input.mouseScrollDelta;
+                if (wd.y != 0) scene.Axis("WHEEL:VERTICAL", wd.y / 24.0, InputHook.Now);
+                if (wd.x != 0) scene.Axis("WHEEL:HORIZONTAL", wd.x / 24.0, InputHook.Now);
+            }
         }
 
         void PumpLoading()

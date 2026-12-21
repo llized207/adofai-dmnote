@@ -22,11 +22,29 @@ namespace DMNoteKeyViewer
 
         List<object> ElemList(int kind)
         {
-            string arr = kind == 0 ? "keyPositions" : kind == 1 ? "statPositions" : kind == 3 ? "camPositions" : "spritePositions";
+            string arr = ArrName(kind);
+            if (arr == null) return null;
             var root = ov.CurrentPreset.Root;
             var map = J.Obj(root, arr);
             if (map == null) return null;
             return J.Arr(map, Tab);
+        }
+
+        /// <summary>요소 종류 수 (0 키, 1 통계 칸, 2 스프라이트, 3 캠, 4 그래프, 5 노브).</summary>
+        public const int KindCount = 6;
+
+        public static string ArrName(int kind)
+        {
+            switch (kind)
+            {
+                case 0: return "keyPositions";
+                case 1: return "statPositions";
+                case 2: return "spritePositions";
+                case 3: return "camPositions";
+                case 4: return "graphPositions";
+                case 5: return "knobPositions";
+                default: return null;
+            }
         }
 
         Dictionary<string, object> El()
@@ -147,6 +165,8 @@ namespace DMNoteKeyViewer
             if (selKind == 0) return new[] { "키", "노트", "카운터" };
             if (selKind == 1) return new[] { "칸", "카운터" };
             if (selKind == 3) return new[] { "캠" };
+            if (selKind == 4) return new[] { "그래프" };
+            if (selKind == 5) return new[] { "노브" };
             return new[] { "스프라이트" };
         }
 
@@ -165,7 +185,8 @@ namespace DMNoteKeyViewer
             }
             if (selKind == 1) return StatsTracker.Label(J.Str(el, "statType", "kps"));
             string ln = J.Str(el, "layerName");
-            return string.IsNullOrEmpty(ln) ? (selKind == 3 ? "캠" : "스프라이트") : ln;
+            if (!string.IsNullOrEmpty(ln)) return ln;
+            return selKind == 3 ? "캠" : selKind == 4 ? "그래프" : selKind == 5 ? "노브" : "스프라이트";
         }
 
         List<CardDef> BuildCards()
@@ -179,8 +200,10 @@ namespace DMNoteKeyViewer
             else if (tab == "노트") BuildNoteCards(built, el);
             else if (tab == "카운터") BuildCounterCards(built, el, selKind == 1);
             else if (tab == "캠") BuildCamCards(built, el);
+            else if (tab == "그래프") BuildGraphCards(built, el);
+            else if (tab == "노브") BuildKnobCards(built, el);
             else BuildSpriteCards(built, el);
-            if (Multi && (tab == "키" || tab == "칸" || tab == "스프라이트" || tab == "캠"))
+            if (Multi && (tab == "키" || tab == "칸" || tab == "스프라이트" || tab == "캠" || tab == "그래프" || tab == "노브"))
             {
                 // 다중 선택: 매핑·위치 카드 대신 다중 선택 카드 (나머지 모양 설정은 그대로, 모두에 적용)
                 BuildMultiCards(cards, tab == "키");
@@ -296,6 +319,58 @@ namespace DMNoteKeyViewer
                 snd.Rows.Add(Num("vol", "사운드 볼륨", "soundVolume", 100, "%", el, 0, 100));
                 cards.Add(snd);
             }
+        }
+
+        void BuildGraphCards(List<CardDef> cards, Dictionary<string, object> el)
+        {
+            var a = new CardDef();
+            a.Rows.Add(Drop("통계 종류", "statType", "kps", el, Opts("KPS", "kps", "AVG", "kpsAvg", "MAX", "kpsMax", "Total", "total")));
+            a.Rows.Add(new Row
+            {
+                Kind = RK.Segment, Label = "그래프 종류", Options = Opts("선", "line", "막대", "bar"),
+                GetS = () => J.Str(el, "graphType", "line") == "bar" ? "bar" : "line", SetS = v => { el["graphType"] = v; Changed(); },
+            });
+            a.Rows.Add(Num("gsp", "그래프 속도", "graphSpeed", 1000, "ms", el, 500, 60000));
+            a.Rows.Add(SingleColor("그래프 색상", el, "graphColor", null, Css.ParseOr("#86EFAC", RGBA.White)));
+            if (J.Str(el, "graphType", "line") != "bar") a.Rows.Add(Tog("평균선 표시", "showAvgLine", true, el));
+            a.Rows.Add(Tog("그래프 애니메이션", "graphAnimationEnabled", true, el));
+            cards.Add(a);
+            BuildTransformCard(cards, el);
+            var look = new CardDef();
+            look.Rows.Add(FaceColor("배경색", el, "backgroundColor", "backgroundGradient", "activeBackgroundColor", "activeBackgroundGradient", Css.Rgba(14, 14, 17, 0.72f), Css.Rgba(255, 255, 255, 0.88f), false));
+            look.Rows.Add(FaceColor("테두리 색상", el, "borderColor", "borderGradient", "activeBorderColor", "activeBorderGradient", Css.Rgba(255, 255, 255, 0.14f), Css.Rgba(255, 255, 255, 0.14f), false));
+            look.Rows.Add(Num("bw", "테두리 두께", "borderWidth", 1, "px", el, 0, 100));
+            look.Rows.Add(Num("br", "라운딩", "borderRadius", 4, "px", el, 0, 500));
+            cards.Add(look);
+        }
+
+        void BuildKnobCards(List<CardDef> cards, Dictionary<string, object> el)
+        {
+            var a = new CardDef();
+            var axes = Opts("없음", "", "마우스 휠 (세로)", "WHEEL:VERTICAL", "마우스 휠 (가로)", "WHEEL:HORIZONTAL");
+            string cur = J.Str(el, "axisId", "") ?? "";
+            if (cur.Length > 0 && cur != "WHEEL:VERTICAL" && cur != "WHEEL:HORIZONTAL") axes.Add(new KeyValuePair<string, string>("HID 장치 (얼불춤에선 못 읽어요)", cur));
+            a.Rows.Add(Drop("회전 입력", "axisId", "", el, axes));
+            cards.Add(a);
+            BuildTransformCard(cards, el);
+            var b = new CardDef();
+            b.Rows.Add(Num("ksens", "회전 배율", "sensitivity", 1, "×", el, 0, 100));
+            b.Rows.Add(Tog("방향 반전", "reverse", false, el));
+            cards.Add(b);
+            var look = new CardDef();
+            look.Rows.Add(new Row
+            {
+                Kind = RK.Segment, Label = "상태", Options = Opts("기본", "idle", "돌리는 중", "active"),
+                GetS = () => activeState ? "active" : "idle", SetS = v => activeState = v == "active",
+            });
+            look.Rows.Add(FaceColor("배경색", el, "backgroundColor", "backgroundGradient", "activeBackgroundColor", "activeBackgroundGradient", Css.Rgba(14, 14, 17, 0.72f), Css.Rgba(255, 255, 255, 0.88f), true));
+            look.Rows.Add(FaceColor("테두리 색상", el, "borderColor", "borderGradient", "activeBorderColor", "activeBorderGradient", Css.Rgba(255, 255, 255, 0.14f), Css.Rgba(255, 255, 255, 0.14f), true));
+            look.Rows.Add(Num("bw", "테두리 두께", "borderWidth", 1, "px", el, 0, 100));
+            var rr = Num("br", "라운딩", "borderRadius", 30, "px", el, 0, 500);
+            rr.GetN = () => J.Raw(el, "borderRadius") != null ? J.Num(el, "borderRadius", 4) : Mathf.Min(J.Num(el, "width", 60), J.Num(el, "height", 60)) / 2f;
+            look.Rows.Add(rr);
+            look.Rows.Add(SubBtn("커스텀 이미지", SubPop.Image));
+            cards.Add(look);
         }
 
         void BuildNoteCards(List<CardDef> cards, Dictionary<string, object> el)

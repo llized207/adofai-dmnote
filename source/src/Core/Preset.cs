@@ -386,6 +386,8 @@ namespace DMNoteKeyViewer.Core
             ReadBoxes(J.Arr(J.Obj(Root, "spritePositions"), tabId), layout.Sprites, 100);
             ReadBoxes(J.Arr(J.Obj(Root, "camPositions"), tabId), layout.Sprites, 100); // 캠 (이 모드 전용)
             ReadBoxes(J.Arr(J.Obj(Root, "statPositions"), tabId), layout.Stats, 0);
+            ReadBoxes(J.Arr(J.Obj(Root, "graphPositions"), tabId), layout.Stats, 0);
+            ReadBoxes(J.Arr(J.Obj(Root, "knobPositions"), tabId), layout.Stats, 0);
 
             // 좌표 정리: 가장 왼쪽·가장 위를 0으로
             float minX = float.MaxValue, minY = float.MaxValue, maxX = float.MinValue, maxY = float.MinValue;

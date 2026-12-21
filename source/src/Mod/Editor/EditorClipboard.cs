@@ -138,7 +138,7 @@ namespace DMNoteKeyViewer
                 }
                 else
                 {
-                    string mapName = it.Kind == 1 ? "statPositions" : it.Kind == 3 ? "camPositions" : "spritePositions";
+                    string mapName = ArrName(it.Kind) ?? "spritePositions";
                     var list = EnsureArr(mapName);
                     list.Add(el);
                     pasted.Add(Enc(it.Kind, list.Count - 1));

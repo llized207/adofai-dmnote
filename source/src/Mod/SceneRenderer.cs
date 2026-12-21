@@ -281,6 +281,26 @@ namespace DMNoteKeyViewer
             return new Vector2(bx + (c.A * u + c.B * v + c.E) * s, by + (c.C * u + c.D * v + c.F) * s);
         }
 
+        /// <summary>삼각형 묶음 (그래프). 좌표는 cmd 상자 안 원래 px.</summary>
+        static void GlMesh(Texture white, TriMesh m, DrawCmd c, float baseX, float baseY, float s, float opacity)
+        {
+            bool rot = c.Rotation != 0;
+            float rad = c.Rotation * Mathf.Deg2Rad, cs = Mathf.Cos(rad), sn = Mathf.Sin(rad);
+            var pv = new Vector2(baseX + c.PivotX * s, baseY + c.PivotY * s);
+            var uv = new Vector2(0.5f, 0.5f);
+            var P = m.Pos; var C = m.Col;
+            for (int i = 0; i + 2 < C.Count; i += 3)
+            {
+                var a = new Vector2(baseX + (c.X + P[2 * i]) * s, baseY + (c.Y + P[2 * i + 1]) * s);
+                var b = new Vector2(baseX + (c.X + P[2 * i + 2]) * s, baseY + (c.Y + P[2 * i + 3]) * s);
+                var d = new Vector2(baseX + (c.X + P[2 * i + 4]) * s, baseY + (c.Y + P[2 * i + 5]) * s);
+                if (rot) { a = RotP(a, pv, cs, sn); b = RotP(b, pv, cs, sn); d = RotP(d, pv, cs, sn); }
+                RGBA ca = C[i], cb = C[i + 1], cd = C[i + 2];
+                GlBatch.Tri(white, a, b, d, uv, uv, uv,
+                    new Color(ca.R, ca.G, ca.B, ca.A * opacity), new Color(cb.R, cb.G, cb.B, cb.A * opacity), new Color(cd.R, cd.G, cd.B, cd.A * opacity));
+            }
+        }
+
         /// <summary>GL로 그릴 수 있으면 그리고 true.</summary>
         bool GlDraw(DrawCmd c, float baseX, float baseY, float s, float opacity)
         {
@@ -302,6 +322,8 @@ namespace DMNoteKeyViewer
                     if (x1 <= x0) x1 = x0 + 1;
                     rect.x = x0; rect.width = x1 - x0;
                 }
+                var mesh = c.Extra as TriMesh;
+                if (mesh != null) { GlMesh(tx, mesh, c, baseX, baseY, s, opacity); return true; }
                 if (c.Tex is CamRef && c.Extra is Scene.CamVis)
                 {
                     uv = CoverUV(uv, tx, c.W, c.H);
@@ -374,6 +396,7 @@ namespace DMNoteKeyViewer
                     }
                     if (c.Rotation != 0)
                         GUIUtility.RotateAroundPivot(c.Rotation, new Vector2(baseX + c.PivotX * s, baseY + c.PivotY * s));
+                    if (c.Kind == CmdKind.Texture && c.Extra is TriMesh) continue; // 그래프는 GL로만
                     if (c.Kind == CmdKind.Texture)
                     {
                         var ht = TexOf(c.Tex);
