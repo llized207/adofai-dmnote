@@ -925,16 +925,32 @@ namespace DMNoteKeyViewer
             Toast(Loc.F("키를 {0}(으)로 바꿨어요", KeyLabels.Display(label)));
         }
 
+        /// <summary>전역 노트 설정 위에 탭 설정을 덮은 보기용 사전.</summary>
+        static Dictionary<string, object> MergedNotes(Dictionary<string, object> g, Dictionary<string, object> t)
+        {
+            var m = g != null ? new Dictionary<string, object>(g) : new Dictionary<string, object>();
+            foreach (var kv in t) if (kv.Value != null) m[kv.Key] = kv.Value;
+            return m;
+        }
+
         // ── 노트 설정 팝업 (슬라이더 도구) ──
         int noteTab; // 0 노트, 1 고급
 
         void DrawNoteSettingsPopup(Event e)
         {
             var root = ov.CurrentPreset.Root;
-            var ns = J.Obj(root, "noteSettings");
-            Func<Dictionary<string, object>> make = () => { var d = J.Obj(root, "noteSettings"); if (d == null) { d = new Dictionary<string, object>(); root["noteSettings"] = d; } return d; };
+            // 이 탭에 따로 둔 노트 설정(tabNoteOverrides)이 있으면 그걸 고쳐요 (없는 값은 전역 값을 보여줘요)
+            var tabOv = J.Obj(J.Obj(root, "tabNoteOverrides"), Tab);
+            bool perTab = tabOv != null && tabOv.Count > 0;
+            var gns = J.Obj(root, "noteSettings");
+            var ns = perTab ? MergedNotes(gns, tabOv) : gns;
+            Func<Dictionary<string, object>> make = () =>
+            {
+                if (perTab) return tabOv;
+                var d = J.Obj(root, "noteSettings"); if (d == null) { d = new Dictionary<string, object>(); root["noteSettings"] = d; } return d;
+            };
             Action apply = () => { ov.CurrentPreset.Notes = NoteSettings.Parse(make()); Changed(); };
-            float w = 250, h = noteTab == 0 ? 10 + 30 + 8 + 3 * 32 + 8 + 10 : 10 + 30 + 8 + (3 * 32 + 8) + 8 + (2 * 32 + 8) + 10;
+            float w = 250, h = noteTab == 0 ? 10 + 30 + 8 + 5 * 32 + 8 + 10 + (perTab ? 22 : 0) : 10 + 30 + 8 + (3 * 32 + 8) + 8 + (2 * 32 + 8) + 10;
             // 아래 끝은 고정 (도구 막대 위)
             popRect = Ui.R(560 + DX, BarY - 6 - h, w, h);
             Ui.Box(popRect, Ui.Popup, 12, Ui.PopupBorder, 1);
@@ -952,12 +968,18 @@ namespace DMNoteKeyViewer
             float cy = y + 48, cw = w - 20;
             if (noteTab == 0)
             {
+                bool rev = J.Bool(ns, "reverse", false);
+                string topKey = rev ? "reverseFadeTopPx" : "fadeTopPx", botKey = rev ? "reverseFadeBottomPx" : "fadeBottomPx";
+                float topDef = rev ? 0 : 50, botDef = rev ? 50 : 0;
                 var rows = new[]
                 {
                     new Row { Kind = RK.Number, Id = "ns1", Label = "노트 속도", GetN = () => J.Num(ns, "speed", 400), SetN = v => { make()["speed"] = Round(Mathf.Clamp(v, 70, 9999)); apply(); } },
                     new Row { Kind = RK.Number, Id = "ns2", Label = "트랙 높이", Suffix = "px", GetN = () => J.Num(ns, "trackHeight", 300), SetN = v => { make()["trackHeight"] = Round(Mathf.Clamp(v, 20, 2000)); apply(); } },
-                    new Row { Kind = RK.Number, Id = "ns3", Label = "위쪽 페이드", Suffix = "px", GetN = () => J.Num(ns, "fadeTopPx", 50), SetN = v => { make()["fadeTopPx"] = Round(Mathf.Clamp(v, 0, 500)); apply(); } },
+                    new Row { Kind = RK.Toggle, Label = "노트 거꾸로", GetB = () => J.Bool(ns, "reverse", false), SetB = v => { make()["reverse"] = v; apply(); } },
+                    new Row { Kind = RK.Number, Id = rev ? "ns3r" : "ns3", Label = "위쪽 페이드", Suffix = "px", GetN = () => J.Num(ns, topKey, topDef), SetN = v => { make()[topKey] = Round(Mathf.Clamp(v, 0, 500)); apply(); } },
+                    new Row { Kind = RK.Number, Id = rev ? "ns7r" : "ns7", Label = "아래쪽 페이드", Suffix = "px", GetN = () => J.Num(ns, botKey, botDef), SetN = v => { make()[botKey] = Round(Mathf.Clamp(v, 0, 500)); apply(); } },
                 };
+                if (perTab) { Ui.Text(Ui.R(x + 14, cy - 2, cw, 20), "이 탭만 따로 쓰는 노트 설정이에요", 11, Ui.Dim); cy += 22; }
                 Ui.Box(Ui.R(x + 10, cy, cw, rows.Length * 32 + 8), Ui.Card, 9);
                 float ry = cy + 4;
                 foreach (var r in rows) { DrawRow(r, x + 10, ry, cw, null); ry += 32; }

@@ -178,11 +178,21 @@ namespace DMNoteKeyViewer.Core
 
     public static class NoteBaker
     {
+        /// <summary>
+        /// 페이드 값 두 개를 한 float에 담아요 (위 + 아래 × 1024, 둘 다 0~500).
+        /// 시그니처를 그대로 두려고: 예전 코드는 위쪽 값만 넘겨도 그대로 동작해요.
+        /// </summary>
+        public static float PackFade(float top, float bottom) { return Math.Max(0, top) + (float)Math.Round(Math.Max(0, bottom)) * 1024f; }
+
         static float Fade(float s, float h, float fadeTop)
         {
-            if (fadeTop <= 0) return 1f;
+            float bottom = (float)Math.Floor(fadeTop / 1024f);
+            float top = fadeTop - bottom * 1024f;
+            float f = 1f;
             float flow = 1f - Css.Clamp01(s / h);
-            return Css.Clamp01(flow / (fadeTop / h));
+            if (top > 0) f = Math.Min(f, Css.Clamp01(flow / (top / h)));
+            if (bottom > 0) f = Math.Min(f, Css.Clamp01((1f - flow) / (bottom / h)));
+            return f;
         }
 
         public static TrackTextures Bake(NoteStyle n, float w, float h, float fadeTop, float scale)

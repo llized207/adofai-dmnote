@@ -20,11 +20,28 @@ namespace DMNoteKeyViewer.Core
         public float Speed = 400f;
         public float TrackHeight = 300f;
         public float FadeTopPx = 50f;
+        public float FadeBottomPx = 0f;
+        public bool Reverse;                    // reverse: 노트 위치를 트랙 안에서 뒤집어요 (먼 쪽에서 나와 키 쪽으로)
+        public float ReverseFadeTopPx = 0f, ReverseFadeBottomPx = 50f;
+        /// <summary>지금 쓰는 위·아래 페이드 (거꾸로면 거꾸로용 값).</summary>
+        public float EffFadeTop { get { return Reverse ? ReverseFadeTopPx : FadeTopPx; } }
+        public float EffFadeBottom { get { return Reverse ? ReverseFadeBottomPx : FadeBottomPx; } }
         // 고급 (DM Note noteSettings와 같은 이름)
         public bool DelayedNote;               // delayedNoteEnabled: 단노트 길이 일관성 유지
         public float ShortNoteThresholdMs = 50; // shortNoteThresholdMs: 단노트 구분 시간
         public float ShortNoteMinLengthPx = 30; // shortNoteMinLengthPx: 단노트 최소 길이
         public float KeyDisplayDelayMs;        // keyDisplayDelayMs: 키 표시 지연
+
+        /// <summary>전역 설정 위에 탭별 설정(tabNoteOverrides)을 덮어요 (DM Note mergeNoteSettings).</summary>
+        public static NoteSettings ParseMerged(object global, object tabOverride)
+        {
+            var g = global as Dictionary<string, object>;
+            var t = tabOverride as Dictionary<string, object>;
+            if (t == null || t.Count == 0) return Parse(global);
+            var m = g != null ? new Dictionary<string, object>(g) : new Dictionary<string, object>();
+            foreach (var kv in t) if (kv.Value != null) m[kv.Key] = kv.Value;
+            return Parse(m);
+        }
 
         public static NoteSettings Parse(object o)
         {
@@ -33,6 +50,10 @@ namespace DMNoteKeyViewer.Core
             n.Speed = Clamp(J.Num(o, "speed", 400f), 70f, 9999f);
             n.TrackHeight = Clamp(J.Num(o, "trackHeight", 300f), 20f, 2000f);
             n.FadeTopPx = Clamp(J.Num(o, "fadeTopPx", 50f), 0f, 500f);
+            n.FadeBottomPx = Clamp(J.Num(o, "fadeBottomPx", 0f), 0f, 500f);
+            n.Reverse = J.Bool(o, "reverse", false);
+            n.ReverseFadeTopPx = Clamp(J.Num(o, "reverseFadeTopPx", 0f), 0f, 500f);
+            n.ReverseFadeBottomPx = Clamp(J.Num(o, "reverseFadeBottomPx", 50f), 0f, 500f);
             n.DelayedNote = J.Bool(o, "delayedNoteEnabled", false);
             n.ShortNoteThresholdMs = Clamp(J.Num(o, "shortNoteThresholdMs", 50f), 0f, 2000f);
             n.ShortNoteMinLengthPx = Clamp(J.Num(o, "shortNoteMinLengthPx", 30f), 1f, 9999f);
@@ -154,6 +175,14 @@ namespace DMNoteKeyViewer.Core
         public readonly List<TabInfo> Tabs = new List<TabInfo>();
         public RGBA? Background;
         public NoteSettings Notes = new NoteSettings();
+
+        /// <summary>이 탭의 노트 설정 (탭별 설정이 있으면 덮은 것).</summary>
+        public NoteSettings NotesFor(string tabId)
+        {
+            var ov = J.Obj(J.Obj(Root, "tabNoteOverrides"), tabId ?? "");
+            if (ov == null || ov.Count == 0) return Notes;
+            return NoteSettings.ParseMerged(J.Raw(Root, "noteSettings"), ov);
+        }
         public readonly Dictionary<string, EmbeddedResource> Images = new Dictionary<string, EmbeddedResource>();
         public readonly Dictionary<string, EmbeddedResource> Sounds = new Dictionary<string, EmbeddedResource>();
 

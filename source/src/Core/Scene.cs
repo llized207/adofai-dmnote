@@ -136,7 +136,7 @@ namespace DMNoteKeyViewer.Core
         readonly Queue<InputEvent> delayed = new Queue<InputEvent>();
         readonly List<KeyVis> touched = new List<KeyVis>();
 
-        double KeyDelay { get { return Preset.Notes.KeyDisplayDelayMs / 1000.0; } }
+        double KeyDelay { get { return NoteCfg.KeyDisplayDelayMs / 1000.0; } }
         readonly List<KeyValuePair<float, float>> spans = new List<KeyValuePair<float, float>>();
         readonly HashSet<object> ownedTex = new HashSet<object>();
         readonly BakeCache cache;
@@ -300,6 +300,10 @@ namespace DMNoteKeyViewer.Core
         readonly HashSet<string> tabKeyNames = new HashSet<string>();
         readonly object whiteTex;
 
+        /// <summary>이 탭의 노트 설정 (전역 + 탭별 덮어쓰기).</summary>
+        public NoteSettings NoteCfg;
+        float FadePack { get { return NoteBaker.PackFade(NoteCfg.EffFadeTop, NoteCfg.EffFadeBottom); } }
+
         public Scene(Preset preset, string tabId, float scale, IGfx gfx) : this(preset, tabId, scale, gfx, null) { }
 
         public Scene(Preset preset, string tabId, float scale, IGfx gfx, BakeCache sharedCache)
@@ -313,6 +317,7 @@ namespace DMNoteKeyViewer.Core
             whiteTex = Up(white);
             Scale = Math.Max(0.1f, scale);
             Layout = preset.BuildTab(tabId);
+            NoteCfg = preset.NotesFor(Layout.TabId);
 
             var decoded = new Dictionary<string, Img>();
             Func<EmbeddedResource, Img> decode = res =>
@@ -327,7 +332,7 @@ namespace DMNoteKeyViewer.Core
                 return img;
             };
 
-            var tracks = TrackLayout.Compute(Layout, preset.Notes);
+            var tracks = TrackLayout.Compute(Layout, NoteCfg);
             var trackByKey = new Dictionary<KeyElement, TrackGeom>();
             foreach (var t in tracks) trackByKey[t.Key] = t;
 
@@ -359,13 +364,13 @@ namespace DMNoteKeyViewer.Core
                 {
                     v.Track = tg;
                     v.Note = NoteStyle.Resolve(k);
-                    string tk = "track|" + StyleKey(k.Raw, true) + "|" + tg.Width + "x" + tg.Length + "|" + preset.Notes.FadeTopPx;
+                    string tk = "track|" + StyleKey(k.Raw, true) + "|" + tg.Width + "x" + tg.Length + "|" + FadePack;
                     var note = v.Note;
                     var tgg = tg;
                     var tb = Cached(tk, () =>
                     {
                         var b = new TrackBake();
-                        b.Tex = NoteBaker.Bake(note, tgg.Width, tgg.Length, preset.Notes.FadeTopPx, Scale);
+                        b.Tex = NoteBaker.Bake(note, tgg.Width, tgg.Length, FadePack, Scale);
                         b.Body = Up(b.Tex.Body);
                         if (b.Tex.BodyCap != null) { b.BodyCap = Up(b.Tex.BodyCap); b.BodyCapFlip = Up(b.Tex.BodyCap.FlippedY()); }
                         if (b.Tex.BorderCap != null) { b.BorderCap = Up(b.Tex.BorderCap); b.BorderCapFlip = Up(b.Tex.BorderCap.FlippedY()); }
@@ -754,7 +759,7 @@ namespace DMNoteKeyViewer.Core
                     v.NotePressed = nowN;
                     if (v.Lane != null)
                     {
-                        if (nowN) v.Lane.Press(e.Time, Preset.Notes, NoteSpeedOverride > 0 ? NoteSpeedOverride : Preset.Notes.Speed);
+                        if (nowN) v.Lane.Press(e.Time, NoteCfg, NoteSpeedOverride > 0 ? NoteSpeedOverride : NoteCfg.Speed);
                         else v.Lane.Release(e.Time);
                     }
                     if (nowN && KeyPressed != null) KeyPressed(v.Key);
@@ -794,7 +799,7 @@ namespace DMNoteKeyViewer.Core
             // 1. 노트 트랙: 기본은 모든 요소보다 아래.
             //    다만 노트가 나오는 키보다 아래(zIndex)에 있는 스프라이트는 노트에 가려지게,
             //    그 키 아래쪽 마지막 스프라이트 바로 위에 그 키의 노트를 그려요.
-            float speed = NoteSpeedOverride > 0 ? NoteSpeedOverride : Preset.Notes.Speed;
+            float speed = NoteSpeedOverride > 0 ? NoteSpeedOverride : NoteCfg.Speed;
             if (NotesEnabled) DrawNoteGroup(-1, now, speed, cmds);
             // 2. 키·스프라이트 (zIndex 순), 사이사이 그 자리의 노트
             for (int ei = 0; ei < elems.Count; ei++)
@@ -878,6 +883,15 @@ namespace DMNoteKeyViewer.Core
                     var t = v.Track;
                     v.Lane.Visible(now, speed, t.Length, spans);
                     if (spans.Count == 0) continue;
+                    if (NoteCfg.Reverse)
+                    {
+                        // 거꾸로: 트랙 안에서 위치만 뒤집어요 (DM Note 셰이더와 같이)
+                        for (int si = 0; si < spans.Count; si++)
+                        {
+                            var sp0 = spans[si];
+                            spans[si] = new KeyValuePair<float, float>(t.Length - sp0.Value, t.Length - sp0.Key);
+                        }
+                    }
                     // 같은 조각끼리 모아 그려요 (같은 텍스처가 이어지면 한 번에 그려져요).
                     // 한 레인의 노트끼리는 겹치지 않아서 순서를 바꿔도 결과가 같아요.
                     int pieces = pass == 0 ? 3 : 5;
@@ -1072,7 +1086,7 @@ namespace DMNoteKeyViewer.Core
             var tt = v.TrackTex;
             float H = t.Length, len = hi - lo;
             if (len <= 0.01f) return;
-            float fade = Preset.Notes.FadeTopPx;
+            float fade = FadePack;
             float cap = Math.Min(tt.CapH, len / 2f);
             switch (piece)
             {
@@ -1141,7 +1155,7 @@ namespace DMNoteKeyViewer.Core
             if (v.GlowTex == null) return;
             var t = v.Track;
             float H = t.Length, g = tt.GlowSize;
-            float fade = Preset.Notes.FadeTopPx;
+            float fade = FadePack;
             if (piece == 0)
             {
                 if (hi > lo)

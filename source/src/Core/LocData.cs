@@ -423,6 +423,9 @@ namespace DMNoteKeyViewer.Core
             new[] { "빼기", "Remove", "移除", "外す" },
             new[] { "편집 창을 먼저 닫아 주세요", "Please close the editor first", "请先关闭编辑窗口", "先にエディターを閉じてください" },
             new[] { "'{0}'을(를) 모드에서 뺐어요 (파일은 그대로 있어요)", "Removed '{0}' from the mod (the file is still there)", "已从模组中移除“{0}”（文件仍保留）", "「{0}」をMODから外しました（ファイルはそのままです）" },
+            new[] { "노트 거꾸로", "Reverse notes", "音符反向", "ノーツを逆に" },
+            new[] { "아래쪽 페이드", "Bottom fade", "底部渐隐", "下部フェード" },
+            new[] { "이 탭만 따로 쓰는 노트 설정이에요", "Note settings used only by this tab", "这是此标签页单独使用的音符设置", "このタブだけで使うノーツ設定です" },
         };
     }
 }
