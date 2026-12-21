@@ -7,7 +7,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 ID=DMNoteKeyViewer
-ZIPNAME=DMNoteKeyViewer.zip
+ZIPNAME=ADOFAI-KeyViewer.zip
 VER=$(python3 -c "import json;print(json.load(open('Info.json', encoding='utf-8'))['Version'])")
 OUT=build/out
 rm -rf "$OUT" && mkdir -p "$OUT/$ID" build
