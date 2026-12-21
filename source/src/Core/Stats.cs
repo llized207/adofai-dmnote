@@ -44,7 +44,7 @@ namespace DMNoteKeyViewer.Core
             var ga = Gradient.Parse(J.Raw(o, "fillActiveGradient"));
             if (ga != null) c.FillActive = ga.Average();
             double? gap = J.NumOpt(o, "gap");
-            if (gap.HasValue && gap.Value >= 0) c.Gap = (float)gap.Value;
+            if (gap.HasValue) c.Gap = (float)gap.Value; // 마이너스도 돼요 (글자와 숫자를 겹치게)
             c.FontSize = J.Num(o, "fontSize", 11);
             c.FontFamily = J.Str(o, "fontFamily");
             if (string.IsNullOrEmpty(c.FontFamily)) c.FontFamily = null;

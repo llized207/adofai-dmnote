@@ -77,6 +77,7 @@ namespace DMNoteKeyViewer
             // 고르기
             public List<KeyValuePair<string, string>> Options;
             public Func<string> GetS;
+            public Func<string> Placeholder; // 비어 있을 때 보여줄 글자 (텍스트 칸: 키 기본 이름)
             public Action<string> SetS;
             // 색 (상태별: false 대기, true 입력)
             public Func<bool, CAcc> Acc;
@@ -275,7 +276,7 @@ namespace DMNoteKeyViewer
             cards.Add(sh);
 
             var text = new CardDef();
-            text.Rows.Add(new Row { Kind = RK.TextIn, Id = "text", Label = "텍스트", GetS = () => J.Str(el, "displayText", ""), SetS = v => { el["displayText"] = v; Changed(); } });
+            text.Rows.Add(new Row { Kind = RK.TextIn, Id = "text", Label = "텍스트", GetS = () => J.Str(el, "displayText", ""), SetS = v => { el["displayText"] = v; Changed(); }, Placeholder = DefaultKeyText });
             text.Rows.Add(FontBtn("폰트", false));
             text.Rows.Add(Num("fs", "폰트 크기", "fontSize", 16, "px", el, 1, 300));
             text.Rows.Add(Drop("폰트 굵기", "fontWeight", "400", el, Opts("100", "100", "200", "200", "300", "300", "400", "400", "500", "500", "600", "600", "700", "700", "800", "800", "900", "900")));
@@ -365,7 +366,7 @@ namespace DMNoteKeyViewer
             b.Rows.Add(new Row { Kind = RK.Dropdown, Label = "배치 영역", Options = Opts("내부", "inside", "외부", "outside"), GetS = () => J.Str(J.Obj(el, "counter"), "placement", "inside"), SetS = v => { cs()["placement"] = v; Changed(); } });
             b.Rows.Add(new Row { Kind = RK.Dropdown, Label = "정렬 방향", Options = Opts("상단", "top", "하단", "bottom", "좌측", "left", "우측", "right"), GetS = () => J.Str(J.Obj(el, "counter"), "align", "bottom"), SetS = v => { cs()["align"] = v; Changed(); } });
             b.Rows.Add(new Row { Kind = RK.Dropdown, Label = "정렬 방식", Options = Opts("중앙", "center", "양끝", "between"), GetS = () => J.Str(J.Obj(el, "counter"), "alignMode", "center"), SetS = v => { cs()["alignMode"] = v; Changed(); } });
-            b.Rows.Add(new Row { Kind = RK.Number, Id = "cgap", Label = "간격", Suffix = "px", GetN = () => J.Num(J.Obj(el, "counter"), "gap", 4), SetN = v => { cs()["gap"] = Round(Mathf.Max(0, v)); Changed(); } });
+            b.Rows.Add(new Row { Kind = RK.Number, Id = "cgap", Label = "간격", Suffix = "px", GetN = () => J.Num(J.Obj(el, "counter"), "gap", 4), SetN = v => { cs()["gap"] = Round(v); Changed(); } });
             cards.Add(b);
 
             var c = new CardDef();
@@ -653,7 +654,7 @@ namespace DMNoteKeyViewer
                     {
                         var r = Ui.R(right - 54, y + 5, 54, 22);
                         Ui.Box(r, Ui.Pill, 6);
-                        TextField(row.Id, r, row.GetS(), row.SetS);
+                        TextField(row.Id, r, row.GetS(), row.SetS, row.Placeholder != null ? row.Placeholder() : null);
                         break;
                     }
                 case RK.KeyMap:
@@ -793,18 +794,37 @@ namespace DMNoteKeyViewer
             }
         }
 
-        void TextField(string id, Rect r, string value, Action<string> set)
+        void TextField(string id, Rect r, string value, Action<string> set, string placeholder = null)
         {
             if (editId == id) { DrawEditField(r); return; }
-            Ui.Text(new Rect(r.x + 6 * K, r.y, r.width - 12 * K, r.height), value, 12, Ui.Value, TextAnchor.MiddleCenter);
+            bool usePh = string.IsNullOrEmpty(value) && !string.IsNullOrEmpty(placeholder);
+            // 비어 있으면 키 기본 이름을 조금 옅게 보여줘요 (지금 화면에 나오는 글자)
+            Ui.Text(new Rect(r.x + 6 * K, r.y, r.width - 12 * K, r.height), usePh ? placeholder : value, 12, usePh ? Ui.Dim : Ui.Value, TextAnchor.MiddleCenter);
             if (Ui.Click(r))
             {
                 CommitEditIfAny();
                 editId = id;
-                editBuf = value ?? "";
-                editCommit = set;
+                editBuf = usePh ? placeholder : (value ?? "");
+                // 기본 이름을 그대로 두면 저장하지 않아요 (키를 바꾸면 글자도 따라 바뀌게)
+                editCommit = usePh ? (v => { if (v != placeholder) set(v); }) : set;
                 focusPending = true;
             }
+        }
+
+        /// <summary>텍스트를 비워 두면 키에 나오는 기본 글자 (키 이름).</summary>
+        string DefaultKeyText()
+        {
+            if (selKind != 0 || ov.CurrentPreset == null) return null;
+            var keys = J.Arr(J.Obj(ov.CurrentPreset.Root, "keys"), Tab);
+            object slot = keys != null && selIndex < keys.Count ? keys[selIndex] : null;
+            var s = slot as string;
+            if (s != null) return s.Trim().Length > 0 ? KeyLabels.Display(s.Trim().ToUpperInvariant()) : null;
+            var multi = J.Arr(slot, "keys");
+            if (multi == null || multi.Count == 0) return null;
+            // 여러 키를 묶은 칸은 게임 화면처럼 "/"로 이어요
+            var parts = new string[multi.Count];
+            for (int i = 0; i < parts.Length; i++) parts[i] = KeyLabels.Display(Convert.ToString(multi[i]).Trim().ToUpperInvariant());
+            return string.Join("/", parts);
         }
 
         static GUIStyle editStyle; static int editStyleVer = -1;
