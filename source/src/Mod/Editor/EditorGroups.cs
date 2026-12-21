@@ -186,11 +186,12 @@ namespace DMNoteKeyViewer
         /// <summary>그룹 머리줄 메뉴: 이름 바꾸기 / 그룹 풀기.</summary>
         void OpenGroupMenu(string gid, Rect anchor)
         {
-            var opts = Opts("그룹 전체 선택", "sel", "이름 바꾸기", "ren", "그룹 풀기", "ungroup");
+            var opts = Opts("그룹 전체 선택", "sel", "맨 위로", "top", "맨 아래로", "bottom", "이름 바꾸기", "ren", "그룹 풀기", "ungroup");
             float h = (opts.Count * 28 + 8) * K;
             OpenDropdown(new Rect(anchor.x, anchor.yMax + 2, 160 * K, h), opts, v =>
             {
                 if (v == "sel") SelectGroup(gid);
+                else if (v == "top" || v == "bottom") { SelectGroup(gid); MoveToEdge(v == "top"); }
                 else if (v == "ungroup") { Ungroup(gid, true); Toast("그룹을 풀었어요"); }
                 else if (v == "ren")
                 {

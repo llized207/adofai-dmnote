@@ -499,6 +499,10 @@ namespace DMNoteKeyViewer.Core
             new[] { "고정은 {0}개까지예요 (고정 탭에서 오른쪽 클릭으로 빼요)", "Up to {0} pinned (right-click in the Pinned tab to remove)", "最多固定 {0} 个（在固定标签页右键移除）", "固定は{0}個までです（固定タブで右クリックして外します）" },
             new[] { "색을 고정했어요", "Color pinned", "已固定颜色", "色を固定しました" },
             new[] { "고정을 풀었어요", "Unpinned", "已取消固定", "固定を解除しました" },
+            new[] { "맨 위로", "Bring to front", "置于顶层", "最前面へ" },
+            new[] { "맨 아래로", "Send to back", "置于底层", "最背面へ" },
+            new[] { "맨 위로 올렸어요", "Brought to front", "已置于顶层", "最前面に移動しました" },
+            new[] { "맨 아래로 내렸어요", "Sent to back", "已置于底层", "最背面に移動しました" },
         };
     }
 }

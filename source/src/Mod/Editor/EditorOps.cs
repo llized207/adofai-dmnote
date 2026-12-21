@@ -20,6 +20,8 @@ namespace DMNoteKeyViewer
             float rx = viewX + (m.x - canvasRect.x) / Z, ry = viewY + (m.y - canvasRect.y) / Z;
             if (hit >= 0 && Multi && sel.Contains(Enc(elems[hit].Kind, elems[hit].Index)))
             {
+                opts.Add(new KeyValuePair<string, string>("맨 위로", "top"));
+                opts.Add(new KeyValuePair<string, string>("맨 아래로", "bottom"));
                 opts.Add(new KeyValuePair<string, string>("그룹으로 묶기", "group"));
                 if (SelectionHasGroup()) opts.Add(new KeyValuePair<string, string>("그룹 풀기", "ungroup"));
                 opts.Add(new KeyValuePair<string, string>(Loc.F("{0}개 삭제", sel.Count), "del"));
@@ -28,6 +30,8 @@ namespace DMNoteKeyViewer
             {
                 var el = elems[hit];
                 SelectSingle(el.Kind, el.Index);
+                opts.Add(new KeyValuePair<string, string>("맨 위로", "top"));
+                opts.Add(new KeyValuePair<string, string>("맨 아래로", "bottom"));
                 if (el.Kind == 0)
                 {
                     opts.Add(new KeyValuePair<string, string>("키 매핑 바꾸기", "map"));
@@ -63,6 +67,8 @@ namespace DMNoteKeyViewer
                 case "map": StartCapture(); propTab = 0; panelOpen = true; break;
                 case "dup": Duplicate(); break;
                 case "group": GroupSelected(); break;
+                case "top": MoveToEdge(true); break;
+                case "bottom": MoveToEdge(false); break;
                 case "ungroup": UngroupSelected(); break;
                 case "count":
                     {

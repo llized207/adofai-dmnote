@@ -90,14 +90,69 @@ namespace DMNoteKeyViewer
         {
             if (from < 0 || from >= list.Count) return;
             to = Mathf.Clamp(to, 0, list.Count);
-            if (to == from || to == from + 1) return;
             var L = list[from];
-            list.RemoveAt(from);
-            if (to > from) to--;
-            list.Insert(to, L);
+            // 끄는 덩어리: 그룹 머리줄이면 펼쳐진 요소들까지 같이
+            int cnt = 1;
+            if (L.El == null)
+                while (from + cnt < list.Count && list[from + cnt].El != null && list[from + cnt].Indent && list[from + cnt].GroupId == L.GroupId) cnt++;
+            if (to >= from && to <= from + cnt) return; // 제자리
+            var block = list.GetRange(from, cnt);
+            list.RemoveRange(from, cnt);
+            if (to > from) to -= cnt;
+            list.Insert(to, block[0]);
+            for (int b = 1; b < block.Count; b++) list.Insert(to + b, block[b]);
+            // 요소 하나를 그룹 안(머리줄 바로 아래나 그룹 요소 사이)에 놓으면 그 그룹으로, 밖에 놓으면 그룹에서 빠져요
+            if (L.El != null)
+            {
+                Layer prev = to > 0 ? list[to - 1] : null, next = to + 1 < list.Count ? list[to + 1] : null;
+                string join = null;
+                if (prev != null && prev.El == null && !collapsedGroups.Contains(prev.GroupId)) join = prev.GroupId;
+                else if (prev != null && prev.Indent && next != null && next.Indent && next.GroupId == prev.GroupId) join = prev.GroupId;
+                string had = GroupOf(L.El);
+                if (join != null) { L.El["groupId"] = join; L.GroupId = join; L.Indent = true; }
+                else if (had != null) { L.El.Remove("groupId"); L.Indent = false; }
+            }
             var flat = FlattenRows(list);
             for (int k = 0; k < flat.Count; k++) flat[k].El["zIndex"] = (double)(flat.Count - 1 - k);
+            CleanupGroups();
             Changed(false);
+        }
+
+        /// <summary>고른 요소들을 맨 위로 / 맨 아래로 (그리는 순서).</summary>
+        void MoveToEdge(bool top)
+        {
+            var picked = new HashSet<Dictionary<string, object>>();
+            foreach (var e in Selected()) { var el = ElAt(e); if (el != null) picked.Add(el); }
+            if (picked.Count == 0) return;
+            var list = Layers(); // 위 = 앞
+            var mine = list.FindAll(x => picked.Contains(x.El));
+            var rest = list.FindAll(x => !picked.Contains(x.El));
+            var order = new List<Layer>();
+            if (top) { order.AddRange(mine); order.AddRange(rest); }
+            else { order.AddRange(rest); order.AddRange(mine); }
+            for (int k = 0; k < order.Count; k++) order[k].El["zIndex"] = (double)(order.Count - 1 - k);
+            Changed(false);
+            Toast(top ? "맨 위로 올렸어요" : "맨 아래로 내렸어요");
+        }
+
+        /// <summary>레이어 목록에서 요소 오른쪽 클릭 메뉴.</summary>
+        void OpenLayerMenu(Rect anchor)
+        {
+            var opts = Opts("맨 위로", "top", "맨 아래로", "bottom");
+            if (MultiCount >= 2) opts.Add(new KeyValuePair<string, string>("그룹으로 묶기", "group"));
+            if (SelectionHasGroup()) opts.Add(new KeyValuePair<string, string>("그룹 풀기", "ungroup"));
+            opts.Add(new KeyValuePair<string, string>("복제", "dup"));
+            opts.Add(new KeyValuePair<string, string>("삭제", "del"));
+            float h = (opts.Count * 28 + 8) * K;
+            OpenDropdown(new Rect(anchor.x, anchor.yMax + 2, 150 * K, h), opts, v =>
+            {
+                if (v == "top") MoveToEdge(true);
+                else if (v == "bottom") MoveToEdge(false);
+                else if (v == "group") GroupSelected();
+                else if (v == "ungroup") UngroupSelected();
+                else if (v == "dup") Duplicate();
+                else if (v == "del") DeleteSelected();
+            });
         }
 
         /// <summary>캔버스 패널 (아무것도 안 골랐을 때): 레이어 / 그리드.</summary>
@@ -163,7 +218,7 @@ namespace DMNoteKeyViewer
             }
             if (layerPress >= 0 && (e.type == EventType.MouseUp || e.rawType == EventType.MouseUp))
             {
-                if (layerDragging && layerDropAt >= 0 && layerPress < list.Count && list[layerPress].El != null) MoveLayer(list, layerPress, (int)layerDropAt);
+                if (layerDragging && layerDropAt >= 0 && layerPress < list.Count) MoveLayer(list, layerPress, (int)layerDropAt);
                 else if (layerPress < list.Count)
                 {
                     var L = list[layerPress];
@@ -248,6 +303,14 @@ namespace DMNoteKeyViewer
                     {
                         Ui.IconAt(Ui.R(862 + DX, y + 6, 15, 15), "eye", L.Hidden ? Ui.Hex("#5a5a5e") : Ui.Icon);
                         if (L.Hidden) Ui.Fill(Ui.R(861 + DX, y + 13, 17, 1.4f), Ui.Hex("#9a9aa0"));
+                    }
+                    if (inView && !layerDragging && e.type == EventType.MouseDown && e.button == 1 && r.Contains(m))
+                    {
+                        // 오른쪽 클릭: 고른 것 안이면 그대로, 아니면 이것만 골라서 메뉴
+                        CommitEditIfAny();
+                        if (!on) SelectSingle(L.Kind, L.Index);
+                        OpenLayerMenu(new Rect(m.x + clipOrigin.x, m.y + clipOrigin.y, 1, 1));
+                        e.Use();
                     }
                     if (inView && !layerDragging && e.type == EventType.MouseDown && e.button == 0 && r.Contains(m))
                     {
