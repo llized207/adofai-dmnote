@@ -272,7 +272,7 @@ namespace DMNoteKeyViewer
         void ApplyPicker()
         {
             var a = CpAcc();
-            a.OnChanged = () => Changed();
+            { var prevOc = a.OnChanged; a.OnChanged = () => { if (prevOc != null) prevOc(); Changed(); }; }
             if (cpGrad) { cpG.Stops[cpSel].Color = CpColor(); a.SetG(SortedG(cpG)); }
             else a.Set(CpColor());
             cpChanged = true;
@@ -281,7 +281,7 @@ namespace DMNoteKeyViewer
         void WriteGradient()
         {
             var a = CpAcc();
-            a.OnChanged = () => Changed();
+            { var prevOc = a.OnChanged; a.OnChanged = () => { if (prevOc != null) prevOc(); Changed(); }; }
             a.SetG(SortedG(cpG));
             cpChanged = true;
         }
@@ -290,7 +290,7 @@ namespace DMNoteKeyViewer
         {
             if (gradient == cpGrad) return;
             var a = CpAcc();
-            a.OnChanged = () => Changed();
+            { var prevOc = a.OnChanged; a.OnChanged = () => { if (prevOc != null) prevOc(); Changed(); }; }
             if (gradient)
             {
                 var c = CpColor();

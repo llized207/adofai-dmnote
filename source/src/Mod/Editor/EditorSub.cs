@@ -99,7 +99,8 @@ namespace DMNoteKeyViewer
                 case SubPop.Motion: DrawMotion(e, el, sx, sy, w); break;
                 case SubPop.Sprite: DrawSprite(e, el, sx, sy, w); break;
             }
-            if (e.type == EventType.MouseDown && subRect.Contains(e.mousePosition)) e.Use();
+            // 위에 뜬 색 고르기 등이 겹친 자리는 그쪽 클릭이에요 (여기서 먹으면 그라데이션 전환·팔레트가 안 눌려요)
+            if (e.type == EventType.MouseDown && subRect.Contains(e.mousePosition) && !(pop != Pop.None && popRect.Contains(e.mousePosition))) e.Use();
         }
 
         /// <summary>두 칸 고르기 (대기/입력, 개별/동시).</summary>
