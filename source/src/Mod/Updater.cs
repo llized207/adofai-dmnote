@@ -49,33 +49,72 @@ namespace DMNoteKeyViewer
                         try { File.Delete(f); } catch (Exception) { }
             }
             catch (Exception) { }
-            ScheduleFolderRename();
+            PrepareFolderMove();
         }
 
         /// <summary>
-        /// 예전 폴더 이름(Mods\DMNoteKeyViewer)이면 게임이 꺼진 뒤 ADOFAIKeyViewer로 바꿔요.
-        /// 실행 중에는 dll이 잡혀 있어 못 바꾸니, 게임이 끝나길 기다리는 작은 PowerShell을 숨겨서 띄워요.
-        /// 설정·프리셋·카운터는 폴더째 옮겨져요. 이미 새 폴더가 있으면 건드리지 않아요.
+        /// 예전 폴더 이름(Mods\DMNoteKeyViewer)이면 게임을 끌 때 Mods\ADOFAIKeyViewer로 옮겨요.
+        /// 실행 중엔 폴더째 이름을 못 바꾸니: 파일을 새 폴더에 복사하고, 예전 폴더의 Info.json만 치워서
+        /// 다음부터 UMM이 새 폴더만 읽게 해요. 남은 예전 폴더는 다음 실행 때 지워요.
+        /// (다른 프로그램을 띄우지 않아요: 백신이 모드를 오해해 지우는 일을 막으려고)
         /// </summary>
-        static void ScheduleFolderRename()
+        static void PrepareFolderMove()
         {
             try
             {
-                if (Application.platform != RuntimePlatform.WindowsPlayer) return;
                 var dir = new DirectoryInfo(Main.Mod.Path.TrimEnd('\\', '/'));
-                if (!string.Equals(dir.Name, "DMNoteKeyViewer", StringComparison.OrdinalIgnoreCase) || dir.Parent == null) return;
-                string target = Path.Combine(dir.Parent.FullName, "ADOFAIKeyViewer");
-                if (Directory.Exists(target)) return;
-                int pid = Process.GetCurrentProcess().Id;
-                Func<string, string> q = s => "'" + s.Replace("'", "''") + "'";
-                string cmd = "Wait-Process -Id " + pid + " -ErrorAction SilentlyContinue; Start-Sleep -Milliseconds 300; " +
-                             "if (-not (Test-Path -LiteralPath " + q(target) + ")) { Rename-Item -LiteralPath " + q(dir.FullName) + " -NewName 'ADOFAIKeyViewer' }";
-                var psi = new ProcessStartInfo("powershell.exe", "-NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -Command \"" + cmd + "\"")
-                { UseShellExecute = false, CreateNoWindow = true };
-                Process.Start(psi);
-                Main.Log("게임을 끄면 모드 폴더 이름을 ADOFAIKeyViewer로 바꿔요");
+                if (dir.Parent == null) return;
+                if (string.Equals(dir.Name, "ADOFAIKeyViewer", StringComparison.OrdinalIgnoreCase))
+                {
+                    // 옮긴 뒤 남은 예전 폴더 정리 (Info.json이 없을 때만)
+                    string old = Path.Combine(dir.Parent.FullName, "DMNoteKeyViewer");
+                    if (Directory.Exists(old) && !File.Exists(Path.Combine(old, "Info.json")))
+                        try { Directory.Delete(old, true); Main.Log("예전 모드 폴더를 지웠어요"); } catch (Exception) { }
+                    return;
+                }
+                if (!string.Equals(dir.Name, "DMNoteKeyViewer", StringComparison.OrdinalIgnoreCase)) return;
+                if (Directory.Exists(Path.Combine(dir.Parent.FullName, "ADOFAIKeyViewer"))) return;
+                Application.quitting += MoveFolderOnQuit;
             }
-            catch (Exception e) { Main.Log("폴더 이름 바꾸기 예약 실패: " + e.Message); }
+            catch (Exception e) { Main.Log("폴더 옮기기 준비 실패: " + e.Message); }
+        }
+
+        static void MoveFolderOnQuit()
+        {
+            string src = null, dst = null;
+            try
+            {
+                var dir = new DirectoryInfo(Main.Mod.Path.TrimEnd('\\', '/'));
+                src = dir.FullName;
+                dst = Path.Combine(dir.Parent.FullName, "ADOFAIKeyViewer");
+                if (Directory.Exists(dst)) return;
+                if (Overlay.Instance != null) Overlay.Instance.FlushCounts();
+                Main.SaveSettings();
+                CopyDir(src, dst);
+                // 새 폴더에 dll·Info.json이 다 있는지 확인하고 나서 예전 쪽을 끄기
+                string asm = Main.Mod.Info.AssemblyName;
+                if (!File.Exists(Path.Combine(dst, "Info.json")) || !File.Exists(Path.Combine(dst, asm)))
+                    throw new IOException("복사가 덜 됐어요");
+                File.Move(Path.Combine(src, "Info.json"), Path.Combine(src, "Info.json.moved"));
+                Main.Log("모드 폴더를 ADOFAIKeyViewer로 옮겼어요");
+            }
+            catch (Exception e)
+            {
+                Main.Log("폴더 옮기기 실패: " + e.Message);
+                try { if (dst != null && Directory.Exists(dst) && src != null && File.Exists(Path.Combine(src, "Info.json"))) Directory.Delete(dst, true); } catch (Exception) { }
+            }
+        }
+
+        static void CopyDir(string src, string dst)
+        {
+            Directory.CreateDirectory(dst);
+            foreach (var f in Directory.GetFiles(src))
+            {
+                string n = Path.GetFileName(f);
+                if (n.EndsWith(".cache", StringComparison.OrdinalIgnoreCase) || n.EndsWith(".old", StringComparison.OrdinalIgnoreCase) || n.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase)) continue;
+                File.Copy(f, Path.Combine(dst, n), true);
+            }
+            foreach (var d in Directory.GetDirectories(src)) CopyDir(d, Path.Combine(dst, Path.GetFileName(d)));
         }
 
         /// <summary>새 버전 확인. autoDownload면 있을 때 바로 받아요.</summary>

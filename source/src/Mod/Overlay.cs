@@ -805,6 +805,7 @@ namespace DMNoteKeyViewer
         }
 
         void OnApplicationQuit() { SaveCounts(false); }
+        public void FlushCounts() { SaveCounts(true); }
 
         void OnDestroy()
         {
