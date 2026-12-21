@@ -201,7 +201,7 @@ namespace DMNoteKeyViewer
             cpChanged = false;
             LoadPicker();
             Palette.EnsureLoaded();
-            try { Palette.Collect(ov.CurrentPreset != null ? ov.CurrentPreset.Root : null, presetSolid, presetGrad); } catch (Exception) { presetSolid.Clear(); presetGrad.Clear(); }
+            try { Palette.Collect(ov.CurrentPreset != null ? ov.CurrentPreset.Root : null, Tab, presetSolid, presetGrad); } catch (Exception) { presetSolid.Clear(); presetGrad.Clear(); }
             pop = Pop.Color;
             float hh = PickerHeight();
             float px = wx + (PanelX - PW - 8) * K;

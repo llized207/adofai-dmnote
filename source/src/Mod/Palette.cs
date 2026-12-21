@@ -102,24 +102,37 @@ namespace DMNoteKeyViewer
         }
 
         // ── 이 키뷰어에 쓰인 색 (많이 쓴 순) ──
-        public static void Collect(Dictionary<string, object> root, List<string> solids, List<string> grads)
+        /// <summary>
+        /// 지금 탭에서 쓴 색을 먼저 (다른 탭 색은 그 뒤). 같은 칸 안에서는 많이 쓴 순.
+        /// </summary>
+        public static void Collect(Dictionary<string, object> root, string tab, List<string> solids, List<string> grads)
         {
             solids.Clear(); grads.Clear();
             if (root == null) return;
             var sc = new Dictionary<string, int>(); var gc = new Dictionary<string, int>();
             var order = new List<string>(); var gorder = new List<string>();
+            // 1) 지금 탭: 탭별 칸(keyPositions[탭] 등)만, 한 번에 큰 점수
+            if (!string.IsNullOrEmpty(tab))
+                foreach (var kv in root)
+                {
+                    if (kv.Key.StartsWith("embedded", StringComparison.Ordinal)) continue;
+                    var d = kv.Value as Dictionary<string, object>;
+                    object sub;
+                    if (d != null && d.TryGetValue(tab, out sub)) Walk(kv.Key, sub, sc, gc, order, gorder, 0, 10000);
+                }
+            // 2) 나머지 (전체 설정·다른 탭)
             foreach (var kv in root)
             {
                 if (kv.Key.StartsWith("embedded", StringComparison.Ordinal)) continue; // 큰 이미지 데이터
-                Walk(kv.Key, kv.Value, sc, gc, order, gorder, 0);
+                Walk(kv.Key, kv.Value, sc, gc, order, gorder, 0, 1);
             }
             order.Sort((a, b) => { int c = sc[b].CompareTo(sc[a]); return c != 0 ? c : order.IndexOf(a).CompareTo(order.IndexOf(b)); });
-            gorder.Sort((a, b) => gc[b].CompareTo(gc[a]));
+            gorder.Sort((a, b) => { int c = gc[b].CompareTo(gc[a]); return c != 0 ? c : gorder.IndexOf(a).CompareTo(gorder.IndexOf(b)); });
             for (int i = 0; i < order.Count && solids.Count < Max; i++) solids.Add(order[i]);
             for (int i = 0; i < gorder.Count && grads.Count < Max; i++) grads.Add(gorder[i]);
         }
 
-        static void Walk(string key, object v, Dictionary<string, int> sc, Dictionary<string, int> gc, List<string> order, List<string> gorder, int depth)
+        static void Walk(string key, object v, Dictionary<string, int> sc, Dictionary<string, int> gc, List<string> order, List<string> gorder, int depth, int wgt)
         {
             if (depth > 12 || v == null) return;
             var s = v as string;
@@ -131,7 +144,7 @@ namespace DMNoteKeyViewer
                     if (!Css.TryParseColor(s, out c) || c.A <= 0) return;
                     string norm = EditorWindow.ColorString(c);
                     int n;
-                    if (sc.TryGetValue(norm, out n)) sc[norm] = n + 1; else { sc[norm] = 1; order.Add(norm); }
+                    if (sc.TryGetValue(norm, out n)) sc[norm] = n + wgt; else { sc[norm] = wgt; order.Add(norm); }
                 }
                 return;
             }
@@ -146,15 +159,15 @@ namespace DMNoteKeyViewer
                     {
                         string js = Json.Write(EditorWindow.GradToJson(g));
                         int n;
-                        if (gc.TryGetValue(js, out n)) gc[js] = n + 1; else { gc[js] = 1; gorder.Add(js); }
+                        if (gc.TryGetValue(js, out n)) gc[js] = n + wgt; else { gc[js] = wgt; gorder.Add(js); }
                     }
                     return;
                 }
-                foreach (var kv in d) Walk(kv.Key, kv.Value, sc, gc, order, gorder, depth + 1);
+                foreach (var kv in d) Walk(kv.Key, kv.Value, sc, gc, order, gorder, depth + 1, wgt);
                 return;
             }
             var l = v as List<object>;
-            if (l != null) foreach (var o in l) Walk(key, o, sc, gc, order, gorder, depth + 1);
+            if (l != null) foreach (var o in l) Walk(key, o, sc, gc, order, gorder, depth + 1, wgt);
         }
     }
 }
