@@ -132,7 +132,7 @@ namespace DMNoteKeyViewer
                 // 입력 막기 패치는 편집 창을 처음 열 때 (게임 켤 때 안 멈추게)
                 if (host == null)
                 {
-                    host = new GameObject("DMNoteKeyViewer");
+                    host = new GameObject("ADOFAIKeyViewer");
                     UnityEngine.Object.DontDestroyOnLoad(host);
                     var ov = host.AddComponent<Overlay>();
                     ov.Init(Settings);

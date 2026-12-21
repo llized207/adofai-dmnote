@@ -6,7 +6,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
-ID=DMNoteKeyViewer
+ID=ADOFAIKeyViewer   # zip 안 폴더·dll 이름 (UMM Id는 Info.json의 DMNoteKeyViewer 그대로: 자동 업데이트·설정 유지)
 ZIPNAME=ADOFAI-KeyViewer.zip
 VER=$(python3 -c "import json;print(json.load(open('Info.json', encoding='utf-8'))['Version'])")
 OUT=build/out
@@ -23,7 +23,7 @@ echo "참조: lib/ (게임 DLL)"
 for f in lib/*.dll; do REFS+=("-r:$f"); done
 
 cat > build/AssemblyInfo.cs <<EOF
-[assembly: System.Reflection.AssemblyTitle("DMNoteKeyViewer")]
+[assembly: System.Reflection.AssemblyTitle("ADOFAIKeyViewer")]
 [assembly: System.Reflection.AssemblyVersion("$VER.0")]
 EOF
 

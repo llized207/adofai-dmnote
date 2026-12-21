@@ -43,8 +43,39 @@ namespace DMNoteKeyViewer
             {
                 foreach (var f in Directory.GetFiles(Main.Mod.Path, "*.old", SearchOption.AllDirectories))
                     try { File.Delete(f); } catch (Exception) { }
+                // 예전 이름의 dll (1.0.15부터 ADOFAIKeyViewer.dll)
+                if (!string.Equals(Main.Mod.Info.AssemblyName, "DMNoteKeyViewer.dll", StringComparison.OrdinalIgnoreCase))
+                    foreach (var f in Directory.GetFiles(Main.Mod.Path, "DMNoteKeyViewer.dll*"))
+                        try { File.Delete(f); } catch (Exception) { }
             }
             catch (Exception) { }
+            ScheduleFolderRename();
+        }
+
+        /// <summary>
+        /// 예전 폴더 이름(Mods\DMNoteKeyViewer)이면 게임이 꺼진 뒤 ADOFAIKeyViewer로 바꿔요.
+        /// 실행 중에는 dll이 잡혀 있어 못 바꾸니, 게임이 끝나길 기다리는 작은 PowerShell을 숨겨서 띄워요.
+        /// 설정·프리셋·카운터는 폴더째 옮겨져요. 이미 새 폴더가 있으면 건드리지 않아요.
+        /// </summary>
+        static void ScheduleFolderRename()
+        {
+            try
+            {
+                if (Application.platform != RuntimePlatform.WindowsPlayer) return;
+                var dir = new DirectoryInfo(Main.Mod.Path.TrimEnd('\\', '/'));
+                if (!string.Equals(dir.Name, "DMNoteKeyViewer", StringComparison.OrdinalIgnoreCase) || dir.Parent == null) return;
+                string target = Path.Combine(dir.Parent.FullName, "ADOFAIKeyViewer");
+                if (Directory.Exists(target)) return;
+                int pid = Process.GetCurrentProcess().Id;
+                Func<string, string> q = s => "'" + s.Replace("'", "''") + "'";
+                string cmd = "Wait-Process -Id " + pid + " -ErrorAction SilentlyContinue; Start-Sleep -Milliseconds 300; " +
+                             "if (-not (Test-Path -LiteralPath " + q(target) + ")) { Rename-Item -LiteralPath " + q(dir.FullName) + " -NewName 'ADOFAIKeyViewer' }";
+                var psi = new ProcessStartInfo("powershell.exe", "-NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -Command \"" + cmd + "\"")
+                { UseShellExecute = false, CreateNoWindow = true };
+                Process.Start(psi);
+                Main.Log("게임을 끄면 모드 폴더 이름을 ADOFAIKeyViewer로 바꿔요");
+            }
+            catch (Exception e) { Main.Log("폴더 이름 바꾸기 예약 실패: " + e.Message); }
         }
 
         /// <summary>새 버전 확인. autoDownload면 있을 때 바로 받아요.</summary>
@@ -118,7 +149,7 @@ namespace DMNoteKeyViewer
                     if (sha != null)
                         using (var wc = new TimeoutWebClient())
                         {
-                            wc.Headers["User-Agent"] = "DMNoteKeyViewer";
+                            wc.Headers["User-Agent"] = "ADOFAIKeyViewer";
                             return wc.DownloadData("https://raw.githubusercontent.com/" + owner + "/" + repo + "/" + sha + "/" + path);
                         }
                 }
@@ -127,7 +158,7 @@ namespace DMNoteKeyViewer
                 {
                     using (var wc = new TimeoutWebClient())
                     {
-                        wc.Headers["User-Agent"] = "DMNoteKeyViewer";
+                        wc.Headers["User-Agent"] = "ADOFAIKeyViewer";
                         wc.Headers["Accept"] = "application/vnd.github.raw";
                         return wc.DownloadData("https://api.github.com/repos/" + owner + "/" + repo + "/contents/" + path + "?ref=" + branch);
                     }
@@ -160,7 +191,7 @@ namespace DMNoteKeyViewer
             try { ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072; } catch (Exception) { } // TLS 1.2
             using (var wc = new TimeoutWebClient())
             {
-                wc.Headers["User-Agent"] = "DMNoteKeyViewer";
+                wc.Headers["User-Agent"] = "ADOFAIKeyViewer";
                 wc.Headers["Cache-Control"] = "no-cache";
                 // GitHub raw 캐시를 피하려고 쿼리를 붙여요
                 string sep = url.Contains("?") ? "&" : "?";

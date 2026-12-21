@@ -14,7 +14,7 @@ DM Note에서 내보낸 키뷰어 프리셋(.json)을 읽어서 게임 화면 �
 
 ## 설치
 1. 위의 **[ADOFAI-KeyViewer.zip 받기](https://github.com/llized207/adofai-keyviewer/raw/main/ADOFAI-KeyViewer.zip)** 를 눌러 zip을 받아요.
-2. UMM 설치 프로그램의 Mods 탭에 끌어다 놓거나, 압축을 풀어 게임 폴더 `Mods\DMNoteKeyViewer\`에 넣어요.
+2. UMM 설치 프로그램의 Mods 탭에 끌어다 놓거나, 압축을 풀어 게임 폴더 `Mods\ADOFAIKeyViewer\`에 넣어요.
 3. 한 번 설치한 뒤에는 게임을 켤 때 자동으로 새 버전을 받아요.
 
 ## 쓰는 법

@@ -2,9 +2,9 @@
   "Id": "DMNoteKeyViewer",
   "DisplayName": "ADOFAI KeyViewer",
   "Author": "라이즈 llized",
-  "Version": "1.0.14",
+  "Version": "1.0.15",
   "ManagerVersion": "0.22.14.0",
-  "AssemblyName": "DMNoteKeyViewer.dll",
+  "AssemblyName": "ADOFAIKeyViewer.dll",
   "EntryMethod": "DMNoteKeyViewer.Main.Load",
   "HomePage": "https://youtu.be/lpfAhOQaWig",
   "Repository": "https://raw.githubusercontent.com/llized207/adofai-keyviewer/main/repository.json"
