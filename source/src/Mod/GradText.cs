@@ -34,6 +34,7 @@ namespace DMNoteKeyViewer
 
         static Color At(Ctx c, Vector2 p)
         {
+            if (c.Grad == null) return new Color(1, 1, 1, c.Opacity);
             var b = c.Box;
             var g = c.Grad.At(Mathf.Clamp(p.x - b.x, 0, b.width), Mathf.Clamp(p.y - b.y, 0, b.height), b.width, b.height);
             if (g.A <= 0.0001f) return new Color(0, 0, 0, 0);
@@ -65,6 +66,14 @@ namespace DMNoteKeyViewer
             foreach (var q in quads)
             {
                 var uv = q.Uv; // Unity 방식 (아래가 0)
+                if (q.Colored)
+                {
+                    // 컬러 이모지는 그라데이션 없이 그대로
+                    var g = c.Grad; c.Grad = null;
+                    Glyph(c, null, q.Tex, q.Dst, new Vector2(uv.xMin, uv.yMax), new Vector2(uv.xMax, uv.yMax), new Vector2(uv.xMax, uv.yMin), new Vector2(uv.xMin, uv.yMin), 1);
+                    c.Grad = g;
+                    continue;
+                }
                 Glyph(c, null, q.Tex, q.Dst,
                     new Vector2(uv.xMin, uv.yMax), new Vector2(uv.xMax, uv.yMax), new Vector2(uv.xMax, uv.yMin), new Vector2(uv.xMin, uv.yMin), 4);
             }

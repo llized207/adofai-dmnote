@@ -148,6 +148,64 @@ namespace DMNoteKeyViewer.Core
 
         public bool Has(int cp) { return GlyphIndex(cp) != 0; }
 
+        // ── 색 글리프 (COLR v0 + CPAL): 윈도우 Segoe UI Emoji 같은 컬러 이모지 ──
+        int colrBase = -2, colrNumBase, colrLayers, colrNumLayers, cpalColors = -1;
+
+        void InitColor()
+        {
+            colrBase = -1;
+            int colr, cpal;
+            if (!tables.TryGetValue("COLR", out colr) || !tables.TryGetValue("CPAL", out cpal)) return;
+            colrNumBase = U16(colr + 2);
+            int bo = U32(colr + 4), lo = U32(colr + 8);
+            colrNumLayers = U16(colr + 12);
+            if (colrNumBase == 0 || bo == 0 || lo == 0) return;
+            colrBase = colr + bo; colrLayers = colr + lo;
+            // 팔레트 0
+            int numPalettes = U16(cpal + 4);
+            if (numPalettes < 1) { colrBase = -1; return; }
+            int recs = U32(cpal + 8);
+            int first = U16(cpal + 12);
+            cpalColors = cpal + recs + first * 4;
+        }
+
+        public bool HasColor { get { if (colrBase == -2) InitColor(); return colrBase >= 0; } }
+
+        /// <summary>
+        /// 색 글리프면 겹 글리프들과 색(RGBA, 0xFFFF 팔레트 = 글자색 자리는 null)을 채우고 true.
+        /// </summary>
+        public bool ColorLayers(int gid, List<int> layerGids, List<uint> rgba)
+        {
+            layerGids.Clear(); rgba.Clear();
+            if (!HasColor) return false;
+            int lo = 0, hi = colrNumBase - 1;
+            while (lo <= hi)
+            {
+                int mid = (lo + hi) >> 1;
+                int r = colrBase + mid * 6;
+                int g = U16(r);
+                if (g == gid)
+                {
+                    int firstLayer = U16(r + 2), n = U16(r + 4);
+                    for (int i = 0; i < n && firstLayer + i < colrNumLayers; i++)
+                    {
+                        int lr = colrLayers + (firstLayer + i) * 4;
+                        int lg = U16(lr), pi = U16(lr + 2);
+                        uint c = 0xFFFFFFFFu; // 글자색 자리: 흰색
+                        if (pi != 0xFFFF)
+                        {
+                            int cr = cpalColors + pi * 4; // B G R A
+                            c = (uint)d[cr + 2] << 24 | (uint)d[cr + 1] << 16 | (uint)d[cr] << 8 | d[cr + 3];
+                        }
+                        layerGids.Add(lg); rgba.Add(c);
+                    }
+                    return layerGids.Count > 0;
+                }
+                if (g < gid) lo = mid + 1; else hi = mid - 1;
+            }
+            return false;
+        }
+
         public int Advance(int gid)
         {
             if (numHMetrics <= 0) return UnitsPerEm / 2;

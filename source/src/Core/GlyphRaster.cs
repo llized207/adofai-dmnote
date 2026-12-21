@@ -19,8 +19,65 @@ namespace DMNoteKeyViewer.Core
     }
 
     /// <summary>윤곽선 → 안티에일리어싱 비트맵 (면적 누적 방식, 0이 아니면 채움).</summary>
+    /// <summary>색 글리프 그림 (곧은 RGBA, 0행 = 위).</summary>
+    public sealed class ColorBitmap
+    {
+        public int W, H, Left, Top;
+        public byte[] Rgba;
+        public float Advance;
+    }
+
     public static class GlyphRaster
     {
+        /// <summary>COLR 겹 글리프를 색칠해 겹쳐요 (아래 겹부터).</summary>
+        public static ColorBitmap RenderColor(OutlineFont f, int gid, float sizePx, List<int> layers, List<uint> colors)
+        {
+            var res = new ColorBitmap { Advance = f.Advance(gid) * sizePx / f.UnitsPerEm, Rgba = new byte[0] };
+            var bms = new GlyphBitmap[layers.Count];
+            int minL = int.MaxValue, maxR = int.MinValue, maxT = int.MinValue, minB = int.MaxValue;
+            for (int i = 0; i < layers.Count; i++)
+            {
+                var bm = Render(f, layers[i], sizePx, false);
+                bms[i] = bm;
+                if (bm.W <= 0 || bm.H <= 0) continue;
+                minL = Math.Min(minL, bm.Left); maxR = Math.Max(maxR, bm.Left + bm.W);
+                maxT = Math.Max(maxT, bm.Top); minB = Math.Min(minB, bm.Top - bm.H);
+            }
+            if (minL == int.MaxValue) return res;
+            int W = maxR - minL, H = maxT - minB;
+            var acc = new float[W * H * 4]; // 미리 곱한 RGBA
+            for (int i = 0; i < layers.Count; i++)
+            {
+                var bm = bms[i];
+                if (bm.W <= 0 || bm.H <= 0) continue;
+                uint c = colors[i];
+                float cr = (c >> 24) / 255f, cg = ((c >> 16) & 255) / 255f, cb = ((c >> 8) & 255) / 255f, ca = (c & 255) / 255f;
+                int ox = bm.Left - minL, oy = maxT - bm.Top;
+                for (int y = 0; y < bm.H; y++)
+                    for (int x = 0; x < bm.W; x++)
+                    {
+                        float a = bm.A[y * bm.W + x] / 255f * ca;
+                        if (a <= 0) continue;
+                        int o = ((oy + y) * W + ox + x) * 4;
+                        float inv = 1 - a;
+                        acc[o] = cr * a + acc[o] * inv; acc[o + 1] = cg * a + acc[o + 1] * inv;
+                        acc[o + 2] = cb * a + acc[o + 2] * inv; acc[o + 3] = a + acc[o + 3] * inv;
+                    }
+            }
+            var px = new byte[W * H * 4];
+            for (int i = 0; i < W * H; i++)
+            {
+                float a = acc[i * 4 + 3];
+                if (a <= 0) continue;
+                px[i * 4] = (byte)Math.Min(255, (int)(acc[i * 4] / a * 255 + 0.5f));
+                px[i * 4 + 1] = (byte)Math.Min(255, (int)(acc[i * 4 + 1] / a * 255 + 0.5f));
+                px[i * 4 + 2] = (byte)Math.Min(255, (int)(acc[i * 4 + 2] / a * 255 + 0.5f));
+                px[i * 4 + 3] = (byte)Math.Min(255, (int)(a * 255 + 0.5f));
+            }
+            res.W = W; res.H = H; res.Left = minL; res.Top = maxT; res.Rgba = px;
+            return res;
+        }
+
         sealed class Flat : OutlineFont.ISink
         {
             public readonly List<float> Pts = new List<float>(); // x0,y0,x1,y1 선분

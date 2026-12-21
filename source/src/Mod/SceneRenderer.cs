@@ -74,8 +74,10 @@ namespace DMNoteKeyViewer
             var sc = rect.center;
             var g = c.TextGrad;
             var tint = new Color(c.Tint.R, c.Tint.G, c.Tint.B, c.Tint.A * opacity);
+            var plain = new Color(1, 1, 1, tint.a);
             foreach (var q in quads)
             {
+                if (q.Colored) { GlRect(q.Tex, q.Dst, q.Uv, plain, rot, pv, cs, sn, scale, sc); continue; } // 컬러 이모지
                 if (g == null) { GlRect(q.Tex, q.Dst, q.Uv, tint, rot, pv, cs, sn, scale, sc); continue; }
                 // 글리프를 4조각으로 나눠 조각 끝마다 그 자리 색
                 const int N = 4;
