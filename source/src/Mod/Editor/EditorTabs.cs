@@ -187,7 +187,7 @@ namespace DMNoteKeyViewer
                         if (custom != null) custom.RemoveAll(t => J.Str(t, "id") == id);
                         var order = J.Arr(root, "tabOrder");
                         if (order != null) order.RemoveAll(o => (o as string) == id);
-                        foreach (var map in new[] { "keys", "keyPositions", "statPositions", "spritePositions", "camPositions", "graphPositions", "knobPositions", "tabNoteOverrides", "tabCssOverrides" })
+                        foreach (var map in new[] { "keys", "keyPositions", "statPositions", "spritePositions", "camPositions", "graphPositions", "knobPositions", "cursorPositions", "elementTree", "layerGroups", "tabNoteOverrides", "tabCssOverrides" })
                         {
                             var m = J.Obj(root, map);
                             if (m != null) m.Remove(id);

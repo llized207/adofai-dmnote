@@ -1,4 +1,4 @@
-ADOFAI KeyViewer v1.0.20
+ADOFAI KeyViewer v1.0.21
 제작: 라이즈 llized
 
 ■ 하는 일

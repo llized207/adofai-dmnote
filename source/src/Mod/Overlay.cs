@@ -334,7 +334,7 @@ namespace DMNoteKeyViewer
             if (p == null) { error = "불러온 프리셋이 없어요"; return false; }
             if (HasUnsavedEdits) { error = "편집 창에서 저장하지 않은 변경이 있어요. 먼저 저장해 주세요"; return false; }
             var root = p.Root;
-            foreach (var m in new[] { "keys", "keyPositions", "statPositions", "spritePositions", "camPositions", "graphPositions", "knobPositions", "tabNoteOverrides", "tabCssOverrides" })
+            foreach (var m in new[] { "keys", "keyPositions", "statPositions", "spritePositions", "camPositions", "graphPositions", "knobPositions", "cursorPositions", "elementTree", "layerGroups", "tabNoteOverrides", "tabCssOverrides" })
             {
                 var map = J.Obj(root, m);
                 if (map != null) map.Remove(id);
@@ -368,6 +368,7 @@ namespace DMNoteKeyViewer
                     backupMade = true;
                 }
                 string tmp = loadedPath + ".tmp";
+                CursorTree.Export(loadedPreset.Root); // 커서 트래커는 DM Note 트리에도 써요
                 File.WriteAllText(tmp, Json.Write(loadedPreset.Root), new System.Text.UTF8Encoding(false));
                 if (File.Exists(loadedPath)) File.Delete(loadedPath);
                 File.Move(tmp, loadedPath);
@@ -620,6 +621,11 @@ namespace DMNoteKeyViewer
             if (events != null && scene != null)
                 foreach (var e in events) scene.Apply(e);
             if (scene != null) { scene.Pump(InputHook.Now); scene.Stats.Tick(InputHook.Now); } // 숨겨져 있어도 KPS 계산은 계속
+            if (scene != null && scene.HasCursors)
+            {
+                float cdx, cdy, cu, cv;
+                if (CursorInput.Read(out cdx, out cdy, out cu, out cv)) scene.Pointer(cdx, cdy, cu, cv, InputHook.Now);
+            }
             if (scene != null && scene.HasKnobs)
             {
                 // 노브: 마우스 휠 (24칸 = 1바퀴, DM Note 가상 휠 축과 같게)

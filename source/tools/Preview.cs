@@ -95,6 +95,13 @@ static class Program
             for (double ft = 0; ft < t; ft += 1 / 60.0)
             {
                 while (ei < events.Count && events[ei].Time <= ft) scene.Apply(events[ei++]);
+                if (Environment.GetEnvironmentVariable("CURSIM") != null)
+                {
+                    // 커서: 원을 그리며 움직여요
+                    float cu = 0.5f + 0.3f * (float)Math.Cos(ft * 4), cv = 0.5f + 0.3f * (float)Math.Sin(ft * 4);
+                    float pu = 0.5f + 0.3f * (float)Math.Cos((ft - 1 / 60.0) * 4), pv = 0.5f + 0.3f * (float)Math.Sin((ft - 1 / 60.0) * 4);
+                    scene.Pointer((cu - pu) * 1920, (cv - pv) * 1080, cu, cv, ft);
+                }
                 scene.BuildCommands(ft, cmds);
             }
             while (ei < events.Count && events[ei].Time <= t) scene.Apply(events[ei++]);

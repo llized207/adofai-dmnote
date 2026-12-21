@@ -573,7 +573,7 @@ namespace DMNoteKeyViewer
             bool ctrlNow = Event.current != null && (Event.current.control || Event.current.command);
             cropping = altNow && !Multi && selKind == 3;
             if (cropping) CropFromEdges(ref l, ref r, ref t, ref b);
-            else if (ctrlNow || (!Multi && selKind == 3)) KeepAspect(ref l, ref r, ref t, ref b); // Ctrl = 비율 유지 (캠은 늘 유지)
+            else if (ctrlNow || (!Multi && (selKind == 3 || (selKind == 6 && CursorLocked(El()))))) KeepAspect(ref l, ref r, ref t, ref b); // Ctrl = 비율 유지 (캠·모니터 비율 커서 트래커는 늘 유지)
             float nw = r - l, nh = b - t;
             var cDelta = Rot(new Vector2((l + r) / 2 - d0w / 2, (t + b) / 2 - d0h / 2), d0r);
             float cx = d0x + d0w / 2 + cDelta.x, cy = d0y + d0h / 2 + cDelta.y;

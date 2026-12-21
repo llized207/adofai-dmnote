@@ -204,6 +204,7 @@ namespace DMNoteKeyViewer.Core
         public static Preset FromRoot(Dictionary<string, object> root)
         {
             if (root == null) throw new FormatException(Loc.T("프리셋 파일의 맨 위가 JSON 객체가 아니에요"));
+            try { CursorTree.Import(root); } catch (Exception) { } // DM Note 트리의 커서 트래커 → cursorPositions
             var p = new Preset { Root = root };
             p.SelectedKeyType = J.Str(root, "selectedKeyType");
 
@@ -388,6 +389,7 @@ namespace DMNoteKeyViewer.Core
             ReadBoxes(J.Arr(J.Obj(Root, "statPositions"), tabId), layout.Stats, 0);
             ReadBoxes(J.Arr(J.Obj(Root, "graphPositions"), tabId), layout.Stats, 0);
             ReadBoxes(J.Arr(J.Obj(Root, "knobPositions"), tabId), layout.Stats, 0);
+            ReadBoxes(J.Arr(J.Obj(Root, "cursorPositions"), tabId), layout.Stats, 0);
 
             // 좌표 정리: 가장 왼쪽·가장 위를 0으로
             float minX = float.MaxValue, minY = float.MaxValue, maxX = float.MinValue, maxY = float.MinValue;

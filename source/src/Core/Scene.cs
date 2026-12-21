@@ -114,6 +114,7 @@ namespace DMNoteKeyViewer.Core
             public int ElemKind;          // 0 키, 1 통계 칸, 4 그래프, 5 노브 (편집 화면 종류)
             public GraphState Graph;
             public KnobState Knob;
+            public CursorState Cursor;
             public RGBA KnobIdleInd, KnobActiveInd;
             public string StatType;
             public string Label;          // 표시할 이름 (키: 표시명, 칸: KPS/Total…)
@@ -198,6 +199,16 @@ namespace DMNoteKeyViewer.Core
                 if (kn.AxisId == axisId) kn.Add(revs, now);
             }
         }
+
+        readonly List<KeyVis> cursorVis = new List<KeyVis>();
+
+        /// <summary>커서 표본: dx·dy = 움직인 양(화면 px), u·v = 모니터 안 비율.</summary>
+        public void Pointer(float dx, float dy, float u, float v, double now)
+        {
+            for (int i = 0; i < cursorVis.Count; i++) cursorVis[i].Cursor.Sample(dx, dy, u, v, now);
+        }
+
+        public bool HasCursors { get { return cursorVis.Count > 0; } }
 
         /// <summary>이 장면에 노브가 있는지 (휠 읽기용).</summary>
         public bool HasKnobs { get { return knobVis.Count > 0; } }
@@ -541,6 +552,42 @@ namespace DMNoteKeyViewer.Core
                     knobVis.Add(v);
                 }
 
+            // 커서 트래커 (DM Note elementTree → cursorPositions)
+            var cul = J.Arr(J.Obj(preset.Root, CursorTree.Map), tabId);
+            if (cul != null)
+                for (int i = 0; i < cul.Count; i++)
+                {
+                    var raw = cul[i] as Dictionary<string, object>;
+                    if (raw == null || J.Bool(raw, "hidden", false)) continue;
+                    var k = new KeyElement
+                    {
+                        Index = i, Raw = raw, Id = J.Str(raw, "id"),
+                        X = J.Num(raw, "dx", 0) - Layout.OffsetX, Y = J.Num(raw, "dy", 0) - Layout.OffsetY,
+                        W = J.Num(raw, "width", 120), H = J.Num(raw, "height", 120),
+                        Rotation = J.Num(raw, "rotation", 0), Z = J.Num(raw, "zIndex", 0),
+                    };
+                    if (k.W <= 0 || k.H <= 0) continue;
+                    var v = new KeyVis { Key = k, IsStat = true, ElemKind = 6, StatType = "cursor" };
+                    string fk = "cursor|" + StyleKey(raw, false) + "|" + k.W + "x" + k.H;
+                    var kk = k;
+                    var fb = Cached(fk, () =>
+                    {
+                        var f = new FaceBake();
+                        f.IdleFace = KeyStyle.Resolve(kk, false, preset);
+                        BakeFace(f.IdleFace, kk, null, out f.Idle, out f.IdleTex, out f.IdleAnim);
+                        return f;
+                    });
+                    v.IdleFace = v.ActiveFace = fb.IdleFace;
+                    v.Idle = v.Active = fb.Idle;
+                    v.IdleTex = v.ActiveTex = fb.IdleTex;
+                    v.Text = KeyStyle.ResolveText(k);
+                    v.Label = "";
+                    float cbw = fb.IdleFace != null && fb.IdleFace.Border != null ? fb.IdleFace.BorderWidth : 0;
+                    v.Cursor = CursorState.Parse(raw, Math.Max(1, k.W - 2 * cbw), Math.Max(1, k.H - 2 * cbw));
+                    elems.Add(new Elem { Z = k.Z, Kind = 6, Order = i, Key = v });
+                    cursorVis.Add(v);
+                }
+
             // 스프라이트
             var spl = J.Arr(J.Obj(preset.Root, "spritePositions"), tabId);
             if (spl != null)
@@ -747,6 +794,7 @@ namespace DMNoteKeyViewer.Core
             foreach (var v in statVis) yield return v;
             foreach (var v in graphVis) yield return v;
             foreach (var v in knobVis) yield return v;
+            foreach (var v in cursorVis) yield return v;
         }
 
         static void GrowRotated(Action<float, float> grow, float x, float y, float w, float h, float rot, float cx, float cy)
@@ -1030,6 +1078,7 @@ namespace DMNoteKeyViewer.Core
                 if (b != null && tex != null)
                     cmds.Add(Tex(tex, k.X - b.PadX, k.Y - b.PadY, b.DrawW, b.DrawH, RGBA.White, k.Rotation, cx, cy));
                 if (v.Graph != null) { AddGraph(v, face, cmds); return; }
+                if (v.Cursor != null) { AddCursor(v, face, now, cmds); return; }
                 if (!face.Invisible) AddTextAndCounter(v, face, now, cmds);
             }
         }
@@ -1055,6 +1104,19 @@ namespace DMNoteKeyViewer.Core
             kn.BuildIndicator(w, h, act ? v.KnobActiveInd : v.KnobIdleInd);
             var c = Tex(whiteTex, k.X + bw, k.Y + bw, w, h, RGBA.White, rot, cx, cy);
             c.Extra = kn.Indicator;
+            cmds.Add(c);
+        }
+
+        void AddCursor(KeyVis v, FaceStyle face, double now, List<DrawCmd> cmds)
+        {
+            var k = v.Key;
+            var cs = v.Cursor;
+            if (PressVisible) cs.Tick(now);
+            cs.Build(cs.W, cs.H, now, !PressVisible);
+            if (cs.Mesh.Count == 0) return;
+            float bw = face != null && face.Border != null ? face.BorderWidth : 0;
+            var c = Tex(whiteTex, k.X + bw, k.Y + bw, cs.W, cs.H, RGBA.White, k.Rotation, k.X + k.W / 2f, k.Y + k.H / 2f);
+            c.Extra = cs.Mesh;
             cmds.Add(c);
         }
 

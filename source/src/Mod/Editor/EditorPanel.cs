@@ -30,8 +30,8 @@ namespace DMNoteKeyViewer
             return J.Arr(map, Tab);
         }
 
-        /// <summary>요소 종류 수 (0 키, 1 통계 칸, 2 스프라이트, 3 캠, 4 그래프, 5 노브).</summary>
-        public const int KindCount = 6;
+        /// <summary>요소 종류 수 (0 키, 1 통계 칸, 2 스프라이트, 3 캠, 4 그래프, 5 노브, 6 커서 트래커).</summary>
+        public const int KindCount = 7;
 
         public static string ArrName(int kind)
         {
@@ -43,6 +43,7 @@ namespace DMNoteKeyViewer
                 case 3: return "camPositions";
                 case 4: return "graphPositions";
                 case 5: return "knobPositions";
+                case 6: return CursorTree.Map;
                 default: return null;
             }
         }
@@ -167,6 +168,7 @@ namespace DMNoteKeyViewer
             if (selKind == 3) return new[] { "캠" };
             if (selKind == 4) return new[] { "그래프" };
             if (selKind == 5) return new[] { "노브" };
+            if (selKind == 6) return new[] { "커서 트래커" };
             return new[] { "스프라이트" };
         }
 
@@ -186,7 +188,7 @@ namespace DMNoteKeyViewer
             if (selKind == 1) return StatsTracker.Label(J.Str(el, "statType", "kps"));
             string ln = J.Str(el, "layerName");
             if (!string.IsNullOrEmpty(ln)) return ln;
-            return selKind == 3 ? "캠" : selKind == 4 ? "그래프" : selKind == 5 ? "노브" : "스프라이트";
+            return selKind == 3 ? "캠" : selKind == 4 ? "그래프" : selKind == 5 ? "노브" : selKind == 6 ? "커서 트래커" : "스프라이트";
         }
 
         List<CardDef> BuildCards()
@@ -202,8 +204,9 @@ namespace DMNoteKeyViewer
             else if (tab == "캠") BuildCamCards(built, el);
             else if (tab == "그래프") BuildGraphCards(built, el);
             else if (tab == "노브") BuildKnobCards(built, el);
+            else if (tab == "커서 트래커") BuildCursorCards(built, el);
             else BuildSpriteCards(built, el);
-            if (Multi && (tab == "키" || tab == "칸" || tab == "스프라이트" || tab == "캠" || tab == "그래프" || tab == "노브"))
+            if (Multi && (tab == "키" || tab == "칸" || tab == "스프라이트" || tab == "캠" || tab == "그래프" || tab == "노브" || tab == "커서 트래커"))
             {
                 // 다중 선택: 매핑·위치 카드 대신 다중 선택 카드 (나머지 모양 설정은 그대로, 모두에 적용)
                 BuildMultiCards(cards, tab == "키");
@@ -371,6 +374,60 @@ namespace DMNoteKeyViewer
             look.Rows.Add(rr);
             look.Rows.Add(SubBtn("커스텀 이미지", SubPop.Image));
             cards.Add(look);
+        }
+
+        void BuildCursorCards(List<CardDef> cards, Dictionary<string, object> el)
+        {
+            bool motion = J.Str(el, "mode", "position") == "motion";
+            var a = new CardDef();
+            a.Rows.Add(new Row
+            {
+                Kind = RK.Segment, Label = "따라가기", Options = Opts("화면 위치", "position", "움직인 만큼", "motion"),
+                GetS = () => J.Str(el, "mode", "position") == "motion" ? "motion" : "position",
+                SetS = v => { el["mode"] = v; FitCursorAspect(el); Changed(); },
+            });
+            if (motion)
+            {
+                a.Rows.Add(Num("csens", "감도", "sensitivity", 1, "×", el, 0.1f, 10));
+                a.Rows.Add(Num("cret", "돌아오는 시간", "returnMs", 150, "ms", el, 0, 2000));
+            }
+            else
+            {
+                a.Rows.Add(new Row
+                {
+                    Kind = RK.Segment, Label = "비율", Options = Opts("모니터 비율", "locked", "자유", "free"),
+                    GetS = () => J.Str(el, "aspect", "locked") == "free" ? "free" : "locked",
+                    SetS = v => { el["aspect"] = v; FitCursorAspect(el); Changed(); },
+                });
+            }
+            cards.Add(a);
+            BuildTransformCard(cards, el);
+            var b = new CardDef();
+            b.Rows.Add(Num("cdot", "점 크기", "dotSize", 10, "px", el, 1, 200));
+            b.Rows.Add(SingleColor("점 색상", el, "dotColor", null, RGBA.White));
+            b.Rows.Add(Num("ctms", "궤적 시간", "trailMs", 250, "ms", el, 0, 2000));
+            b.Rows.Add(Num("ctw", "궤적 두께", "trailWidth", 3, "px", el, 0, 50));
+            b.Rows.Add(SingleColor("궤적 색상", el, "trailColor", null, new RGBA(1, 1, 1, 0.5f)));
+            cards.Add(b);
+            var look = new CardDef();
+            look.Rows.Add(FaceColor("배경색", el, "backgroundColor", "backgroundGradient", "activeBackgroundColor", "activeBackgroundGradient", Css.Rgba(14, 14, 17, 0.72f), Css.Rgba(255, 255, 255, 0.88f), false));
+            look.Rows.Add(FaceColor("테두리 색상", el, "borderColor", "borderGradient", "activeBorderColor", "activeBorderGradient", Css.Rgba(255, 255, 255, 0.14f), Css.Rgba(255, 255, 255, 0.14f), false));
+            look.Rows.Add(Num("bw", "테두리 두께", "borderWidth", 1, "px", el, 0, 100));
+            look.Rows.Add(Num("br", "라운딩", "borderRadius", 4, "px", el, 0, 500));
+            cards.Add(look);
+        }
+
+        /// <summary>화면 위치 + 모니터 비율이면 높이를 모니터 비율에 맞춰요.</summary>
+        static void FitCursorAspect(Dictionary<string, object> el)
+        {
+            if (!CursorLocked(el)) return;
+            float w = J.Num(el, "width", 120);
+            el["height"] = (double)Mathf.Round(w / CursorInput.Aspect);
+        }
+
+        static bool CursorLocked(Dictionary<string, object> el)
+        {
+            return el != null && J.Str(el, "mode", "position") != "motion" && J.Str(el, "aspect", "locked") != "free";
         }
 
         void BuildNoteCards(List<CardDef> cards, Dictionary<string, object> el)

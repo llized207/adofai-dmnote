@@ -61,6 +61,7 @@ namespace DMNoteKeyViewer
             if (kind == 3) return Loc.F("캠 {0}", i + 1);
             if (kind == 4) return Loc.F("그래프 {0}", i + 1);
             if (kind == 5) return Loc.F("노브 {0}", i + 1);
+            if (kind == 6) return Loc.F("커서 트래커 {0}", i + 1);
             var keys = J.Arr(J.Obj(ov.CurrentPreset.Root, "keys"), Tab);
             object slot = keys != null && i < keys.Count ? keys[i] : null;
             var s = slot as string;
@@ -185,7 +186,7 @@ namespace DMNoteKeyViewer
                     bool hov = !layerDragging && inView && r.Contains(m);
                     if (on) Ui.Box(r, Ui.Hex("#3a2f5c"), 6);
                     else if (hov || dragged) Ui.Box(r, Ui.Hex("#28282b"), 6);
-                    string icon = L.Kind == 3 ? "cam" : L.Kind == 2 ? "image" : L.Kind == 1 || L.Kind == 4 || L.Kind == 5 ? "stat" : "keycap";
+                    string icon = L.Kind == 3 ? "cam" : L.Kind == 2 ? "image" : L.Kind == 1 || L.Kind == 4 || L.Kind == 5 || L.Kind == 6 ? "stat" : "keycap";
                     var col = L.Hidden ? Ui.Hex("#5a5a5e") : Ui.Icon;
                     Ui.IconAt(Ui.R(686 + DX, y + 7.5f, 13, 13), icon, col);
                     Ui.Text(Ui.R(708 + DX, y, 140, rowH - 2), L.Name, 12, L.Hidden ? Ui.Dim : Ui.Value, TextAnchor.MiddleLeft, on);
@@ -324,7 +325,7 @@ namespace DMNoteKeyViewer
                     }
                 case 4: // 추가
                     {
-                        var opts = Opts("키 추가", "key", "KPS 칸 추가", "stat", "그래프 추가", "graph", "노브 추가", "knob", "스프라이트 추가 (이미지 고르기)", "sprite", "캠 추가", "cam");
+                        var opts = Opts("키 추가", "key", "KPS 칸 추가", "stat", "그래프 추가", "graph", "노브 추가", "knob", "커서 트래커 추가", "cursor", "스프라이트 추가 (이미지 고르기)", "sprite", "캠 추가", "cam");
                         float h = (opts.Count * 28 + 8) * K, w = 230 * K;
                         float cx = viewX + canvasRect.width / 2 / Z, cy = viewY + (BarY - TitleH) * K / 2 / Z;
                         OpenDropdown(new Rect(r.x, r.y - h - 4 * K, w, h), opts, v =>
@@ -334,6 +335,7 @@ namespace DMNoteKeyViewer
                             else if (v == "cam") AddCam(cx, cy);
                             else if (v == "graph") AddGraph(cx, cy);
                             else if (v == "knob") AddKnob(cx, cy);
+                            else if (v == "cursor") AddCursor(cx, cy);
                             else AddSprite(cx, cy);
                         });
                         break;
@@ -375,6 +377,24 @@ namespace DMNoteKeyViewer
             panelOpen = true; layerPage = false;
             Changed(false);
             Toast("노브를 추가했어요. 마우스 휠로 돌아가요");
+        }
+
+        void AddCursor(float cx, float cy)
+        {
+            var list = EnsureArr(CursorTree.Map);
+            float w = 160, h = Mathf.Round(160 / CursorInput.Aspect), maxZ = 0;
+            foreach (var L in Layers()) maxZ = Mathf.Max(maxZ, L.Z);
+            list.Add(new Dictionary<string, object>
+            {
+                { "id", Guid.NewGuid().ToString() },
+                { "dx", Round(cx - w / 2) }, { "dy", Round(cy - h / 2) }, { "width", (double)w }, { "height", (double)h },
+                { "zIndex", (double)(maxZ + 1) },
+                { "mode", "position" }, { "aspect", "locked" },
+            });
+            SelectSingle(6, list.Count - 1);
+            panelOpen = true; layerPage = false;
+            Changed(false);
+            Toast("커서 트래커를 추가했어요");
         }
 
         void AddCam(float cx, float cy)

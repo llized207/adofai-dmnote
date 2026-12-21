@@ -36,7 +36,7 @@ namespace DMNoteKeyViewer
                 else
                 {
                     opts.Add(new KeyValuePair<string, string>("복제", "dup"));
-                    opts.Add(new KeyValuePair<string, string>(el.Kind == 1 ? "칸 삭제" : el.Kind == 3 ? "캠 삭제" : el.Kind == 4 ? "그래프 삭제" : el.Kind == 5 ? "노브 삭제" : "스프라이트 삭제", "del"));
+                    opts.Add(new KeyValuePair<string, string>(el.Kind == 1 ? "칸 삭제" : el.Kind == 3 ? "캠 삭제" : el.Kind == 4 ? "그래프 삭제" : el.Kind == 5 ? "노브 삭제" : el.Kind == 6 ? "커서 트래커 삭제" : "스프라이트 삭제", "del"));
                 }
             }
             else
@@ -45,6 +45,7 @@ namespace DMNoteKeyViewer
                 opts.Add(new KeyValuePair<string, string>("KPS 칸 추가", "addstat"));
                 opts.Add(new KeyValuePair<string, string>("그래프 추가", "addgraph"));
                 opts.Add(new KeyValuePair<string, string>("노브 추가", "addknob"));
+                opts.Add(new KeyValuePair<string, string>("커서 트래커 추가", "addcursor"));
                 opts.Add(new KeyValuePair<string, string>("캠 추가", "addcam"));
             }
             float h = (opts.Count * 28 + 8) * K;
@@ -71,6 +72,7 @@ namespace DMNoteKeyViewer
                 case "addcam": AddCam(rx, ry); break;
                 case "addgraph": AddGraph(rx, ry); break;
                 case "addknob": AddKnob(rx, ry); break;
+                case "addcursor": AddCursor(rx, ry); break;
             }
         }
 

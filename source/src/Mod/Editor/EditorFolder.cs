@@ -137,7 +137,7 @@ namespace DMNoteKeyViewer
         void WriteAsync(string path, Dictionary<string, object> root, string what)
         {
             string text;
-            try { text = Json.Write(root); } // 글로 바꾸는 건 지금 (편집과 겹치지 않게)
+            try { CursorTree.Export(root); text = Json.Write(root); } // 글로 바꾸는 건 지금 (편집과 겹치지 않게)
             catch (Exception ex) { Toast(Loc.F("내보내지 못했어요: {0}", ex.Message)); return; }
             Toast(Loc.F("{0} 내보내는 중…", Loc.T(what)));
             new Thread(() =>
@@ -153,7 +153,7 @@ namespace DMNoteKeyViewer
             }) { IsBackground = true }.Start();
         }
 
-        static readonly string[] TabMaps = { "keys", "keyPositions", "statPositions", "spritePositions", "camPositions", "graphPositions", "knobPositions", "tabNoteOverrides", "tabCssOverrides" };
+        static readonly string[] TabMaps = { "keys", "keyPositions", "statPositions", "spritePositions", "camPositions", "graphPositions", "knobPositions", "cursorPositions", "elementTree", "layerGroups", "tabNoteOverrides", "tabCssOverrides" };
 
         /// <summary>한 탭만 남긴 프리셋 (쓰인 이미지·소리·폰트만 같이).</summary>
         static Dictionary<string, object> TabOnlyRoot(Dictionary<string, object> root, string tab)
@@ -270,7 +270,7 @@ namespace DMNoteKeyViewer
                 var dmap = J.Obj(root, m);
                 if (smap == null || !smap.ContainsKey(from))
                 {
-                    if (dmap != null && (m == "keys" || m == "keyPositions" || m == "statPositions" || m == "spritePositions" || m == "camPositions")) dmap[Tab] = new List<object>();
+                    if (dmap != null && (m == "keys" || m == "keyPositions" || m == "statPositions" || m == "spritePositions" || m == "camPositions" || m == "graphPositions" || m == "knobPositions" || m == "cursorPositions")) dmap[Tab] = new List<object>();
                     else if (dmap != null) dmap.Remove(Tab);
                     continue;
                 }
