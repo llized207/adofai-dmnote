@@ -353,11 +353,34 @@ namespace DMNoteKeyViewer
         {
             Func<Dictionary<string, object>> cs = () => Sub(el, "counter");
             var a = new CardDef();
+            if (!stat)
+                a.Rows.Add(new Row
+                {
+                    // DM Note처럼 키 칸 카운터는 전체 스위치도 켜져 있어야 보여요
+                    Kind = RK.Toggle, Label = "키 카운터 (전체)",
+                    GetB = () => Main.Settings.KeyCounters,
+                    SetB = v =>
+                    {
+                        Main.Settings.KeyCounters = v; Main.SaveSettings();
+                        if (Overlay.Instance != null) Overlay.Instance.ApplyToggles();
+                        Toast(v ? "모든 키의 카운터 표시를 켰어요" : "모든 키의 카운터 표시를 껐어요");
+                    },
+                });
             a.Rows.Add(new Row
             {
                 Kind = RK.Toggle, Label = "카운터 표시",
                 GetB = () => J.Bool(J.Obj(el, "counter"), "enabled", true),
-                SetB = v => { cs()["enabled"] = v; Changed(); },
+                SetB = v =>
+                {
+                    cs()["enabled"] = v; Changed();
+                    // 전체 스위치가 꺼져 있으면 켜도 안 보이니 같이 켜요
+                    if (v && !stat && !Main.Settings.KeyCounters)
+                    {
+                        Main.Settings.KeyCounters = true; Main.SaveSettings();
+                        if (Overlay.Instance != null) Overlay.Instance.ApplyToggles();
+                        Toast("키 카운터 (전체)도 켰어요");
+                    }
+                },
             });
             cards.Add(a);
 

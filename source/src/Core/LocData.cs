@@ -411,6 +411,12 @@ namespace DMNoteKeyViewer.Core
             new[] { "글꼴 파일이 아니에요", "Not a font file", "不是字体文件", "フォントファイルではありません" },
             new[] { "참고", "Based on", "参考", "参考元" },
             new[] { "DM Note (Copyright (C) 2024 DM NOTE, GPL-3.0)를 참고해서 만든 모드예요. DM Note 공식 프로그램은 아니에요. 라이선스와 수정 내역은 모드 폴더의 LICENSE, NOTICE.md에 있어요.", "This mod is based on DM Note (Copyright (C) 2024 DM NOTE, GPL-3.0). It is not an official DM Note program. The license and the list of changes are in LICENSE and NOTICE.md in the mod folder.", "本模组参考 DM Note（Copyright (C) 2024 DM NOTE，GPL-3.0）制作，并非 DM Note 官方程序。许可证和修改内容见模组文件夹中的 LICENSE 和 NOTICE.md。", "このMODはDM Note（Copyright (C) 2024 DM NOTE、GPL-3.0）を参考に作られています。DM Note公式のプログラムではありません。ライセンスと変更内容はMODフォルダーのLICENSEとNOTICE.mdにあります。" },
+            new[] { "키 카운터 표시", "Show key counters", "显示按键计数器", "キーカウンターを表示" },
+            new[] { "키 칸에도 누른 횟수를 보여줘요 (DM Note 설정의 '키 카운터'와 같아요). 키마다 켜고 끄는 건 편집 창 [카운터] 탭에서.", "Shows press counts on keys too (same as DM Note's 'Key counter' setting). Turn it on or off per key in the editor's [Counter] tab.", "在按键上也显示按下次数（与 DM Note 设置中的“按键计数器”相同）。可在编辑窗口的[计数器]标签页中为每个按键单独开关。", "キーにも押した回数を表示します（DM Note設定の「キーカウンター」と同じ）。キーごとのオン・オフはエディターの[カウンター]タブで。" },
+            new[] { "키 카운터 (전체)", "Key counters (all)", "按键计数器（全部）", "キーカウンター（全体）" },
+            new[] { "모든 키의 카운터 표시를 켰어요", "Key counters turned on for all keys", "已为所有按键开启计数器显示", "すべてのキーのカウンター表示をオンにしました" },
+            new[] { "모든 키의 카운터 표시를 껐어요", "Key counters turned off for all keys", "已为所有按键关闭计数器显示", "すべてのキーのカウンター表示をオフにしました" },
+            new[] { "키 카운터 (전체)도 켰어요", "Also turned on Key counters (all)", "已同时开启按键计数器（全部）", "キーカウンター（全体）もオンにしました" },
         };
     }
 }

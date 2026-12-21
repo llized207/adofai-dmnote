@@ -111,11 +111,10 @@ namespace DMNoteKeyViewer
             if (Settings.Lang < 0 || Settings.Lang > 3) Settings.Lang = hadSettings ? Loc.Ko : Loc.FromSystem(Application.systemLanguage.ToString());
             Loc.Lang = Settings.Lang;
             if (!Settings.GridSnapV2) { if (Settings.GridSnap == 5f) Settings.GridSnap = 1f; Settings.GridSnapV2 = true; }
-            // 설정 화면에서 뺀 항목은 고정값 (키뷰어 보이기, 노트 켜기, 불투명도 100%, 키 칸 카운터 끄기)
+            // 설정 화면에서 뺀 항목은 고정값 (키뷰어 보이기, 노트 켜기, 불투명도 100%)
             Settings.Visible = true;
             Settings.ShowNotes = true;
             Settings.Opacity = 1f;
-            Settings.KeyCounters = false;
             PresetDir = Path.Combine(modEntry.Path, "Presets");
             try { Directory.CreateDirectory(PresetDir); } catch (Exception) { }
             Updater.CleanupOld();

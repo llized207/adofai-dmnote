@@ -2,7 +2,7 @@
   "Releases": [
     {
       "Id": "DMNoteKeyViewer",
-      "Version": "1.0.7",
+      "Version": "1.0.8",
       "DownloadUrl": "https://raw.githubusercontent.com/llized207/adofai-keyviewer/main/DMNoteKeyViewer.zip"
     }
   ]
