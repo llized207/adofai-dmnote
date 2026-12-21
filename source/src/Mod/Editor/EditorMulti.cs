@@ -245,6 +245,7 @@ namespace DMNoteKeyViewer
                 if (arr != null && i < arr.Count) arr.RemoveAt(i);
                 if (kind == 0 && keys != null && i < keys.Count) keys.RemoveAt(i);
             }
+            CleanupGroups();
         }
     }
 }

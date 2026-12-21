@@ -19,7 +19,7 @@ namespace DMNoteKeyViewer
         bool layerPage;
         float layerScroll;
 
-        sealed class Layer { public int Kind, Index; public float Z; public string Name; public bool Hidden; public Dictionary<string, object> El; }
+        sealed class Layer { public int Kind, Index; public float Z; public string Name; public bool Hidden; public Dictionary<string, object> El; public string GroupId; public bool Indent; }
 
         List<Layer> Layers()
         {
@@ -95,7 +95,8 @@ namespace DMNoteKeyViewer
             list.RemoveAt(from);
             if (to > from) to--;
             list.Insert(to, L);
-            for (int k = 0; k < list.Count; k++) list[k].El["zIndex"] = (double)(list.Count - 1 - k);
+            var flat = FlattenRows(list);
+            for (int k = 0; k < flat.Count; k++) flat[k].El["zIndex"] = (double)(flat.Count - 1 - k);
             Changed(false);
         }
 
@@ -125,7 +126,7 @@ namespace DMNoteKeyViewer
             }
             if (canvasTab == 1) { DrawGridTab(e); return; }
 
-            var list = Layers();
+            var list = LayerRows(Layers());
             float top = 112;
             var box = Ui.R(674 + DX, top, 216, BarY - top - 8);
             float rowH = 30, viewH = BarY - top - 8;
@@ -162,23 +163,73 @@ namespace DMNoteKeyViewer
             }
             if (layerPress >= 0 && (e.type == EventType.MouseUp || e.rawType == EventType.MouseUp))
             {
-                if (layerDragging && layerDropAt >= 0) MoveLayer(list, layerPress, (int)layerDropAt);
+                if (layerDragging && layerDropAt >= 0 && layerPress < list.Count && list[layerPress].El != null) MoveLayer(list, layerPress, (int)layerDropAt);
                 else if (layerPress < list.Count)
                 {
                     var L = list[layerPress];
-                    if (e.control || e.command) ToggleSelect(L.Kind, L.Index);
+                    if (L.El == null) SelectGroup(L.GroupId);
+                    else if (e.control || e.command) ToggleSelect(L.Kind, L.Index);
                     else SelectSingle(L.Kind, L.Index);
                 }
                 layerPress = -1; layerDragging = false; layerDropAt = -1;
                 if (e.type == EventType.MouseUp) e.Use();
-                list = Layers();
+                list = LayerRows(Layers());
             }
 
             for (int i = 0; i < list.Count; i++)
             {
                 var L = list[i];
                 var r = Ui.R(678 + DX, y, 208, rowH - 2);
-                if (r.yMax >= 0 && r.y <= box.height)
+                if (r.yMax >= 0 && r.y <= box.height && L.El == null)
+                {
+                    // 그룹 머리줄: 접기 화살표, 폴더, 이름, 눈 (그룹 전체)
+                    var mem = GroupMembers(L.GroupId) ?? new List<int>();
+                    bool allSel = mem.Count > 0 && Multi && mem.TrueForAll(x => sel.Contains(x));
+                    bool hovG = !layerDragging && inView && r.Contains(m);
+                    if (allSel) Ui.Box(r, Ui.Hex("#2f2849"), 6);
+                    else if (hovG) Ui.Box(r, Ui.Hex("#28282b"), 6);
+                    bool coll = collapsedGroups.Contains(L.GroupId);
+                    var arrow = Ui.R(680 + DX, y, 16, rowH - 2);
+                    Ui.IconAt(Ui.R(682 + DX, y + 9, 11, 11), coll ? "plus" : "minus", Ui.Hover(arrow) ? Ui.Value : Ui.Icon);
+                    Ui.IconAt(Ui.R(698 + DX, y + 7.5f, 13, 13), "folder", L.Hidden ? Ui.Hex("#5a5a5e") : Ui.Icon);
+                    var nameR = Ui.R(716 + DX, y, 136, rowH - 2);
+                    if (editId == "grp:" + L.GroupId) TextField(editId, nameR, L.Name, null);
+                    else Ui.Text(nameR, L.Name, 12, L.Hidden ? Ui.Dim : Ui.Value, TextAnchor.MiddleLeft, true);
+                    var eyeG = Ui.R(858 + DX, y + 4, 22, 20);
+                    if (L.Hidden || hovG || allSel)
+                    {
+                        Ui.IconAt(Ui.R(862 + DX, y + 6, 15, 15), "eye", L.Hidden ? Ui.Hex("#5a5a5e") : Ui.Icon);
+                        if (L.Hidden) Ui.Fill(Ui.R(861 + DX, y + 13, 17, 1.4f), Ui.Hex("#9a9aa0"));
+                    }
+                    if (inView && !layerDragging && e.type == EventType.MouseDown && r.Contains(m) && editId != "grp:" + L.GroupId)
+                    {
+                        if (e.button == 1) { CommitEditIfAny(); OpenGroupMenu(L.GroupId, new Rect(m.x + clipOrigin.x, m.y + clipOrigin.y, 1, 1)); }
+                        else if (e.button == 0 && arrow.Contains(m)) { if (coll) collapsedGroups.Remove(L.GroupId); else collapsedGroups.Add(L.GroupId); }
+                        else if (e.button == 0 && eyeG.Contains(m) && (L.Hidden || hovG || allSel))
+                        {
+                            bool hide = !L.Hidden;
+                            for (int kind = 0; kind < KindCount; kind++)
+                            {
+                                var arr = ElemList(kind);
+                                if (arr == null) continue;
+                                foreach (var o in arr) { var gel = o as Dictionary<string, object>; if (gel != null && GroupOf(gel) == L.GroupId) gel["hidden"] = hide; }
+                            }
+                            if (hide) selKind = -1;
+                            Changed(false);
+                        }
+                        else if (e.button == 0 && e.clickCount >= 2)
+                        {
+                            CommitEditIfAny();
+                            string gid = L.GroupId;
+                            editId = "grp:" + gid; editBuf = L.Name;
+                            editCommit = t => { t = (t ?? "").Trim(); var defs = GroupDefs(false); if (defs == null || t.Length == 0) return; foreach (var d in defs) if (J.Str(d, "id") == gid) ((Dictionary<string, object>)d)["name"] = t; Changed(false); };
+                            focusPending = true;
+                        }
+                        else if (e.button == 0) { CommitEditIfAny(); layerPress = i; layerPressY = m.y; layerDragging = false; }
+                        e.Use();
+                    }
+                }
+                else if (r.yMax >= 0 && r.y <= box.height)
                 {
                     int enc = Enc(L.Kind, L.Index);
                     bool on = (Multi && sel.Contains(enc)) || (!Multi && selKind == L.Kind && selIndex == L.Index);
@@ -188,8 +239,9 @@ namespace DMNoteKeyViewer
                     else if (hov || dragged) Ui.Box(r, Ui.Hex("#28282b"), 6);
                     string icon = L.Kind == 3 ? "cam" : L.Kind == 2 ? "image" : L.Kind == 1 || L.Kind == 4 || L.Kind == 5 || L.Kind == 6 ? "stat" : "keycap";
                     var col = L.Hidden ? Ui.Hex("#5a5a5e") : Ui.Icon;
-                    Ui.IconAt(Ui.R(686 + DX, y + 7.5f, 13, 13), icon, col);
-                    Ui.Text(Ui.R(708 + DX, y, 140, rowH - 2), L.Name, 12, L.Hidden ? Ui.Dim : Ui.Value, TextAnchor.MiddleLeft, on);
+                    float ind = L.Indent ? 14 : 0;
+                    Ui.IconAt(Ui.R(686 + DX + ind, y + 7.5f, 13, 13), icon, col);
+                    Ui.Text(Ui.R(708 + DX + ind, y, 140 - ind, rowH - 2), L.Name, 12, L.Hidden ? Ui.Dim : Ui.Value, TextAnchor.MiddleLeft, on);
                     // 눈: 숨긴 것은 늘, 나머지는 마우스를 올렸을 때
                     var eye = Ui.R(858 + DX, y + 4, 22, 20);
                     if (L.Hidden || hov || on)

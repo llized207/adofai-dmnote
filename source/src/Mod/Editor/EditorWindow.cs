@@ -241,6 +241,7 @@ namespace DMNoteKeyViewer
             if (e.control && e.keyCode == KeyCode.S) { Save(); e.Use(); return; }
             if (e.control && e.keyCode == KeyCode.Z) { Undo(e.shift); e.Use(); return; }
             if ((e.control || e.command) && e.keyCode == KeyCode.C) { CopySelected(); e.Use(); return; }
+            if ((e.control || e.command) && e.keyCode == KeyCode.G && selKind >= 0) { if (e.shift) UngroupSelected(); else GroupSelected(); e.Use(); return; }
             if ((e.control || e.command) && e.keyCode == KeyCode.V) { PasteClipboard(); e.Use(); return; }
             if (e.control && e.keyCode == KeyCode.Y) { Undo(true); e.Use(); return; }
             if (e.keyCode == KeyCode.Escape)
@@ -428,7 +429,7 @@ namespace DMNoteKeyViewer
                             int enc = Enc(el.Kind, el.Index);
                             if (ctrl) ToggleSelect(el.Kind, el.Index);
                             else if (Multi && sel.Contains(enc)) collapseOnUp = enc; // 안 끌고 떼면 이것만 선택
-                            else SelectSingle(el.Kind, el.Index);
+                            else SelectWithGroup(el.Kind, el.Index); // 그룹이면 그룹 전체
                             if (selKind >= 0 && (Multi ? sel.Contains(enc) : (selKind == el.Kind && selIndex == el.Index)))
                             {
                                 if (Multi) GroupBox(out d0x, out d0y, out d0w, out d0h);
