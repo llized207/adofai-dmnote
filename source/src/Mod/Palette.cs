@@ -102,6 +102,20 @@ namespace DMNoteKeyViewer
         }
 
         // ── 이 키뷰어에 쓰인 색 (많이 쓴 순) ──
+        /// <summary>고른 요소들(키·이미지 등)에 쓰인 색만 (많이 쓴 순).</summary>
+        public static void CollectFrom(IEnumerable<Dictionary<string, object>> elems, List<string> solids, List<string> grads)
+        {
+            solids.Clear(); grads.Clear();
+            var sc = new Dictionary<string, int>(); var gc = new Dictionary<string, int>();
+            var order = new List<string>(); var gorder = new List<string>();
+            foreach (var el in elems)
+                if (el != null) Walk(null, el, sc, gc, order, gorder, 0, 1);
+            order.Sort((a, b) => { int c = sc[b].CompareTo(sc[a]); return c != 0 ? c : order.IndexOf(a).CompareTo(order.IndexOf(b)); });
+            gorder.Sort((a, b) => { int c = gc[b].CompareTo(gc[a]); return c != 0 ? c : gorder.IndexOf(a).CompareTo(gorder.IndexOf(b)); });
+            for (int i = 0; i < order.Count && solids.Count < Max; i++) solids.Add(order[i]);
+            for (int i = 0; i < gorder.Count && grads.Count < Max; i++) grads.Add(gorder[i]);
+        }
+
         /// <summary>
         /// 지금 탭에서 쓴 색을 먼저 (다른 탭 색은 그 뒤). 같은 칸 안에서는 많이 쓴 순.
         /// </summary>

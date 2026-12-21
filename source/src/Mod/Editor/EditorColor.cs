@@ -201,7 +201,14 @@ namespace DMNoteKeyViewer
             cpChanged = false;
             LoadPicker();
             Palette.EnsureLoaded();
-            try { Palette.Collect(ov.CurrentPreset != null ? ov.CurrentPreset.Root : null, Tab, presetSolid, presetGrad); } catch (Exception) { presetSolid.Clear(); presetGrad.Clear(); }
+            // "이 키뷰어" 칸: 지금 고른 요소(키·이미지 등)에 쓰인 색만
+            try
+            {
+                var picked = new List<Dictionary<string, object>>();
+                foreach (var e in Selected()) { var el = ElAt(e); if (el != null) picked.Add(el); }
+                Palette.CollectFrom(picked, presetSolid, presetGrad);
+            }
+            catch (Exception) { presetSolid.Clear(); presetGrad.Clear(); }
             pop = Pop.Color;
             float hh = PickerHeight();
             float px = wx + (PanelX - PW - 8) * K;
