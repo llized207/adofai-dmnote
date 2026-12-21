@@ -104,11 +104,24 @@ namespace DMNoteKeyViewer
                 Rounded(path, w, h, r, -inset);
                 poly.Clear();
                 tShadow = sh; tOpacity = opacity;
-                foreach (var p in path) poly.Add(new V { P = T(p + off), Uv = zero, C = SC(p, col, 1) });
-                Fan(white, poly, clip);
+                if (sh.Gradient != null) GridFillG(white, inset, inset, w - 2 * inset, h - 2 * inset, Mathf.Max(0, Mathf.Min(r, Mathf.Min(w, h) / 2) - inset), off, clip);
+                else
+                {
+                    foreach (var p in path) poly.Add(new V { P = T(p + off), Uv = zero, C = col });
+                    Fan(white, poly, clip);
+                }
                 if (blur > 0.5f)
                 {
                     Rounded(path2, w, h, r, blur / 2); // 바깥 끝 (안쪽 띠 시작은 -blur/2)
+                    if (sh.Gradient != null)
+                    {
+                        // 그라데이션: 잘게 나눠 그려요 (그림자 위치만큼 옮겨서)
+                        tShadowOff = off;
+                        RingShadowG(white, path, path2, clip);
+                        tShadowOff = Vector2.zero;
+                    }
+                    else
+                    {
                     int n = Math.Min(path.Count, path2.Count);
                     for (int i = 0; i < n; i++)
                     {
@@ -119,6 +132,7 @@ namespace DMNoteKeyViewer
                         poly.Add(new V { P = T(path2[j] + off), C = SC(path2[j], clear, 0) });
                         poly.Add(new V { P = T(path[j] + off), C = SC(path[j], col, 1) });
                         Fan(white, poly, clip);
+                    }
                     }
                 }
             }
@@ -191,6 +205,31 @@ namespace DMNoteKeyViewer
 
         static DMNoteKeyViewer.Core.Gradient tGrad; static float tOpacity;
         static ShadowSpec tShadow;
+        static Vector2 tShadowOff;
+
+        static void RingShadowG(Texture tex, List<Vector2> inner, List<Vector2> outer, Rect clip)
+        {
+            const float Step = 6f;
+            int n = Math.Min(inner.Count, outer.Count);
+            for (int i = 0; i < n; i++)
+            {
+                int j = (i + 1) % n;
+                Vector2 a0 = inner[i], a1 = inner[j], b0 = outer[i], b1 = outer[j];
+                float len = Mathf.Max((a1 - a0).magnitude, (b1 - b0).magnitude);
+                int k = Mathf.Clamp(Mathf.CeilToInt(len / Step), 1, 400);
+                for (int q = 0; q < k; q++)
+                {
+                    float t0 = q / (float)k, t1 = (q + 1) / (float)k;
+                    Vector2 ia = Vector2.Lerp(a0, a1, t0), ib = Vector2.Lerp(a0, a1, t1), oa = Vector2.Lerp(b0, b1, t0), ob = Vector2.Lerp(b0, b1, t1);
+                    poly.Clear();
+                    poly.Add(new V { P = T(ia + tShadowOff), C = SC(ia, Color.clear, 1) });
+                    poly.Add(new V { P = T(oa + tShadowOff), C = SC(oa, Color.clear, 0) });
+                    poly.Add(new V { P = T(ob + tShadowOff), C = SC(ob, Color.clear, 0) });
+                    poly.Add(new V { P = T(ib + tShadowOff), C = SC(ib, Color.clear, 1) });
+                    Fan(tex, poly, clip);
+                }
+            }
+        }
 
         /// <summary>그림자 색: 그라데이션이면 그 자리 색 × k, 아니면 단색 그대로.</summary>
         static Color SC(Vector2 p, Color solid, float k)
@@ -207,19 +246,76 @@ namespace DMNoteKeyViewer
             return new Color(c.R, c.G, c.B, c.A * tOpacity * k);
         }
 
+        /// <summary>
+        /// 그라데이션 띠: 긴 변도 잘게 나눠 그려요 (꼭짓점 색만 이으면 중간 색 멈춤점이 빠져요).
+        /// </summary>
         static void RingG(Texture tex, List<Vector2> inner, List<Vector2> outer, float ki, float ko, Rect clip)
         {
+            const float Step = 6f; // 화면 px
             int n = Math.Min(inner.Count, outer.Count);
             for (int i = 0; i < n; i++)
             {
                 int j = (i + 1) % n;
-                poly.Clear();
-                poly.Add(new V { P = T(inner[i]), C = GC(inner[i], ki) });
-                poly.Add(new V { P = T(outer[i]), C = GC(outer[i], ko) });
-                poly.Add(new V { P = T(outer[j]), C = GC(outer[j], ko) });
-                poly.Add(new V { P = T(inner[j]), C = GC(inner[j], ki) });
-                Fan(tex, poly, clip);
+                Vector2 a0 = inner[i], a1 = inner[j], b0 = outer[i], b1 = outer[j];
+                float len = Mathf.Max((a1 - a0).magnitude, (b1 - b0).magnitude);
+                int k = Mathf.Clamp(Mathf.CeilToInt(len / Step), 1, 400);
+                for (int q = 0; q < k; q++)
+                {
+                    float t0 = q / (float)k, t1 = (q + 1) / (float)k;
+                    Vector2 ia = Vector2.Lerp(a0, a1, t0), ib = Vector2.Lerp(a0, a1, t1), oa = Vector2.Lerp(b0, b1, t0), ob = Vector2.Lerp(b0, b1, t1);
+                    poly.Clear();
+                    poly.Add(new V { P = T(ia), C = GC(ia, ki) });
+                    poly.Add(new V { P = T(oa), C = GC(oa, ko) });
+                    poly.Add(new V { P = T(ob), C = GC(ob, ko) });
+                    poly.Add(new V { P = T(ib), C = GC(ib, ki) });
+                    Fan(tex, poly, clip);
+                }
             }
+        }
+
+        /// <summary>
+        /// 그라데이션 그림자 안쪽: 둥근 사각형(x0,y0,W,H,R)을 작은 칸으로 나눠 칸 꼭짓점마다 그 자리 색 (상자 좌표 기준).
+        /// </summary>
+        static void GridFillG(Texture tex, float x0, float y0, float W, float H, float R, Vector2 off, Rect clip)
+        {
+            if (W <= 0 || H <= 0) return;
+            const float Step = 10f;
+            R = Mathf.Clamp(R, 0, Mathf.Min(W, H) / 2);
+            int rows = Mathf.Clamp(Mathf.CeilToInt(H / Step), 1, 200), cols = Mathf.Clamp(Mathf.CeilToInt(W / Step), 1, 200);
+            // 모서리 둥근 곳은 줄을 더 잘게
+            for (int ry = 0; ry < rows; ry++)
+            {
+                float ya = H * ry / rows, yb = H * (ry + 1) / rows;
+                int sub = (ya < R || yb > H - R) ? 3 : 1;
+                for (int s = 0; s < sub; s++)
+                {
+                    float y1 = ya + (yb - ya) * s / sub, y2 = ya + (yb - ya) * (s + 1) / sub;
+                    float l1 = Ins(y1, H, R), l2 = Ins(y2, H, R);
+                    for (int cx = 0; cx < cols; cx++)
+                    {
+                        float fa = cx / (float)cols, fb = (cx + 1) / (float)cols;
+                        var p1 = new Vector2(x0 + l1 + (W - 2 * l1) * fa, y0 + y1);
+                        var p2 = new Vector2(x0 + l1 + (W - 2 * l1) * fb, y0 + y1);
+                        var p3 = new Vector2(x0 + l2 + (W - 2 * l2) * fb, y0 + y2);
+                        var p4 = new Vector2(x0 + l2 + (W - 2 * l2) * fa, y0 + y2);
+                        poly.Clear();
+                        poly.Add(new V { P = T(p1 + off), C = SC(p1, Color.clear, 1) });
+                        poly.Add(new V { P = T(p2 + off), C = SC(p2, Color.clear, 1) });
+                        poly.Add(new V { P = T(p3 + off), C = SC(p3, Color.clear, 1) });
+                        poly.Add(new V { P = T(p4 + off), C = SC(p4, Color.clear, 1) });
+                        Fan(tex, poly, clip);
+                    }
+                }
+            }
+        }
+
+        /// <summary>둥근 사각형의 y 높이에서 왼쪽이 들어간 정도.</summary>
+        static float Ins(float y, float H, float R)
+        {
+            if (R <= 0) return 0;
+            float d = y < R ? R - y : y > H - R ? y - (H - R) : 0;
+            if (d <= 0) return 0;
+            return R - Mathf.Sqrt(Mathf.Max(0, R * R - d * d));
         }
 
         static void Ring(Texture tex, List<Vector2> inner, List<Vector2> outer, Color ci, Color co, bool video, Rect clip)
