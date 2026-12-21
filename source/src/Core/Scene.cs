@@ -939,7 +939,7 @@ namespace DMNoteKeyViewer.Core
         {
             var k = v.Key;
             var cs = v.Counter;
-            bool counterOn = (v.IsStat || KeyCountersEnabled) && cs != null && cs.Enabled;
+            bool counterOn = cs != null && cs.Enabled; // 키마다 '카운터 표시'만 보면 돼요 (전체 스위치 없음)
             bool inside = counterOn && cs.Placement != "outside";
             bool outside = counterOn && cs.Placement == "outside";
             string label = face.ShowText && v.HasText ? (v.Label ?? "") : "";
