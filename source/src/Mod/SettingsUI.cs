@@ -274,10 +274,46 @@ namespace DMNoteKeyViewer
         }
 
 
+        static bool removeAsk, pendingRemove; static int pendingRemoveAsk;
+
+        /// <summary>프리셋을 이 모드에서만 빼요 (파일은 그대로). 키뷰어가 사라지고, 다음 편집 때 다시 골라요.</summary>
+        static void RemovePreset(Settings s, Overlay ov)
+        {
+            if (EditorWindow.IsOpen) { ov.SetStatus(Loc.T("편집 창을 먼저 닫아 주세요")); return; }
+            if (ov.HasUnsavedEdits) { ov.SetStatus(Loc.T("편집 창에서 저장하지 않은 변경이 있어요. 먼저 저장해 주세요")); return; }
+            string name = Path.GetFileName(s.PresetFile);
+            s.PresetFile = "";
+            s.TabId = "";
+            Main.SaveSettings();
+            ov.Unload(Loc.F("'{0}'을(를) 모드에서 뺐어요 (파일은 그대로 있어요)", name));
+            CamManager.Keep(null);
+        }
+
         static void DrawPresetTab(Settings s, Overlay ov)
         {
             // 프리셋 파일 고르기는 편집 창 [불러오기]에서 해요 (설정 화면의 파일 목록은 뺐어요)
             // 탭 고르기·삭제는 편집 창에서 해요 (설정 화면의 탭 목록은 뺐어요)
+
+            // 지금 쓰는 프리셋 + 모드에서 빼기 (파일은 그대로)
+            if (Event.current.type == EventType.Layout)
+            {
+                if (pendingRemove) { pendingRemove = false; removeAsk = false; RemovePreset(s, ov); }
+                if (pendingRemoveAsk != 0) { removeAsk = pendingRemoveAsk > 0; pendingRemoveAsk = 0; }
+            }
+            bool has = !string.IsNullOrEmpty(s.PresetFile);
+            GUILayout.BeginVertical(section);
+            BeginRow("현재 프리셋", has ? Path.GetFileName(s.PresetFile) : Loc.T("없음"));
+            if (has && !removeAsk && GUILayout.Button(Loc.T("모드에서 빼기"), button)) pendingRemoveAsk = 1;
+            EndRow();
+            if (has && removeAsk)
+            {
+                GUILayout.BeginHorizontal();
+                GUILayout.Label(Loc.T("이 프리셋을 모드에서 뺄까요? 파일은 지우지 않아요. (다시 쓰려면 편집 창 [전체 불러오기])"), rowDesc);
+                if (GUILayout.Button(Loc.T("빼기"), button, GUILayout.Width(70))) pendingRemove = true;
+                if (GUILayout.Button(Loc.T("취소"), button, GUILayout.Width(70))) pendingRemoveAsk = -1;
+                GUILayout.EndHorizontal();
+            }
+            GUILayout.EndVertical();
 
             GUILayout.BeginVertical(section);
             string hk = Hotkey.Parse(Main.Settings.EditorKey).ToString();

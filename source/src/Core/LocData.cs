@@ -417,6 +417,12 @@ namespace DMNoteKeyViewer.Core
             new[] { "모든 키의 카운터 표시를 켰어요", "Key counters turned on for all keys", "已为所有按键开启计数器显示", "すべてのキーのカウンター表示をオンにしました" },
             new[] { "모든 키의 카운터 표시를 껐어요", "Key counters turned off for all keys", "已为所有按键关闭计数器显示", "すべてのキーのカウンター表示をオフにしました" },
             new[] { "키 카운터 (전체)도 켰어요", "Also turned on Key counters (all)", "已同时开启按键计数器（全部）", "キーカウンター（全体）もオンにしました" },
+            new[] { "현재 프리셋", "Current preset", "当前预设", "現在のプリセット" },
+            new[] { "모드에서 빼기", "Remove from mod", "从模组中移除", "MODから外す" },
+            new[] { "이 프리셋을 모드에서 뺄까요? 파일은 지우지 않아요. (다시 쓰려면 편집 창 [전체 불러오기])", "Remove this preset from the mod? The file is not deleted. (To use it again: editor [Import all])", "要从模组中移除此预设吗？文件不会被删除。（如需再次使用：编辑窗口[导入全部]）", "このプリセットをMODから外しますか？ファイルは削除しません。（再び使うにはエディターの[すべて読み込み]）" },
+            new[] { "빼기", "Remove", "移除", "外す" },
+            new[] { "편집 창을 먼저 닫아 주세요", "Please close the editor first", "请先关闭编辑窗口", "先にエディターを閉じてください" },
+            new[] { "'{0}'을(를) 모드에서 뺐어요 (파일은 그대로 있어요)", "Removed '{0}' from the mod (the file is still there)", "已从模组中移除“{0}”（文件仍保留）", "「{0}」をMODから外しました（ファイルはそのままです）" },
         };
     }
 }
