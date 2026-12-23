@@ -154,6 +154,7 @@ namespace DMNoteKeyViewer
             wx = Mathf.Clamp(wx, -WW * K + 120, Screen.width - 120);
             wy = Mathf.Clamp(wy, 0, Screen.height - TitleH * K);
             Ui.K = K; Ui.Ox = wx; Ui.Oy = wy;
+            CommitOnClickAway(e);
             if (ResizeInput(e)) return;
 
             if (elemsVersion != ov.SceneVersion)

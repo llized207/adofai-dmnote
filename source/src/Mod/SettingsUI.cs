@@ -255,6 +255,13 @@ namespace DMNoteKeyViewer
         static readonly Dictionary<string, string> pctBuf = new Dictionary<string, string>();
         static GUIStyle pctField;
 
+        /// <summary>방금 그린 글자 칸 밖을 누르면 칸에서 나와요 (빈 곳을 눌러도 적용되게).</summary>
+        static void BlurOnClickAway(bool focused)
+        {
+            var e = Event.current;
+            if (focused && e.rawType == EventType.MouseDown && !GUILayoutUtility.GetLastRect().Contains(e.mousePosition)) GUI.FocusControl(null);
+        }
+
         /// <summary>퍼센트 줄: 막대는 1% 단위, 옆 칸에 직접 적으면 소수점까지 (Enter 또는 다른 곳을 누르면 적용).</summary>
         static bool PercentRow(string id, string name, string desc, ref float v, float min, float max)
         {
@@ -273,6 +280,7 @@ namespace DMNoteKeyViewer
             if (!focused || !pctBuf.TryGetValue(id, out text)) text = (v * 100f).ToString("0.##", CultureInfo.InvariantCulture);
             GUI.SetNextControlName(ctl);
             string nt = GUILayout.TextField(text, pctField, GUILayout.Width(64));
+            BlurOnClickAway(focused);
             GUILayout.Label("%", value, GUILayout.Width(18));
             if (focused) pctBuf[id] = nt;
             var e = Event.current;

@@ -1017,11 +1017,21 @@ namespace DMNoteKeyViewer
                 editStyle.alignment = TextAnchor.MiddleCenter;
                 editStyle.padding = new RectOffset(2, 2, 0, 0);
             }
+            editRect = new Rect(GUIUtility.GUIToScreenPoint(r.position), r.size);
             editStyle.fontSize = Mathf.RoundToInt(12 * K);
             editStyle.normal.textColor = editStyle.focused.textColor = Ui.Value;
             GUI.SetNextControlName("dmnk_edit");
             editBuf = GUI.TextField(r, editBuf ?? "", editStyle);
             if (focusPending && Event.current.type == EventType.Repaint) { GUI.FocusControl("dmnk_edit"); focusPending = false; }
+        }
+
+        Rect editRect; // 지금 적는 칸 (화면 좌표. 스크롤 영역 안에 있어도 맞게)
+
+        /// <summary>적던 칸 밖 아무 데나 누르면 적용. 그 클릭은 그대로 이어져서 누른 것도 바로 눌려요.</summary>
+        void CommitOnClickAway(Event e)
+        {
+            if (editId == null || focusPending || paint != null || e.type != EventType.MouseDown) return;
+            if (!editRect.Contains(GUIUtility.GUIToScreenPoint(e.mousePosition))) CommitEditIfAny();
         }
 
         void PreEdit(Event e)
