@@ -31,7 +31,6 @@ namespace DMNoteKeyViewer
             float K = Ui.K;
             try
             {
-                if (ov.LoadingVisible) {
                 // 어둡게 덮기
                 Ui.Fill(new Rect(0, 0, Screen.width, Screen.height), new Color(0, 0, 0, 0.6f));
 
@@ -70,7 +69,6 @@ namespace DMNoteKeyViewer
                 Ui.Box(cancel, hov ? Ui.Hex("#3a3a3e") : Ui.Hex("#2c2c30"), 6);
                 Ui.Text(cancel, "취소", 11.5f, Ui.Value, TextAnchor.MiddleCenter, true);
                 if (e.type == EventType.MouseDown && e.button == 0 && hov) { e.Use(); ov.CancelLoading(); return; }
-                }
                 }
             }
             finally { Ui.K = saveK; }

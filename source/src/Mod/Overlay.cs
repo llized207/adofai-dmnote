@@ -167,6 +167,7 @@ namespace DMNoteKeyViewer
             // 불러오는 화면 (취소하면 이 값으로 돌아가요)
             if (!LoadingUi) { prevPresetFile = settings.PresetFile; prevTab = settings.TabId; }
             LoadingUi = true;
+            loadingHold = false;
             LoadingTab = false;
             LoadingCancelable = true;
             LoadingName = Path.GetFileName(presetFile);
@@ -474,6 +475,7 @@ namespace DMNoteKeyViewer
             var custom = loadedPreset != null ? J.Arr(loadedPreset.Root, "customTabs") : null;
             if (custom != null) foreach (var t in custom) if (J.Str(t, "id") == tabId) name = J.Str(t, "name");
             LoadingUi = true;
+            loadingHold = false;
             LoadingTab = true;
             LoadingCancelable = canCancel;
             LoadingSince = Time.unscaledTime;
@@ -691,6 +693,7 @@ namespace DMNoteKeyViewer
             {
                 RequestEditor();
             }
+            if (loadingHold && stage == Stage.Idle && Time.unscaledTime - LoadingSince >= LoadingMin) EndLoadingUi();
             LoadingScreen.Sync(LoadingUi);
             string picked = FilePicker.TakeResult();
             if (picked != null)
@@ -813,7 +816,8 @@ namespace DMNoteKeyViewer
                     Warnings.Clear();
                     Warnings.AddRange(scene.Warnings);
                     stage = Stage.Idle;
-                    EndLoadingUi();
+                    if (LoadingUi && LoadingTab && Time.unscaledTime - LoadingSince < LoadingMin) loadingHold = true;
+                    else EndLoadingUi();
                     StatusText = Loc.F("불러옴: {0} · 키 {1}개", Path.GetFileName(loadedPath), scene.Layout.Keys.Count);
                     Main.Log("Loaded " + loadedPath + " tab=" + scene.Layout.TabId + " keys=" + scene.Layout.Keys.Count + " scale=" + scene.Scale);
                     return;
@@ -827,8 +831,8 @@ namespace DMNoteKeyViewer
         public bool LoadingTab { get; private set; }
         public bool LoadingCancelable { get; private set; }
         float LoadingSince;
-        /// <summary>화면을 보여줄 때인지: 탭은 0.12초 안에 끝나면 (최근에 본 탭) 번쩍이지 않게 안 보여줘요.</summary>
-        public bool LoadingVisible { get { return LoadingUi && (!LoadingTab || Time.unscaledTime - LoadingSince > 0.12f); } }
+        const float LoadingMin = 0.35f; // 금방 끝나도 이만큼은 보여줘요 (한 프레임만 번쩍이지 않게)
+        bool loadingHold;
         string prevPresetFile, prevTab;
         bool swapped;
         Preset prevPreset; UnityGfx prevGfx; string prevPath; DateTime prevMtime;
@@ -859,6 +863,7 @@ namespace DMNoteKeyViewer
         {
             if (!LoadingUi) return;
             LoadingUi = false;
+            loadingHold = false;
             prevPreset = null; prevGfx = null;
             uploadTotal = 0;
             InputBlock.SetLoading(false);
