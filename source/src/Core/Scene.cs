@@ -15,6 +15,11 @@ namespace DMNoteKeyViewer.Core
         /// <summary>영상 파일 요소 (media = "video"). 카메라 대신 Path 파일을 재생해요.</summary>
         public bool Video;
         public string Id, Path;
+        string key;
+        /// <summary>재생기를 찾는 이름 (매 프레임 글자를 새로 안 만들게).</summary>
+        public string Key { get { return key ?? (key = Id + "|" + Path); } }
+        /// <summary>화면에 보이는 크기 (px)와 남긴 영역 비율: 밝기 사본을 필요한 크기로만 만들려고.</summary>
+        public float BoxW, BoxH, CropW = 1, CropH = 1;
         public bool Loop;
         public float Volume, Speed;
         public float Start, End;               // 재생 구간 (초). End 0 = 끝까지
@@ -229,6 +234,7 @@ namespace DMNoteKeyViewer.Core
             public Gradient BorderGradient;          // 있으면 외곽선을 그라데이션으로
             public ShadowSpec Shadow;
             public CamPart ShadowOnly, BodyOnly;
+            public object DrawCache;                 // 그리는 쪽이 계산해 둔 모양
             public Dictionary<string, object> Raw;
         }
 
@@ -282,7 +288,16 @@ namespace DMNoteKeyViewer.Core
         sealed class Anim
         {
             public object[] Tex; public int[] Delays; public int Total;
-            public object At(double now) { return Tex[Img.FrameIndex(Delays, Total, now * 1000.0)]; }
+            int[] ends; // 프레임마다 끝나는 시각 (ms)
+            public object At(double now)
+            {
+                if (Tex.Length <= 1 || Total <= 0) return Tex[0];
+                if (ends == null) { var e = new int[Delays.Length]; int sum = 0; for (int i = 0; i < e.Length; i++) { sum += Delays[i]; e[i] = sum; } ends = e; }
+                double t = now * 1000.0 % Total; if (t < 0) t += Total;
+                int lo = 0, hi = ends.Length - 1;
+                while (lo < hi) { int m = (lo + hi) >> 1; if (t < ends[m]) hi = m; else lo = m + 1; }
+                return Tex[lo];
+            }
         }
 
         /// <summary>키 모양을 굽고 (이미지가 움직이면 프레임마다) 올려요.</summary>
@@ -296,12 +311,37 @@ namespace DMNoteKeyViewer.Core
             if (baked == null || img == null || !img.Animated) return;
             anim = new Anim { Tex = new object[img.Frames.Length], Delays = img.Delays, Total = img.TotalMs };
             anim.Tex[0] = tex;
-            for (int i = 1; i < img.Frames.Length; i++)
+            var made = UpMany(img.Frames.Length - 1, i =>
             {
-                var b = KeyBaker.Bake(face, k.W, k.H, Scale, img.Frames[i], part);
-                anim.Tex[i] = b != null ? Up(b.Canvas) : tex;
-            }
+                var b = KeyBaker.Bake(face, k.W, k.H, Scale, img.Frames[i + 1], part);
+                return b != null ? b.Canvas : null;
+            });
+            for (int i = 1; i < img.Frames.Length; i++) anim.Tex[i] = made[i - 1] ?? tex;
         }
+
+        /// <summary>프레임 여러 장을 동시에 만들어 올려요. (굽는 중 = texSink가 있을 때만 불러요)</summary>
+        object[] UpMany(int n, Func<int, Canvas> make)
+        {
+            var res = new object[n];
+            var sink = texSink;
+            var jobs = new List<Action>();
+            for (int i = 0; i < n; i++)
+            {
+                int k = i;
+                jobs.Add(() =>
+                {
+                    var c = make(k);
+                    if (c == null) return;
+                    var t = gfx.Upload(c);
+                    c.Release();
+                    res[k] = t;
+                    lock (sink) sink.Add(t);
+                });
+            }
+            Work.Run(jobs);
+            return res;
+        }
+
         sealed class TrackBake { public TrackTextures Tex; public object Body, BodyCap, BorderCap, Glow, GlowCap, BodyCapFlip, BorderCapFlip, GlowCapFlip; }
 
         // 모양이 같은 키·트랙은 텍스처를 한 번만 구워요
@@ -757,7 +797,7 @@ namespace DMNoteKeyViewer.Core
                             if (im == null) return new object[] { null };
                             if (!im.Animated) return new object[] { Up(bake(im)) };
                             var a = new Anim { Tex = new object[im.Frames.Length], Delays = im.Delays, Total = im.TotalMs };
-                            for (int fi = 0; fi < im.Frames.Length; fi++) a.Tex[fi] = Up(bake(im.Frames[fi]));
+                            a.Tex = UpMany(im.Frames.Length, fi => bake(im.Frames[fi]));
                             return new object[] { a.Tex[0], a };
                         }, holder =>
                         {
@@ -796,7 +836,12 @@ namespace DMNoteKeyViewer.Core
                     if (cv.CropT + cv.CropB > 0.95f) cv.CropB = 0.95f - cv.CropT;
                     if (cv.W <= 0 || cv.H <= 0) continue;
                     cv.Ref = CamRef.From(raw);
-                    if (cv.Ref.Video) Videos.Add(cv.Ref);
+                    if (cv.Ref.Video)
+                    {
+                        cv.Ref.BoxW = cv.W * Scale; cv.Ref.BoxH = cv.H * Scale;
+                        cv.Ref.CropW = 1 - cv.CropL - cv.CropR; cv.Ref.CropH = 1 - cv.CropT - cv.CropB;
+                        Videos.Add(cv.Ref);
+                    }
                     else if (!CamDevices.Contains(cv.Ref.Device)) CamDevices.Add(cv.Ref.Device);
                     cams.Add(cv);
                     elems.Add(new Elem { Z = cv.Z, Kind = 3, Order = i, Cam = cv });

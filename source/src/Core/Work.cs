@@ -12,30 +12,55 @@ namespace DMNoteKeyViewer.Core
         /// <summary>동시에 일할 스레드 수 (곡을 치는 중이면 줄여요).</summary>
         public static volatile int Threads = Math.Max(1, Math.Min(8, Environment.ProcessorCount - 1));
 
+        static int extra; // 지금 돌고 있는 도우미 스레드 수 (겹쳐 불러도 모두 합쳐 Threads개까지)
+
+        sealed class Batch
+        {
+            public List<Action> Jobs;
+            public int Next = -1, Helpers;
+            public Exception Err;
+            public readonly object Gate = new object();
+
+            public void Loop(bool owner)
+            {
+                while (Err == null)
+                {
+                    // 남은 일이 있고 노는 코어가 있으면 도우미를 더 불러요 (다른 일이 먼저 끝나면 여기로 모여요)
+                    if (owner) TryHelp();
+                    int i = Interlocked.Increment(ref Next);
+                    if (i >= Jobs.Count) return;
+                    try { Jobs[i](); } catch (Exception e) { Interlocked.CompareExchange(ref Err, e, null); }
+                }
+            }
+
+            void TryHelp()
+            {
+                while (Jobs.Count - 1 - Volatile.Read(ref Next) > 1)
+                {
+                    if (Interlocked.Increment(ref extra) > Threads - 1) { Interlocked.Decrement(ref extra); return; }
+                    lock (Gate) Helpers++;
+                    try { new Thread(Help) { IsBackground = true, Name = "DMNoteKeyViewer.Work" }.Start(); }
+                    catch (Exception) { Done(); return; }
+                }
+            }
+
+            void Help() { try { Loop(false); } finally { Done(); } }
+
+            void Done()
+            {
+                Interlocked.Decrement(ref extra);
+                lock (Gate) { Helpers--; Monitor.PulseAll(Gate); }
+            }
+
+            public void Wait() { lock (Gate) while (Helpers > 0) Monitor.Wait(Gate); }
+        }
+
         public static void Run(List<Action> jobs)
         {
-            int n = Math.Min(Threads, jobs.Count);
-            int next = -1;
-            Exception err = null;
-            ThreadStart loop = () =>
-            {
-                while (err == null)
-                {
-                    int i = Interlocked.Increment(ref next);
-                    if (i >= jobs.Count) return;
-                    try { jobs[i](); } catch (Exception e) { Interlocked.CompareExchange(ref err, e, null); }
-                }
-            };
-            var ts = new List<Thread>();
-            for (int i = 1; i < n; i++)
-            {
-                var t = new Thread(loop) { IsBackground = true, Name = "DMNoteKeyViewer.Work" };
-                t.Start();
-                ts.Add(t);
-            }
-            loop();
-            foreach (var t in ts) t.Join();
-            if (err != null) throw new Exception(err.Message, err);
+            var b = new Batch { Jobs = jobs };
+            b.Loop(true);
+            b.Wait();
+            if (b.Err != null) throw new Exception(b.Err.Message, b.Err);
         }
     }
 }

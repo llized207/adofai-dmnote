@@ -89,6 +89,13 @@ namespace DMNoteKeyViewer.Core
                 return img;
             }
 
+            static bool Same(byte[] a, byte[] b)
+            {
+                if (a.Length != b.Length) return false;
+                for (int i = 0; i < a.Length; i++) if (a[i] != b[i]) return false;
+                return true;
+            }
+
             public Img Build()
             {
                 if (frames.Count == 0) return null;
@@ -96,6 +103,15 @@ namespace DMNoteKeyViewer.Core
                 if (frames.Count == 1) return first;
                 int total = 0;
                 for (int i = 0; i < delays.Count; i++) { if (delays[i] <= 10) delays[i] = 100; total += delays[i]; }
+                // 바로 앞과 똑같은 프레임은 시간만 합쳐요 (텍스처·메모리 아끼기, 보이는 건 같아요)
+                int n = 1;
+                for (int i = 1; i < frames.Count; i++)
+                {
+                    if (Same(frames[i].Rgba, frames[n - 1].Rgba)) { delays[n - 1] += delays[i]; continue; }
+                    frames[n] = frames[i]; delays[n] = delays[i]; n++;
+                }
+                frames.RemoveRange(n, frames.Count - n); delays.RemoveRange(n, delays.Count - n);
+                if (n == 1) return first;
                 var res = new Img { W = first.W, H = first.H, Rgba = first.Rgba, Frames = frames.ToArray(), Delays = delays.ToArray(), TotalMs = total };
                 return res;
             }
@@ -321,12 +337,28 @@ namespace DMNoteKeyViewer.Core
                     if (canvasW <= 0) return null;
                     var b = new Builder(canvasW, canvasH, frames.Count);
                     var canvas = new uint[canvasW * canvasH];
-                    foreach (var f in frames)
+                    // 프레임 풀기는 서로 상관없어서 몇 개씩 동시에, 겹쳐 그리기만 차례로 해요
+                    const int Chunk = 16;
+                    var pics = new uint[Chunk][]; var pw = new int[Chunk]; var ph = new int[Chunk];
+                    for (int fi0 = 0; fi0 < frames.Count; fi0++)
                     {
+                        var f = frames[fi0];
+                        int slot = fi0 % Chunk;
+                        if (slot == 0)
+                        {
+                            var jobs = new List<Action>();
+                            for (int k = 0; k < Chunk && fi0 + k < frames.Count; k++)
+                            {
+                                int kk = k; var ff = frames[fi0 + k];
+                                pics[kk] = null;
+                                if (ff[0] >= 0) jobs.Add(() => { pics[kk] = Picture(d, ff[0], ff[1], ff[8] == 1, ff[9], ff[10], out pw[kk], out ph[kk]); });
+                            }
+                            Work.Run(jobs);
+                        }
                         if (f[0] >= 0)
                         {
-                            int iw, ih;
-                            var px = Picture(d, f[0], f[1], f[8] == 1, f[9], f[10], out iw, out ih);
+                            int iw = pw[slot], ih = ph[slot];
+                            var px = pics[slot];
                             if (px != null)
                             {
                                 bool blend = (f[7] & 2) == 0;

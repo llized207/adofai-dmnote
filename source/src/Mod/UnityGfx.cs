@@ -81,6 +81,17 @@ namespace DMNoteKeyViewer
         int epoch;
         readonly Dictionary<byte[], int> usedAt = new Dictionary<byte[], int>(new RefEq());
 
+        /// <summary>편집 중이 아니면: 텍스처를 다 만든 뒤 풀어 둔 원본은 놓아줘요 (GIF·움직이는 WebP는 특히 커요).</summary>
+        public void DropDecoded()
+        {
+            lock (gate)
+            {
+                var drop = new List<byte[]>();
+                foreach (var k in decoded.Keys) if (Png.Is(k) || IsGifOrWebp(k)) drop.Add(k);
+                foreach (var d in drop) { decoded.Remove(d); usedAt.Remove(d); }
+            }
+        }
+
         /// <summary>다른 탭으로 넘어갈 때.</summary>
         public void NextEpoch()
         {

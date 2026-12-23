@@ -74,8 +74,61 @@ namespace DMNoteKeyViewer
         static void Fan(Texture tex, List<V> p, Rect clip)
         {
             Clip(p, clip);
-            for (int i = 1; i + 1 < p.Count; i++)
-                GlBatch.Tri(tex, p[0].P, p[i].P, p[i + 1].P, p[0].Uv, p[i].Uv, p[i + 1].Uv, p[0].C, p[i].C, p[i + 1].C);
+            for (int i = 1; i + 1 < p.Count; i++) rec.Add(ReferenceEquals(tex, recVideo), p[0], p[i], p[i + 1]);
+        }
+
+        /// <summary>계산해 둔 삼각형들. 자리·크기·모양이 같으면 다음 프레임에 그대로 다시 그려요.</summary>
+        sealed class Shape
+        {
+            public Rect Box, Uv, Clip; public float Rot, S, Opacity; public int Part, Used;
+            public V[] Tris = new V[96]; public int N;
+            public readonly List<int> Runs = new List<int>(); // 영상/단색이 바뀌는 곳: [시작, 영상이면 1]
+
+            public void Add(bool video, V a, V b, V c)
+            {
+                int f = video ? 1 : 0;
+                if (Runs.Count == 0 || Runs[Runs.Count - 1] != f) { Runs.Add(N); Runs.Add(f); }
+                if (N + 3 > Tris.Length) Array.Resize(ref Tris, Tris.Length * 2);
+                Tris[N++] = a; Tris[N++] = b; Tris[N++] = c;
+            }
+
+            public bool Is(Rect box, Rect uv, Rect clip, float rot, float s, float op, int part)
+            {
+                return Part == part && Rot == rot && S == s && Opacity == op && Box.Equals(box) && Uv.Equals(uv) && Clip.Equals(clip);
+            }
+
+            public void Play(Texture video)
+            {
+                var white = Texture2D.whiteTexture;
+                for (int r = 0; r < Runs.Count; r += 2)
+                {
+                    int end = r + 2 < Runs.Count ? Runs[r + 2] : N;
+                    var tex = Runs[r + 1] == 1 ? video : white;
+                    for (int i = Runs[r]; i < end; i += 3)
+                        GlBatch.Tri(tex, Tris[i].P, Tris[i + 1].P, Tris[i + 2].P, Tris[i].Uv, Tris[i + 1].Uv, Tris[i + 2].Uv, Tris[i].C, Tris[i + 1].C, Tris[i + 2].C);
+                }
+            }
+        }
+
+        static Shape rec; static Texture recVideo; static int useTick;
+
+        /// <summary>같은 모양이 있으면 그걸, 없으면 가장 오래 안 쓴 칸을 비워서 줘요 (게임 화면·편집 창·그룹 그림자가 같이 써서 4칸).</summary>
+        static Shape Find(Scene.CamVis st, Rect box, Rect uv, Rect clip, float rot, float s, float op, int part, out bool hit)
+        {
+            var arr = st.DrawCache as Shape[];
+            if (arr == null) st.DrawCache = arr = new Shape[4];
+            int old = 0;
+            for (int i = 0; i < arr.Length; i++)
+            {
+                if (arr[i] == null) { old = i; break; }
+                if (arr[i].Is(box, uv, clip, rot, s, op, part)) { arr[i].Used = ++useTick; hit = true; return arr[i]; }
+                if (arr[i].Used < arr[old].Used) old = i;
+            }
+            var x = arr[old] ?? (arr[old] = new Shape());
+            x.Box = box; x.Uv = uv; x.Clip = clip; x.Rot = rot; x.S = s; x.Opacity = op; x.Part = part; x.Used = ++useTick;
+            x.N = 0; x.Runs.Clear();
+            hit = false;
+            return x;
         }
 
         /// <summary>
@@ -88,6 +141,20 @@ namespace DMNoteKeyViewer
         {
             opacity *= st.Alpha;
             if (opacity <= 0) return;
+            bool hit;
+            var shape = Find(st, box, uv, clip, rot, s, opacity, part, out hit);
+            if (!hit)
+            {
+                rec = shape; recVideo = video;
+                try { Build(video, box, rot, s, uv, st, opacity, clip, part); }
+                catch (Exception) { shape.Part = -1; throw; }
+                finally { rec = null; recVideo = null; }
+            }
+            shape.Play(video);
+        }
+
+        static void Build(Texture video, Rect box, float rot, float s, Rect uv, Scene.CamVis st, float opacity, Rect clip, int part)
+        {
             var center = box.center;
             float rad = rot * Mathf.Deg2Rad, cs = Mathf.Cos(rad), sn = Mathf.Sin(rad);
             // (매 프레임 람다·리스트를 만들지 않게 변환 값은 정적 칸에 담아요)

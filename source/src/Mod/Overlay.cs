@@ -725,7 +725,11 @@ namespace DMNoteKeyViewer
             if (scene != null) { scene.Pump(InputHook.Now); scene.Stats.Tick(InputHook.Now); } // 숨겨져 있어도 KPS 계산은 계속
             if (scene2 != null) { scene2.Pump(InputHook.Now); scene2.Stats.Tick(InputHook.Now); }
             PumpSecond();
-            if (wasEditorOpen && !EditorWindow.IsOpen && stage == Stage.Idle) StartSecond();
+            if (wasEditorOpen && !EditorWindow.IsOpen && stage == Stage.Idle)
+            {
+                StartSecond();
+                if (job2 == null && loadedGfx != null) loadedGfx.DropDecoded();
+            }
             wasEditorOpen = EditorWindow.IsOpen;
             // 숨기기 단축키
             if (!string.IsNullOrEmpty(settings.HideKey) && !EditorWindow.IsOpen && !SettingsUI.CapturingKey && Application.isFocused && Hotkey.Parse(settings.HideKey).DownNow())
@@ -813,6 +817,7 @@ namespace DMNoteKeyViewer
                     ApplyToggles();
                     if (settings.TabId != scene.Layout.TabId) { settings.TabId = scene.Layout.TabId; Main.SaveSettings(); }
                     StartSecond();
+                    if (!EditorWindow.IsOpen && job2 == null) loadedGfx.DropDecoded();
                     Warnings.Clear();
                     Warnings.AddRange(scene.Warnings);
                     stage = Stage.Idle;
@@ -965,6 +970,7 @@ namespace DMNoteKeyViewer
             if (scene2 != null) scene2.Dispose();
             scene2 = j.Scene;
             PushCountsToScene(scene2);
+            if (!EditorWindow.IsOpen && loadedGfx != null) loadedGfx.DropDecoded();
             ApplyToggles();
         }
 

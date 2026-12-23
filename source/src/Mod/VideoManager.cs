@@ -24,7 +24,8 @@ namespace DMNoteKeyViewer
             public bool Started, Paused;
             public int UsedFrame;
             public float Volume = -1, Speed = -1, RetryAt;
-            public bool Loop, Ended;
+            public bool Loop, Ended, NoAudio;
+            public CamRef Ref; public double Resume;
             public float Start, End, SeekUntil;
             public float Brightness = 1, Contrast = 1;
             public RenderTexture Rt; public long RtFrame = -1; public float RtB, RtC;
@@ -75,7 +76,7 @@ namespace DMNoteKeyViewer
         static readonly Dictionary<string, Vid> live = new Dictionary<string, Vid>();
         static readonly List<string> drop = new List<string>();
 
-        static string KeyOf(CamRef r) { return r.Id + "|" + r.Path; }
+        static string KeyOf(CamRef r) { return r.Key; }
 
         /// <summary>저장된 경로에 없으면 프리셋 파일 옆·Presets 폴더에서 같은 이름을 찾아요 (프리셋을 옮겼을 때).</summary>
         public static string Find(string path)
@@ -122,7 +123,9 @@ namespace DMNoteKeyViewer
                 p.skipOnDrop = true;
                 p.source = VideoSource.Url;
                 p.renderMode = VideoRenderMode.APIOnly;
-                p.audioOutputMode = VideoAudioOutputMode.Direct;
+                // 소리가 0이면 소리를 아예 안 풀어요 (CPU 아끼기). 소리를 켜면 다시 열어요
+                v.NoAudio = v.Ref == null || v.Ref.Volume <= 0;
+                p.audioOutputMode = v.NoAudio ? VideoAudioOutputMode.None : VideoAudioOutputMode.Direct;
                 // 게임 속도(timeScale)·일시정지에 안 끌려가게. 유니티 버전에 따라 없을 수 있어서 이름으로 찾아요
                 try
                 {
@@ -152,8 +155,9 @@ namespace DMNoteKeyViewer
             if (string.IsNullOrEmpty(r.Path)) return null;
             string key = KeyOf(r);
             Vid v;
-            if (!live.TryGetValue(key, out v)) { v = new Vid { Path = r.Path }; live[key] = v; Open(v); }
+            if (!live.TryGetValue(key, out v)) { v = new Vid { Path = r.Path, Ref = r }; live[key] = v; Open(v); }
             v.UsedFrame = Time.frameCount;
+            v.Ref = r;
             if (v.P == null)
             {
                 if (Time.unscaledTime < v.RetryAt) return null; // 파일이 돌아왔는지 가끔 확인
@@ -162,8 +166,16 @@ namespace DMNoteKeyViewer
             }
             var p = v.P;
             if (!p.isPrepared) return null;
+            if (v.NoAudio && r.Volume > 0)
+            {
+                double at = p.time;
+                Close(v);
+                v.Resume = at; // 보던 자리부터 이어서
+                Open(v);
+                return null;
+            }
             if (v.Speed != r.Speed) { v.Speed = r.Speed; p.playbackSpeed = r.Speed; }
-            if (v.Volume != r.Volume)
+            if (!v.NoAudio && v.Volume != r.Volume)
             {
                 v.Volume = r.Volume;
                 for (ushort i = 0; i < p.audioTrackCount; i++) { p.SetDirectAudioMute(i, r.Volume <= 0); p.SetDirectAudioVolume(i, r.Volume); }
@@ -176,7 +188,8 @@ namespace DMNoteKeyViewer
                 v.Started = true; v.Paused = false; v.Ended = false;
                 p.isLooping = r.Loop && !Trimmed(v); // 구간이 있으면 Tick이 직접 되감아요
                 v.SeekUntil = Time.unscaledTime + 0.4f;
-                if (jump) Seek(v);
+                if (v.Resume > 0) { p.time = v.Resume; v.Resume = 0; }
+                else if (jump) Seek(v);
                 p.Play();
             }
             else if (v.Paused) { v.Paused = false; v.SeekUntil = Time.unscaledTime + 0.4f; p.Play(); }
@@ -250,9 +263,20 @@ namespace DMNoteKeyViewer
         {
             var src = v.P.texture;
             if (src == null || AdjustMat() == null) return;
-            if (v.Rt != null && (v.Rt.width != src.width || v.Rt.height != src.height)) FreeRt(v);
+            float m = v.Brightness * v.Contrast, add = 0.5f * (1 - v.Contrast);
+            // 화면에 보이는 크기까지만 (4K 영상을 작게 띄울 때 GPU·메모리 아끼기). 편집 중엔 확대할 수 있어서 원본 크기로
+            int w = src.width, h = src.height;
+            var rf = v.Ref;
+            if (rf != null && rf.BoxW > 0 && !EditorWindow.IsOpen)
+            {
+                float k = Mathf.Max(rf.BoxW / (w * Mathf.Max(0.05f, rf.CropW)), rf.BoxH / (h * Mathf.Max(0.05f, rf.CropH)));
+                if (k < 1) { w = Mathf.Max(1, Mathf.CeilToInt(w * k)); h = Mathf.Max(1, Mathf.CeilToInt(h * k)); }
+            }
+            // 값이 0~1 안에만 있으면 절반 크기 형식으로 충분해요
+            var fmt = m <= 1 && add >= 0 ? RenderTextureFormat.ARGB32 : RenderTextureFormat.ARGBHalf;
+            if (v.Rt != null && (v.Rt.width != w || v.Rt.height != h || v.Rt.format != fmt)) FreeRt(v);
             if (v.Rt == null)
-                v.Rt = new RenderTexture(src.width, src.height, 0, RenderTextureFormat.ARGBHalf) { hideFlags = HideFlags.HideAndDontSave, wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
+                v.Rt = new RenderTexture(w, h, 0, fmt) { hideFlags = HideFlags.HideAndDontSave, wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
             long fr = v.P.frame;
             if (v.Rt.IsCreated() && fr == v.RtFrame && v.RtB == v.Brightness && v.RtC == v.Contrast) return;
             v.RtFrame = fr; v.RtB = v.Brightness; v.RtC = v.Contrast;
@@ -262,7 +286,6 @@ namespace DMNoteKeyViewer
                 Graphics.Blit(src, v.Rt);
                 RenderTexture.active = v.Rt;
                 // 결과 = 원본 × (밝기 × 대비) + 0.5 × (1 − 대비)
-                float m = v.Brightness * v.Contrast, add = 0.5f * (1 - v.Contrast);
                 if (m < 1) Pass(new Color(m, m, m, 1), 0, 3);            // Zero, SrcColor: 바탕 × 색
                 else if (m > 1) Pass(new Color(m - 1, m - 1, m - 1, 0), 2, 1); // DstColor, One: 바탕 × 색 + 바탕
                 if (add != 0) Pass(new Color(add, add, add, 0), 1, 1);   // One, One: 바탕 + 색 (음수도 돼요, half 형식)
