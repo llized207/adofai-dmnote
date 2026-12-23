@@ -670,6 +670,7 @@ namespace DMNoteKeyViewer.Core
             new[] { "새 형식으로 저장했어요: {0} (원래 .json은 그대로 있어요)", "Saved in the new format: {0} (the original .json is untouched)", "已用新格式保存：{0}（原来的 .json 保持不变）", "新しい形式で保存しました: {0}（元の.jsonはそのままです）" },
             new[] { "전체 (DM Note용)", "All (for DM Note)", "全部（DM Note 用）", "すべて（DM Note用）" },
             new[] { "현재 탭 (DM Note용)", "Current tab (for DM Note)", "当前标签页（DM Note 用）", "現在のタブ（DM Note用）" },
+            new[] { "자동으로 다시 켤 수 없어요. 게임을 직접 껐다 켜 주세요", "Couldn't restart automatically. Please close and reopen the game yourself", "无法自动重启，请手动关闭并重新打开游戏", "自動で再起動できません。ゲームを手動で再起動してください" },
         };
     }
 }
