@@ -638,6 +638,15 @@ namespace DMNoteKeyViewer
             c.Rows.Add(Tog("좌우 반전", "imageFlipX", false, el));
             c.Rows.Add(Tog("상하 반전", "imageFlipY", false, el));
             cards.Add(c);
+            // 그림 모양을 따라가는 외곽선
+            var o = new CardDef();
+            o.Rows.Add(Num("iolw", "외곽선 두께", "imageOutlineWidth", 0, "px", el, 0, 100));
+            o.Rows.Add(new Row
+            {
+                Kind = RK.ColorRow, Label = "외곽선 색", Overlay = true,
+                Acc = _ => new CAcc(el, "imageOutlineColor", "imageOutlineGradient", RGBA.White, null, null, null),
+            });
+            cards.Add(o);
         }
 
         // ── 패널 그리기 ──

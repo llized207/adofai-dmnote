@@ -205,6 +205,8 @@ namespace DMNoteKeyViewer.Core
         {
             public SpriteRuntime Rt;
             public float Alpha = 1;          // 이미지 투명도
+            public float Outline;            // 외곽선 두께 (px)
+            public Dictionary<string, float[]> Pad; // 외곽선 자리: 텍스처가 이미지 상자보다 사방으로 큰 만큼 (px)
             public readonly Dictionary<string, object> Tex = new Dictionary<string, object>();
             public readonly Dictionary<string, Anim> Anims = new Dictionary<string, Anim>();
         }
@@ -752,7 +754,7 @@ namespace DMNoteKeyViewer.Core
                     def.X -= Layout.OffsetX;
                     def.Y -= Layout.OffsetY;
                     var adj = ImageAdjust.Parse(raw);
-                    var sv = new SpriteVis { Rt = new SpriteRuntime(def), Alpha = adj.Alpha };
+                    var sv = new SpriteVis { Rt = new SpriteRuntime(def), Alpha = adj.Alpha, Outline = adj.OutlineW };
                     // 쓰일 수 있는 이미지마다 텍스처 (보이는 크기 × 배율에 맞춤)
                     var targets = new List<SpriteDef.Target> { def.Resolve(new HashSet<string>()) };
                     foreach (var pose in def.Poses)
@@ -773,7 +775,7 @@ namespace DMNoteKeyViewer.Core
                         def.Place(t, out rx, out ry, out rw, out rh);
                         int tw = (int)Math.Ceiling(Math.Min(size[0], Math.Min(2048f, rw * Scale * maxScale)));
                         int th = (int)Math.Ceiling(Math.Min(size[1], Math.Min(2048f, rh * Scale * maxScale)));
-                        if (adj.Radius > 0)
+                        if (adj.Radius > 0 || adj.OutlineW > 0)
                         {
                             // 작은 그림도 모서리가 매끈하게: 보이는 크기만큼은 늘려서 구워요
                             tw = (int)Math.Ceiling(Math.Min(2048f, rw * Scale * maxScale));
@@ -782,12 +784,21 @@ namespace DMNoteKeyViewer.Core
                         tw = Math.Max(1, tw); th = Math.Max(1, th);
                         float radTex = rw > 0 ? adj.Radius * tw / rw : 0;
                         string ck = "spr|" + res.Signature + "|" + tw + "x" + th + adj.Key(radTex);
+                        float olx = 0, oly = 0; int padX = 0, padY = 0;
+                        if (adj.OutlineW > 0 && rw > 0 && rh > 0)
+                        {
+                            olx = adj.OutlineW * tw / rw; oly = adj.OutlineW * th / rh;
+                            padX = (int)Math.Ceiling(olx) + 1; padY = (int)Math.Ceiling(oly) + 1;
+                            ck += adj.OutlineKey(olx, oly);
+                            if (sv.Pad == null) sv.Pad = new Dictionary<string, float[]>();
+                            sv.Pad[t.Image] = new[] { padX * rw / tw, padY * rh / th };
+                        }
                         int w0 = tw, h0 = th;
                         Func<Img, Canvas> bake = src =>
                         {
                             var cv0 = src.Resample(w0, h0);
                             if (adj.Bakes) adj.Apply(cv0, radTex);
-                            return cv0;
+                            return padX > 0 ? adj.Outline(cv0, olx, oly, padX, padY) : cv0;
                         };
                         string image = t.Image;
                         sv.Tex[image] = null; // 자리 잡기 (같은 이미지를 두 번 안 하게)
@@ -1048,7 +1059,8 @@ namespace DMNoteKeyViewer.Core
                     float rx, ry, rw, rh;
                     def.Place(t, out rx, out ry, out rw, out rh);
                     var m = SpriteAffine(def, t, t.Tf, rx, ry, rw, rh);
-                    float[] us = { 0, rw, rw, 0 }, vs = { 0, 0, rh, rh };
+                    float ol = sv.Outline;
+                    float[] us = { -ol, rw + ol, rw + ol, -ol }, vs = { -ol, -ol, rh + ol, rh + ol };
                     for (int i = 0; i < 4; i++) grow(m[0] * us[i] + m[1] * vs[i] + m[4], m[2] * us[i] + m[3] * vs[i] + m[5]);
                 }
             }
@@ -1627,6 +1639,12 @@ namespace DMNoteKeyViewer.Core
             rt.Def.Place(t, out rx, out ry, out rw, out rh);
             float ma, mb, mc, md, me, mf;
             SpriteAffine(rt.Def, t, tf, rx, ry, rw, rh, out ma, out mb, out mc, out md, out me, out mf);
+            float[] pad;
+            if (sv.Pad != null && sv.Pad.TryGetValue(t.Image, out pad))
+            {
+                me -= ma * pad[0] + mb * pad[1]; mf -= mc * pad[0] + md * pad[1];
+                rw += pad[0] * 2; rh += pad[1] * 2;
+            }
             cmds.Add(new DrawCmd
             {
                 Kind = CmdKind.Texture, Tex = tex,
