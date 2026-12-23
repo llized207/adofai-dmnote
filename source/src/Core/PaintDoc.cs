@@ -359,7 +359,7 @@ namespace DMNoteKeyViewer.Core
         {
             if (InStroke) End();
             if (pts == null || pts.Count < 6) return;
-            var cov = Cover(pts);
+            var cov = Cover(pts, 0, 0, W, H, 4);
             int x0 = W, y0 = H, x1 = 0, y1 = 0;
             for (int y = 0; y < H; y++)
                 for (int x = 0; x < W; x++)
@@ -383,16 +383,16 @@ namespace DMNoteKeyViewer.Core
             ForgetCopy();
         }
 
-        /// <summary>픽셀마다 다각형이 덮는 비율 (세로 4줄 × 가로는 정확히). 겹쳐 그린 부분도 안쪽이에요 (nonzero).</summary>
-        float[] Cover(List<float> p)
+        /// <summary>픽셀마다 다각형이 덮는 비율 (세로 Sub줄 × 가로는 정확히). 겹쳐 그린 부분도 안쪽이에요 (nonzero).</summary>
+        static float[] Cover(List<float> p, int x0, int y0, int x1, int y1, int Sub)
         {
-            const int Sub = 4;
+            int W = x1 - x0, H = y1 - y0;
             var cov = new float[W * H];
             int n = p.Count / 2;
             var xs = new List<KeyValuePair<float, int>>();
             for (int sy = 0; sy < H * Sub; sy++)
             {
-                float y = (sy + 0.5f) / Sub;
+                float y = y0 + (sy + 0.5f) / Sub;
                 xs.Clear();
                 for (int i = 0; i < n; i++)
                 {
@@ -400,7 +400,7 @@ namespace DMNoteKeyViewer.Core
                     float ya = p[i * 2 + 1], yb = p[j * 2 + 1];
                     if ((ya <= y) == (yb <= y)) continue;
                     float xa = p[i * 2], xb = p[j * 2];
-                    xs.Add(new KeyValuePair<float, int>(xa + (xb - xa) * (y - ya) / (yb - ya), yb > ya ? 1 : -1));
+                    xs.Add(new KeyValuePair<float, int>(xa - x0 + (xb - xa) * (y - ya) / (yb - ya), yb > ya ? 1 : -1));
                 }
                 if (xs.Count < 2) continue;
                 xs.Sort((a, b) => a.Key.CompareTo(b.Key));
@@ -420,6 +420,35 @@ namespace DMNoteKeyViewer.Core
             }
             for (int i = 0; i < cov.Length; i++) if (cov[i] > 0.999f) cov[i] = 1;
             return cov;
+        }
+
+        /// <summary>도형 레이어 다시 그리기: 전에 그린 자리를 비우고 새로 (되돌리기는 PaintStack이 맡아요).</summary>
+        public void Render(PaintShape old, PaintShape now)
+        {
+            int x0, y0, x1, y1;
+            Version++;
+            ForgetCopy();
+            if (old != null && Area(old, out x0, out y0, out x1, out y1))
+            {
+                for (int y = y0; y < y1; y++) Array.Clear(Px, (y * W + x0) * 4, (x1 - x0) * 4);
+                Mark(x0, y0, x1, y1);
+            }
+            if (now == null || !Area(now, out x0, out y0, out x1, out y1)) return;
+            var cov = Cover(now.Points(), x0, y0, x1, y1, 8);
+            for (int y = y0, m = 0; y < y1; y++)
+                for (int x = x0, i = (y * W + x0) * 4; x < x1; x++, i += 4, m++)
+                {
+                    if (cov[m] <= 0) continue;
+                    Px[i] = now.R; Px[i + 1] = now.G; Px[i + 2] = now.B; Px[i + 3] = B(cov[m] * 255f);
+                }
+            Mark(x0, y0, x1, y1);
+        }
+
+        bool Area(PaintShape s, out int x0, out int y0, out int x1, out int y1)
+        {
+            x0 = Math.Max(0, (int)Math.Floor(s.X) - 1); y0 = Math.Max(0, (int)Math.Floor(s.Y) - 1);
+            x1 = Math.Min(W, (int)Math.Ceiling(s.X + s.W) + 1); y1 = Math.Min(H, (int)Math.Ceiling(s.Y + s.H) + 1);
+            return x1 > x0 && y1 > y0;
         }
 
         /// <summary>상자에 꽉 차는 모양의 점들 (이미지 px). 이름: rect, round, circle, triangle, star, heart.</summary>

@@ -21,7 +21,7 @@ namespace DMNoteKeyViewer
         const int PaintMax = 2048;
         const float PaintNewScale = 0.5f;   // 새 그림: 캔버스 2px = 키뷰어 1px (또렷하게)
 
-        enum PT { Pen, Eraser, Restore, Cut, Pick, Move, Blur, Mosaic }
+        enum PT { Pen, Eraser, Restore, Cut, Pick, Move, Blur, Mosaic, Shape }
         PT ptool = PT.Pen;
         // 도구 설정은 다음에 열 때도 그대로
         static float penSize = 12, eraseSize = 40, penHard = 1, eraseHard = 0.8f, penOpacity = 1;
@@ -37,7 +37,7 @@ namespace DMNoteKeyViewer
 
         float pz = 1, pvx, pvy;             // 화면 px / 이미지 px, 보기 가운데 (이미지 좌표)
         bool pFit, pAsk;
-        int pDrag;                          // 0 없음 1 붓 2 옮겨 보기 3 모양 만들기 4 모양 옮기기 5 슬라이더 6 레이어 순서 7 레이어 옮기기
+        int pDrag;                          // 0 없음 1 붓 2 옮겨 보기 3 모양 만들기 4 모양 옮기기 5 슬라이더 6 레이어 순서 7 레이어 옮기기 8 도형 만들기 9 도형 옮기기 10 도형 크기
         string pSlider;
         Vector2 pLast, pStart;
         List<float> cutPts;
@@ -113,6 +113,7 @@ namespace DMNoteKeyViewer
                     {
                         Doc = new PaintDoc(w, h, im.Rgba), Name = J.Str(o, "name") ?? Loc.F("레이어 {0}", st.Layers.Count + 1),
                         Visible = J.Bool(o, "visible", true), Opacity = Mathf.Clamp01(J.Num(o, "opacity", 1)), SavedRef = r,
+                        Shape = ReadShape(J.Obj(o, "shape")),
                     });
                 }
             }
@@ -132,12 +133,14 @@ namespace DMNoteKeyViewer
         /// <summary>레이어가 둘 이상이면 (하나라도 꺼졌거나 옅으면) 다시 고칠 수 있게 레이어째 프리셋에 남겨요.</summary>
         Dictionary<string, object> SaveLayers(string source, int x0, int y0, int x1, int y1)
         {
-            if (paint.Layers.Count < 2 && paint.Cur.Visible && paint.Cur.Opacity >= 1) return null;
+            if (paint.Layers.Count < 2 && paint.Cur.Visible && paint.Cur.Opacity >= 1 && paint.Cur.Shape == null) return null;
             var list = new List<object>();
             foreach (var l in paint.Layers)
             {
                 if (l.SavedRef == null || l.SavedVersion != l.Doc.Version) { l.SavedRef = ov.AddImage(l.Doc.Encode(0, 0, paint.W, paint.H), "png", true); l.SavedVersion = l.Doc.Version; }
-                list.Add(new Dictionary<string, object> { { "image", l.SavedRef }, { "name", l.Name }, { "visible", l.Visible }, { "opacity", Math.Round(l.Opacity, 3) } });
+                var o = new Dictionary<string, object> { { "image", l.SavedRef }, { "name", l.Name }, { "visible", l.Visible }, { "opacity", Math.Round(l.Opacity, 3) } };
+                if (l.Shape != null) o["shape"] = WriteShape(l.Shape);
+                list.Add(o);
             }
             return new Dictionary<string, object>
             {
@@ -170,6 +173,7 @@ namespace DMNoteKeyViewer
             paint = d; paintEl = el; paintPose = pose; paintNat = nat;
             paintRegion = new[] { 0, 0, d.W, d.H };
             layScroll = 0;
+            corners.Clear(); cornerOf = null; pickBack = PT.Pen;
             pFit = true; pAsk = false; pDrag = 0; cutPts = null;
             if (ptool == PT.Pick || (ptool == PT.Restore && !d.Cur.Doc.HasOriginal)) ptool = PT.Pen;
         }
@@ -285,14 +289,15 @@ namespace DMNoteKeyViewer
 
             // 왼쪽: 도구
             float ty = 54;
+            ptStep = Mathf.Min(38, (WH - 58) / (paint.Cur.Doc.HasOriginal ? 10 : 9)); // 창이 낮으면 촘촘하게
             PTool(ref ty, PT.Pen, "펜"); PTool(ref ty, PT.Eraser, "지우개");
             if (paint.Cur.Doc.HasOriginal) PTool(ref ty, PT.Restore, "되살리기");
-            PTool(ref ty, PT.Blur, "흐림"); PTool(ref ty, PT.Mosaic, "모자이크");
-            PTool(ref ty, PT.Cut, "자르기"); PTool(ref ty, PT.Move, "옮기기"); PTool(ref ty, PT.Pick, "색 뽑기");
+            PTool(ref ty, PT.Shape, "도형"); PTool(ref ty, PT.Blur, "흐림"); PTool(ref ty, PT.Mosaic, "모자이크");
+            PTool(ref ty, PT.Cut, "자르기"); PTool(ref ty, PT.Move, "옮기기"); PTool(ref ty, PT.Pick, "스포이트");
 
             // 아래: 도움말
             string tip = ptool == PT.Cut ? (cutPts == null ? (cutShape == "lasso" ? "원하는 모양을 따라 그려 주세요" : "끌어서 모양을 그려 주세요 (Shift: 가로세로 같게)") : "안쪽을 끌면 옮겨져요. 오른쪽에서 남길지 지울지 골라 주세요")
-                : ptool == PT.Move ? "끌면 고른 레이어가 옮겨져요" : ptool == PT.Mosaic ? "칠한 곳만 픽셀로 바뀌어요 · 강도가 셀수록 픽셀이 커져요 · [ ]: 굵기" : ptool == PT.Blur ? "칠한 곳만 흐려져요 · 다시 칠하면 더 흐려져요 · [ ]: 굵기" : ptool == PT.Restore ? "지운 곳을 원래대로 되살려요" : ptool == PT.Pick ? "그림에서 색을 눌러 뽑아요" : "휠: 확대 · 오른쪽 버튼 끌기: 옮겨 보기 · [ ]: 굵기";
+                : ptool == PT.Move ? "끌면 고른 레이어가 옮겨져요" : ptool == PT.Shape ? "끌면 도형이 생겨요 · Ctrl+모서리 클릭: 그 모서리만 라운딩 · Shift: 가로세로 같게" : ptool == PT.Mosaic ? "칠한 곳만 픽셀로 바뀌어요 · 강도가 셀수록 픽셀이 커져요 · [ ]: 굵기" : ptool == PT.Blur ? "칠한 곳만 흐려져요 · 다시 칠하면 더 흐려져요 · [ ]: 굵기" : ptool == PT.Restore ? "지운 곳을 원래대로 되살려요" : ptool == PT.Pick ? "그림에서 색을 눌러 뽑아요" : "휠: 확대 · 오른쪽 버튼 끌기: 옮겨 보기 · [ ]: 굵기";
             Ui.Text(Ui.R(88, WH - 30, WW - 400 - LayW, 29), tip, 11, Ui.Dim);
             Ui.Text(Ui.R(WW - 330 - LayW, WH - 30, 108, 29), paint.W + "×" + paint.H + " · " + Mathf.RoundToInt(pz * 100) + "%", 11, Ui.Dim, TextAnchor.MiddleRight);
 
@@ -312,12 +317,12 @@ namespace DMNoteKeyViewer
 
         void PTool(ref float y, PT t, string name)
         {
-            var r = Ui.R(8, y, 62, 32);
+            var r = Ui.R(8, y, 62, ptStep - 6);
             bool on = ptool == t;
             Ui.Box(r, on ? Ui.Accent : !Ui.Blocked && Ui.Hover(r) ? Ui.PillHover : Ui.Pill, 7);
             Ui.Text(r, name, 11.5f, on ? Color.white : Ui.Value, TextAnchor.MiddleCenter, on);
-            if (Ui.Click(r)) { ptool = t; if (t != PT.Cut) cutPts = null; }
-            y += 38;
+            if (Ui.Click(r)) { if (t == PT.Pick) UsePicker(); else ptool = t; if (t != PT.Cut) cutPts = null; }
+            y += ptStep;
         }
 
         void PaintPanel(Event e)
@@ -362,6 +367,7 @@ namespace DMNoteKeyViewer
                 return;
             }
             if (ptool == PT.Move) return;
+            if (ptool == PT.Shape || ptool == PT.Pick && pickBack == PT.Shape) { ShapePanel(e, x, y, w); return; }
             if (ptool == PT.Restore)
             {
                 PSlide(e, "rs", "굵기", x, ref y, w, ref restoreSize, 1, MaxBrush, true, "px");
@@ -388,7 +394,15 @@ namespace DMNoteKeyViewer
                 PSlide(e, "eh", "또렷함", x, ref y, w, ref eraseHard, 0, 1, false, "%");
                 return;
             }
-            // 펜: 색
+            PaintColor(e, x, w, ref y);
+            PSlide(e, "ps", "굵기", x, ref y, w, ref penSize, 1, MaxBrush, true, "px");
+            PSlide(e, "ph", "또렷함", x, ref y, w, ref penHard, 0, 1, false, "%");
+            PSlide(e, "po", "불투명도", x, ref y, w, ref penOpacity, 0.05f, 1, false, "%");
+        }
+
+        /// <summary>색 고르기 + 최근·고정 색 + 스포이트 (펜·도형).</summary>
+        void PaintColor(Event e, float x, float w, ref float y)
+        {
             var sv = Ui.R(x, y, w, 92);
             EnsurePaintColorTex();
             if (e.type == EventType.Repaint)
@@ -424,10 +438,9 @@ namespace DMNoteKeyViewer
                     if (Ui.Click(r)) SetPen(col);
                     n++;
                 }
-            y += 50;
-            PSlide(e, "ps", "굵기", x, ref y, w, ref penSize, 1, MaxBrush, true, "px");
-            PSlide(e, "ph", "또렷함", x, ref y, w, ref penHard, 0, 1, false, "%");
-            PSlide(e, "po", "불투명도", x, ref y, w, ref penOpacity, 0.05f, 1, false, "%");
+            y += 48;
+            if (PBtn(x, y, w, 26, "스포이트", false, true)) UsePicker();
+            y += 34;
         }
 
         void DoCut(bool keep)
@@ -563,6 +576,7 @@ namespace DMNoteKeyViewer
             {
                 if (pDrag == 1) { int was = paint.Cur.Doc.Pushes; paint.End(); if (paint.Cur.Doc.Pushes != was) paint.Undo(); pDrag = 0; }
                 else if (pDrag == 7) { paint.EndMove(false); pDrag = 0; }
+                else if (pDrag >= 8) ShapeCancel();
                 else if (cutPts != null) { cutPts = null; pDrag = 0; }
                 else AskClosePaint();
             }
@@ -572,6 +586,7 @@ namespace DMNoteKeyViewer
             else if (ctrl && e.keyCode == KeyCode.S) SavePaint();
             else if (cutPts != null && (e.keyCode == KeyCode.Return || e.keyCode == KeyCode.KeypadEnter)) DoCut(true);
             else if (cutPts != null && e.keyCode == KeyCode.Delete) DoCut(false);
+            else if (ptool == PT.Shape && e.keyCode == KeyCode.Delete && paint.Cur.Shape != null && paint.Layers.Count > 1) paint.Remove();
             else if (e.keyCode == KeyCode.LeftBracket) StepSize(-1);
             else if (e.keyCode == KeyCode.RightBracket) StepSize(1);
             else return;
@@ -606,6 +621,8 @@ namespace DMNoteKeyViewer
                     layPress = layDrop = -1; layMoved = false;
                 }
                 else if (pDrag == 7) paint.EndMove(true);
+                else if (pDrag >= 8) ShapeUp();
+                else if (pDrag == 5) paint.Seal();
                 else if (pDrag == 3)
                 {
                     var b = CutBox();
@@ -627,14 +644,14 @@ namespace DMNoteKeyViewer
                 pLast = pStart = m;
                 var q = PToImg(m);
                 if (e.button != 0) pDrag = 2;
-                else if (ptool == PT.Pick || (e.alt && ptool == PT.Pen))
+                else if (ptool == PT.Pick || (e.alt && (ptool == PT.Pen || ptool == PT.Shape)))
                 {
                     int ix = Mathf.FloorToInt(q.x), iy = Mathf.FloorToInt(q.y);
                     if (ix >= 0 && iy >= 0 && ix < paint.W && iy < paint.H)
                     {
                         int i = (iy * paint.W + ix) * 4;
                         paint.Compose(); paintUp = true;
-                        if (paint.Flat[i + 3] > 0) { SetPen(new Color32(paint.Flat[i], paint.Flat[i + 1], paint.Flat[i + 2], 255)); ptool = PT.Pen; }
+                        if (paint.Flat[i + 3] > 0) Picked(new Color32(paint.Flat[i], paint.Flat[i + 1], paint.Flat[i + 2], 255));
                     }
                 }
                 else if (ptool == PT.Cut)
@@ -642,6 +659,7 @@ namespace DMNoteKeyViewer
                     if (cutPts != null && CutBox().Contains(q)) pDrag = 4;
                     else { cutPts = new List<float> { q.x, q.y }; pDrag = 3; }
                 }
+                else if (ptool == PT.Shape) ShapeDown(e, m, q);
                 else if (!LayerOn()) { }
                 else if (ptool == PT.Move) pDrag = 7;
                 else if (ptool == PT.Mosaic && mosPower < 1) Toast("강도가 0이면 바뀌지 않아요. 강도를 올려 주세요");
@@ -649,6 +667,7 @@ namespace DMNoteKeyViewer
                 {
                     var c = Color.HSVToRGB(pHue, pSat, pVal);
                     bool pen = ptool == PT.Pen;
+                    if (paint.Cur.Shape != null) Toast("도형이 그림으로 바뀌었어요. 도형으로 되돌리려면 Ctrl+Z");
                     paint.Begin(pen ? PaintTool.Pen : ptool == PT.Eraser ? PaintTool.Eraser : ptool == PT.Blur ? PaintTool.Blur : ptool == PT.Mosaic ? PaintTool.Mosaic : PaintTool.Restore,
                         BrushSize, pen ? penHard : ptool == PT.Eraser ? eraseHard : ptool == PT.Blur ? blurHard : ptool == PT.Mosaic ? mosHard : restoreHard, pen ? penOpacity : 1, new RGBA(c.r, c.g, c.b, 1), ptool == PT.Mosaic ? mosPower : blurPower);
                     paint.Line(q.x, q.y, q.x, q.y);
@@ -665,6 +684,7 @@ namespace DMNoteKeyViewer
                 var s0 = PToImg(pStart);
                 paint.MoveTo(Mathf.RoundToInt(n.x - s0.x), Mathf.RoundToInt(n.y - s0.y));
             }
+            else if (pDrag >= 8) ShapeDrag(e, m, n);
             else if (pDrag == 2) { pvx -= n.x - a.x; pvy -= n.y - a.y; }
             else if (pDrag == 4 && cutPts != null) for (int i = 0; i < cutPts.Count; i += 2) { cutPts[i] += n.x - a.x; cutPts[i + 1] += n.y - a.y; }
             else if (pDrag == 3 && cutPts != null)
@@ -731,7 +751,8 @@ namespace DMNoteKeyViewer
                 lineMat.SetInt("_Cull", 0); lineMat.SetInt("_ZWrite", 0); lineMat.SetInt("_ZTest", 8);
             }
             bool brush = !pAsk && IsBrush(ptool) && (view.Contains(e.mousePosition) || pDrag == 1);
-            if (!brush && cutPts == null) return;
+            var shp = ptool == PT.Shape && !pAsk && paint.Cur.Visible ? paint.Cur.Shape : null;
+            if (!brush && cutPts == null && shp == null) return;
             GL.PushMatrix();
             GL.LoadPixelMatrix(0, Screen.width, Screen.height, 0);
             lineMat.SetPass(0);
@@ -747,6 +768,15 @@ namespace DMNoteKeyViewer
                         var o = pass == 0 ? Vector2.one : Vector2.zero;
                         PLine(view, PToScr(cutPts[i * 2], cutPts[i * 2 + 1]) + o, PToScr(cutPts[j * 2], cutPts[j * 2 + 1]) + o);
                     }
+                }
+            if (shp != null)
+                for (int pass = 0; pass < 2; pass++)
+                {
+                    GL.Color(pass == 0 ? new Color(0, 0, 0, 0.6f) : Ui.Accent);
+                    var o = pass == 0 ? Vector2.one : Vector2.zero;
+                    Vector2 a = PToScr(shp.X, shp.Y) + o, b = PToScr(shp.X + shp.W, shp.Y + shp.H) + o;
+                    PLine(view, a, new Vector2(b.x, a.y)); PLine(view, new Vector2(b.x, a.y), b);
+                    PLine(view, b, new Vector2(a.x, b.y)); PLine(view, new Vector2(a.x, b.y), a);
                 }
             if (brush)
             {
@@ -765,6 +795,7 @@ namespace DMNoteKeyViewer
             }
             GL.End();
             GL.PopMatrix();
+            if (shp != null) ShapeDots(view, e, shp);
         }
 
         /// <summary>보기 영역 안쪽 부분만 선으로.</summary>
