@@ -134,11 +134,10 @@ namespace DMNoteKeyViewer
             if (uf != null)
                 foreach (var gs in new[] { title, rowName, rowDesc, status, value, pillOn, pillOff, segOn, segOff, tabOn, tabOff, button, listOn, listOff })
                     gs.font = uf;
-            pctField = null;
         }
 
         static int capturing;
-        static float secondRebakeAt = -1; // 0 없음, 1 편집 단축키, 2 숨기기 단축키
+        // 0 없음, 1 편집 단축키, 2 숨기기 단축키
         /// <summary>단축키 바꾸는 중 (그동안 단축키가 안 먹어요).</summary>
         public static bool CapturingKey { get { return capturing != 0; } set { capturing = value ? 1 : 0; } }
 
@@ -252,57 +251,6 @@ namespace DMNoteKeyViewer
             return true;
         }
 
-        static readonly Dictionary<string, string> pctBuf = new Dictionary<string, string>();
-        static GUIStyle pctField;
-
-        /// <summary>방금 그린 글자 칸 밖을 누르면 칸에서 나와요 (빈 곳을 눌러도 적용되게).</summary>
-        static void BlurOnClickAway(bool focused)
-        {
-            var e = Event.current;
-            if (focused && e.rawType == EventType.MouseDown && !GUILayoutUtility.GetLastRect().Contains(e.mousePosition)) GUI.FocusControl(null);
-        }
-
-        /// <summary>퍼센트 줄: 막대는 1% 단위, 옆 칸에 직접 적으면 소수점까지 (Enter 또는 다른 곳을 누르면 적용).</summary>
-        static bool PercentRow(string id, string name, string desc, ref float v, float min, float max)
-        {
-            if (pctField == null) { pctField = new GUIStyle(GUI.skin.textField) { alignment = TextAnchor.MiddleRight, fontSize = 13 }; if (Ui.UiFont != null) pctField.font = Ui.UiFont; }
-            BeginRow(name, desc);
-            GUILayout.BeginVertical();
-            GUILayout.Space(8);
-            float nv = GUILayout.HorizontalSlider(v, min, max, GUILayout.Width(220));
-            GUILayout.EndVertical();
-            bool changed = false;
-            if (Math.Abs(nv - v) > 1e-5f) { v = Mathf.Round(nv * 100f) / 100f; changed = true; pctBuf.Remove(id); }
-
-            string ctl = "pct_" + id;
-            bool focused = GUI.GetNameOfFocusedControl() == ctl;
-            string text;
-            if (!focused || !pctBuf.TryGetValue(id, out text)) text = (v * 100f).ToString("0.##", CultureInfo.InvariantCulture);
-            GUI.SetNextControlName(ctl);
-            string nt = GUILayout.TextField(text, pctField, GUILayout.Width(64));
-            BlurOnClickAway(focused);
-            GUILayout.Label("%", value, GUILayout.Width(18));
-            if (focused) pctBuf[id] = nt;
-            var e = Event.current;
-            bool commit = false;
-            if (focused && e.type == EventType.KeyDown && (e.keyCode == KeyCode.Return || e.keyCode == KeyCode.KeypadEnter)) { commit = true; GUI.FocusControl(null); e.Use(); }
-            else if (!focused && pctBuf.ContainsKey(id)) commit = true; // 다른 곳을 눌렀어요
-            if (commit)
-            {
-                string raw = pctBuf[id].Replace("%", "").Replace(",", ".").Trim();
-                pctBuf.Remove(id);
-                float p;
-                if (float.TryParse(raw, NumberStyles.Float, CultureInfo.InvariantCulture, out p))
-                {
-                    float nv2 = Mathf.Clamp(p / 100f, min, max);
-                    if (Math.Abs(nv2 - v) > 1e-6f) { v = nv2; changed = true; }
-                }
-            }
-            EndRow();
-            return changed;
-        }
-
-
         static bool removeAsk, pendingRemove; static int pendingRemoveAsk;
 
         /// <summary>프리셋을 이 모드에서만 빼요 (파일은 그대로). 키뷰어가 사라지고, 다음 편집 때 다시 골라요.</summary>
@@ -402,57 +350,13 @@ namespace DMNoteKeyViewer
             GUILayout.EndVertical();
 
             GUILayout.BeginVertical(section);
-            if (PercentRow("size", "크기", "1080p 화면 기준 배율이에요. 놓으면 선명하게 다시 그려요. 크기·위치는 키뷰어(프리셋·탭)마다 따로 저장돼요. 옆 칸에 소수점까지 적을 수 있어요.", ref s.Size, 0.25f, 3f))
-            {
-                Main.SavePlacement(s.PresetFile, ov.CurrentTab);
-                ov.RequestRebake();
-            }
-            if (PercentRow("posx", "가로 위치", "0% = 왼쪽 끝, 100% = 오른쪽 끝. 마이너스·100% 넘게 하면 화면 밖으로 더 밀어요", ref s.PosX, -1f, 2f)) Main.SavePlacement(s.PresetFile, ov.CurrentTab);
-            float up = 1 - s.PosY; // 보여 줄 때는 위가 플러스 (저장은 위에서부터)
-            if (PercentRow("posy", "세로 위치", "0% = 아래쪽 끝, 100% = 위쪽 끝. 마이너스·100% 넘게 하면 화면 밖으로 더 밀어요", ref up, -1f, 2f)) { s.PosY = 1 - up; Main.SavePlacement(s.PresetFile, ov.CurrentTab); }
-            GUILayout.EndVertical();
-
-            // 같이 보기: 두 번째 탭 (손·발 등)
-            GUILayout.BeginVertical(section);
-            BeginRow("같이 보기", "다른 탭 하나를 같이 띄워요 (예: 손 탭 + 발 탭). 입력·카운터는 두 탭 다 따로 세요.");
-            EndRow();
-            var p = ov.CurrentPreset;
-            if (p != null)
-            {
-                GUILayout.BeginHorizontal();
-                GUILayout.Space(12);
-                if (GUILayout.Button(Loc.T("없음"), string.IsNullOrEmpty(s.SecondTab) ? segOn : segOff)) { s.SecondTab = ""; Main.SaveSettings(); ov.StartSecond(); }
-                int shownTabs = 0;
-                foreach (var t in p.Tabs)
-                {
-                    if (t.Id == ov.CurrentTab) continue;
-                    if (shownTabs > 0 && shownTabs % 5 == 0) { GUILayout.EndHorizontal(); GUILayout.BeginHorizontal(); GUILayout.Space(12); }
-                    shownTabs++;
-                    if (GUILayout.Button(string.IsNullOrEmpty(t.Name) ? t.Id : t.Name, s.SecondTab == t.Id ? segOn : segOff)) { s.SecondTab = t.Id; Main.SaveSettings(); ov.StartSecond(); }
-                }
-                GUILayout.FlexibleSpace();
-                GUILayout.EndHorizontal();
-                if (!string.IsNullOrEmpty(s.SecondTab) && s.SecondTab != ov.CurrentTab)
-                {
-                    var pl = Main.GetPlacement(s.PresetFile, s.SecondTab);
-                    float sz = pl.Size, px = pl.PosX, py = 1 - pl.PosY;
-                    if (PercentRow("size2", "같이 보기 크기", "두 번째 탭의 크기예요.", ref sz, 0.25f, 3f)) { pl.Size = sz; Main.SaveSettings(); secondRebakeAt = Time.realtimeSinceStartup + 0.4f; }
-                    if (PercentRow("posx2", "같이 보기 가로 위치", "0% = 왼쪽 끝, 100% = 오른쪽 끝", ref px, -1f, 2f)) { pl.PosX = px; Main.SaveSettings(); }
-                    if (PercentRow("posy2", "같이 보기 세로 위치", "0% = 아래쪽 끝, 100% = 위쪽 끝", ref py, -1f, 2f)) { pl.PosY = 1 - py; Main.SaveSettings(); }
-                }
-            }
-            if (secondRebakeAt > 0 && Time.realtimeSinceStartup >= secondRebakeAt) { secondRebakeAt = -1; ov.StartSecond(); }
-            GUILayout.EndVertical();
-
-            GUILayout.BeginVertical(section);
             BeginRow("숨기기 단축키", capturing == 2 ? "바꿀 키를 누르세요 (Backspace = 안 씀, Esc = 취소)" : "누르면 키뷰어를 숨기고, 한 번 더 누르면 다시 보여요." + (Overlay.HiddenByKey ? " " + Loc.T("(지금 숨김)") : ""));
             {
                 string nk = HotkeyButton(2, s.HideKey, true);
                 if (nk != null) { s.HideKey = nk; if (nk == "") Overlay.HiddenByKey = false; Main.SaveSettings(); }
             }
             EndRow();
-            if (ToggleRow("녹화 모드", "업데이트 알림 같은 모드 알림을 게임 화면에 띄우지 않아요. 녹화·방송할 때 켜 두세요.", ref s.RecordMode)) Main.SaveSettings();
-            if (ToggleRow("키 리미터", "키뷰어에 있는 키(같이 보기 탭 포함)만 얼불춤 판정에 들어가요. 게임의 키 제한 기능을 빌려 쓰고, 게임 설정은 바꾸지 않아요. 플레이 중에만 적용돼요." + (KeyLimiter.Status.Length > 0 ? " " + Loc.T(KeyLimiter.Status) : ""), ref s.KeyLimiter)) Main.SaveSettings();
+            if (ToggleRow("키 리미터", "키뷰어에 있는 키만 얼불춤 판정에 들어가요. 게임의 키 제한 기능을 빌려 쓰고, 게임 설정은 바꾸지 않아요. 플레이 중에만 적용돼요." + (KeyLimiter.Status.Length > 0 ? " " + Loc.T(KeyLimiter.Status) : ""), ref s.KeyLimiter)) Main.SaveSettings();
             GUILayout.EndVertical();
 
             GUILayout.BeginVertical(section);
