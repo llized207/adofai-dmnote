@@ -225,21 +225,29 @@ namespace DMNoteKeyViewer
 
         void BuildTransformCard(List<CardDef> cards, Dictionary<string, object> el)
         {
+            // 캔버스에서 끄는 동안에도 숫자가 따라 바뀌게
+            Func<int, float, float> live = (i, saved) =>
+            {
+                if (drag != DragMode.Move && drag != DragMode.Resize && drag != DragMode.Rotate || Multi || !ReferenceEquals(el, El())) return saved;
+                var b = new float[5];
+                return SelBox(out b[0], out b[1], out b[2], out b[3], out b[4]) ? (float)Round(b[i]) : saved;
+            };
             var c = new CardDef();
             c.Rows.Add(new Row
             {
                 Kind = RK.XY, Id = "pos", Label = "위치",
-                GetN = () => J.Num(el, "dx", 0), SetN = v => { el["dx"] = Round(v); Changed(); },
-                GetN2 = () => J.Num(el, "dy", 0), SetN2 = v => { el["dy"] = Round(v); Changed(); },
+                GetN = () => live(0, J.Num(el, "dx", 0)), SetN = v => { el["dx"] = Round(v); Changed(); },
+                GetN2 = () => live(1, J.Num(el, "dy", 0)), SetN2 = v => { el["dy"] = Round(v); Changed(); },
             });
             c.Rows.Add(new Row
             {
                 Kind = RK.XY, Id = "size", Label = "크기", Suffix = "WH",
-                GetN = () => J.Num(el, "width", 60), SetN = v => { el["width"] = Round(Mathf.Max(1, v)); Changed(); },
-                GetN2 = () => J.Num(el, "height", 60), SetN2 = v => { el["height"] = Round(Mathf.Max(1, v)); Changed(); },
+                GetN = () => live(2, J.Num(el, "width", 60)), SetN = v => { el["width"] = Round(Mathf.Max(1, v)); Changed(); },
+                GetN2 = () => live(3, J.Num(el, "height", 60)), SetN2 = v => { el["height"] = Round(Mathf.Max(1, v)); Changed(); },
             });
             var rot = Num("rot", "회전", "rotation", 0, "°", el, -360, 360);
             rot.IconName = "angle";
+            rot.GetN = () => live(4, J.Num(el, "rotation", 0));
             c.Rows.Add(rot);
             cards.Add(c);
         }

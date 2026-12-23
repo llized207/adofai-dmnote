@@ -309,6 +309,7 @@ namespace DMNoteKeyViewer
         {
             if (loadedPreset != null) { loadedPreset.RefreshTabs(); loadedPreset.RefreshBackground(); }
             rebakeAt = InputHook.Now + delay;
+            editShift = true;
         }
 
         /// <summary>편집: 이미지 파일을 프리셋 안에 넣고 참조 문자열(dmnote-local-image://id)을 돌려줘요.</summary>
@@ -419,6 +420,7 @@ namespace DMNoteKeyViewer
                 File.Move(tmp, loadedPath);
                 loadedMtime = File.GetLastWriteTimeUtc(loadedPath); // 내 저장으로 다시 읽지 않게
                 HasUnsavedEdits = false;
+                if (placeBase.Count > 0) { placeBase.Clear(); Main.SaveSettings(); } // 맞춰 둔 화면 자리도 같이 저장
                 Main.Log("Saved preset: " + loadedPath);
                 return true;
             }
@@ -464,6 +466,7 @@ namespace DMNoteKeyViewer
         /// <summary>파일에서 다시 읽기 (편집 취소).</summary>
         public void RevertPreset()
         {
+            RestorePlacement();
             HasUnsavedEdits = false;
             if (loadedPath != null) StartParse(loadedPath);
         }
@@ -496,6 +499,7 @@ namespace DMNoteKeyViewer
         /// <summary>크기나 탭만 바뀌었을 때: 이미 읽은 프리셋으로 다시 구워요.</summary>
         public void Rebake()
         {
+            workShift |= editShift; editShift = false;
             // 새 프리셋을 읽는 중이면 끝난 뒤 굽기에서 지금 설정을 그대로 써요
             if (stage == Stage.Parsing) return;
             if (loadedPreset != null) StartBake(loadedPreset, loadedGfx, settings.TabId);
@@ -800,6 +804,8 @@ namespace DMNoteKeyViewer
                 case Stage.Uploading:
                     if (workGfx.Flush(int.MaxValue, LoadingUi ? 30 : GameState.IsPlaying() ? 4 : 12) > 0) return;
                     SaveCounts(false);
+                    if (workShift && scene != null) KeepOnScreen(scene, workScene);
+                    workShift = false;
                     var oldKeys = scene != null ? scene.UsedKeys : null;
                     if (scene != null) scene.Dispose();
                     PushCountsToScene(workScene);
@@ -984,6 +990,40 @@ namespace DMNoteKeyViewer
         }
 
         readonly SceneRenderer renderer = new SceneRenderer();
+
+        // ── 편집해도 안 건드린 요소는 화면 제자리에 ──
+        // 자리(%)는 전체 테두리 기준이라, 바깥쪽 요소를 옮기면 그 요소는 그대로고 나머지가 밀려 보여요.
+        // 그래서 다시 구울 때마다 원래 좌표가 화면의 같은 곳에 오도록 %를 맞춰요.
+        bool editShift, workShift; // 편집 때문에 굽기로 했는지 / 지금 굽는 것이 그건지
+        readonly Dictionary<string, Placement> placeBase = new Dictionary<string, Placement>(); // 저장 안 하고 닫으면 되돌릴 값
+
+        void KeepOnScreen(Scene a, Scene b)
+        {
+            if (a.Layout.TabId != b.Layout.TabId || Mathf.Abs(a.Scale - b.Scale) > 1e-4f) return;
+            float s = PixelScale, mg = Mathf.Max(0, settings.OverlayMargin) * Screen.height / 1080f;
+            float x = Shift(settings.PosX, Screen.width - 2 * mg, a.BoundsW * s, b.BoundsW * s, (b.Layout.OffsetX + b.BoundsX - a.Layout.OffsetX - a.BoundsX) * s);
+            float y = Shift(settings.PosY, Screen.height - 2 * mg, a.BoundsH * s, b.BoundsH * s, (b.Layout.OffsetY + b.BoundsY - a.Layout.OffsetY - a.BoundsY) * s);
+            if (Mathf.Abs(x - settings.PosX) < 1e-5f && Mathf.Abs(y - settings.PosY) < 1e-5f) return;
+            var p = Main.GetPlacement(settings.PresetFile, b.Layout.TabId);
+            if (!placeBase.ContainsKey(p.Key)) placeBase[p.Key] = new Placement { Key = p.Key, PosX = p.PosX, PosY = p.PosY, Size = p.Size };
+            p.PosX = settings.PosX = x; p.PosY = settings.PosY = y;
+        }
+
+        static float Shift(float p, float screen, float was, float now, float move)
+        {
+            if (Mathf.Abs(was - now) < 0.01f && Mathf.Abs(move) < 0.01f) return p;
+            float at = Place(p, screen, was) + move, room = Mathf.Max(0, screen - now);
+            float q = at < 0 ? at / Mathf.Max(1, now) : at > room ? 1 + (at - room) / Mathf.Max(1, now) : room > 0 ? at / room : 0;
+            return Mathf.Clamp(q, -1f, 2f);
+        }
+
+        void RestorePlacement()
+        {
+            Placement b;
+            foreach (var p in Main.Settings.Placements) if (placeBase.TryGetValue(p.Key, out b)) { p.PosX = b.PosX; p.PosY = b.PosY; }
+            placeBase.Clear();
+            editShift = workShift = false;
+        }
 
         /// <summary>0~100%: 화면 안에서 끝~끝. 0% 밑(마이너스)·100% 위는 키뷰어 크기만큼 화면 밖으로 더 밀어요 (-100% = 키뷰어 너비만큼).</summary>
         static float Place(float p, float screen, float size)
