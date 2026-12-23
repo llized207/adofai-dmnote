@@ -22,15 +22,18 @@ namespace DMNoteKeyViewer
     {
         Rect folderAnchor;
         int folderSub = -1; // 0 = 불러오기, 1 = 내보내기
-        const float FolderW = 150, FolderSubW = 160, FolderRowH = 32;
+        const float FolderW = 150, FolderSubW = 196, FolderRowH = 32;
 
         static readonly string[] FolderMain = { "불러오기", "내보내기" };
         static readonly string[][] FolderItems =
         {
             new[] { "전체 불러오기", "현재 탭에 불러오기" },
-            new[] { "전체 내보내기", "현재 탭 내보내기" },
+            new[] { "전체 내보내기", "현재 탭 내보내기", "전체 (DM Note용)", "현재 탭 (DM Note용)" },
         };
 
+        /// <summary>열 때: 이 모드 형식과 DM Note 형식 둘 다.</summary>
+        public static string PresetFilter { get { return Loc.T("키뷰어 프리셋") + " (*.adkv;*.json)\0*.adkv;*.json\0" + Loc.T("모든 파일") + " (*.*)\0*.*\0\0"; } }
+        static string NativeFilter { get { return Loc.T("키뷰어 프리셋") + " (*.adkv)\0*.adkv\0" + Loc.T("모든 파일") + " (*.*)\0*.*\0\0"; } }
         static string JsonFilter { get { return Loc.T("DM Note 프리셋") + " (*.json)\0*.json\0" + Loc.T("모든 파일") + " (*.*)\0*.*\0\0"; } }
 
         void OpenFolderPopup(Rect anchor)
@@ -49,7 +52,7 @@ namespace DMNoteKeyViewer
             if (folderSub >= 0)
             {
                 float sh = 6 + FolderItems[folderSub].Length * FolderRowH + 6;
-                subR = new Rect(main.x - FolderSubW * K - 6 * K, main.y + folderSub * FolderRowH * K, FolderSubW * K, sh * K);
+                subR = new Rect(main.x - FolderSubW * K - 6 * K, Mathf.Min(main.y + folderSub * FolderRowH * K, main.yMax - sh * K), FolderSubW * K, sh * K);
             }
             popRect = folderSub >= 0 ? Rect.MinMaxRect(subR.x, Mathf.Min(main.y, subR.y), main.xMax, Mathf.Max(main.yMax, subR.yMax)) : main;
 
@@ -93,7 +96,7 @@ namespace DMNoteKeyViewer
             {
                 case 0: // 전체 불러오기 = 다른 프리셋 열기
                     if (ov.HasUnsavedEdits) { Toast("먼저 저장해 주세요 (Ctrl+S). 저장하지 않으려면 Ctrl+Z로 되돌리세요"); return; }
-                    FilePicker.OpenFor(dir, JsonFilter, Loc.T("불러올 프리셋 (전체)"), path =>
+                    FilePicker.OpenFor(dir, PresetFilter, Loc.T("불러올 프리셋 (전체)"), path =>
                     {
                         ov.SelectPreset(path);
                         selKind = -1; sel.Clear(); viewInit = false;
@@ -101,18 +104,22 @@ namespace DMNoteKeyViewer
                     });
                     break;
                 case 1: // 현재 탭에 불러오기
-                    FilePicker.OpenFor(dir, JsonFilter, Loc.T("현재 탭에 불러올 프리셋"), path => StartTabImport(path));
+                    FilePicker.OpenFor(dir, PresetFilter, Loc.T("현재 탭에 불러올 프리셋"), path => StartTabImport(path));
                     break;
                 case 2: // 전체 내보내기
+                case 4: // DM Note용 (.json)
                     {
-                        string def = Path.GetFileNameWithoutExtension(ov.LoadedPath ?? "preset") + Loc.T("_내보내기") + ".json";
-                        FilePicker.SaveFor(dir, JsonFilter, Loc.T("전체 내보내기"), def, "json", path => WriteAsync(path, ov.CurrentPreset.Root, "전체"));
+                        bool js = which == 4;
+                        string def = Path.GetFileNameWithoutExtension(ov.LoadedPath ?? "preset") + Loc.T("_내보내기") + (js ? ".json" : PresetFile.Ext);
+                        FilePicker.SaveFor(dir, js ? JsonFilter : NativeFilter, Loc.T("전체 내보내기"), def, js ? "json" : "adkv", path => WriteAsync(path, ov.CurrentPreset.Root, "전체"));
                         break;
                     }
                 case 3: // 현재 탭 내보내기
+                case 5:
                     {
-                        string def = SafeName(TabName(Tab)) + ".json";
-                        FilePicker.SaveFor(dir, JsonFilter, Loc.T("현재 탭 내보내기"), def, "json", path => WriteAsync(path, TabOnlyRoot(ov.CurrentPreset.Root, Tab), "현재 탭"));
+                        bool js = which == 5;
+                        string def = SafeName(TabName(Tab)) + (js ? ".json" : PresetFile.Ext);
+                        FilePicker.SaveFor(dir, js ? JsonFilter : NativeFilter, Loc.T("현재 탭 내보내기"), def, js ? "json" : "adkv", path => WriteAsync(path, TabOnlyRoot(ov.CurrentPreset.Root, Tab), "현재 탭"));
                         break;
                     }
             }
@@ -136,15 +143,23 @@ namespace DMNoteKeyViewer
 
         void WriteAsync(string path, Dictionary<string, object> root, string what)
         {
-            string text;
-            try { CursorTree.Export(root); text = Json.Write(Preset.ForSave(root)); } // 글로 바꾸는 건 지금 (편집과 겹치지 않게)
+            // .json으로 끝나면 DM Note 형식, 아니면 이 모드 형식
+            string text = null;
+            PresetFile.Packed pack = null;
+            try
+            {
+                CursorTree.Export(root);
+                if (path.EndsWith(".json", StringComparison.OrdinalIgnoreCase)) text = Json.Write(Preset.ForSave(root));
+                else pack = PresetFile.Pack(root);
+            } // 글로 바꾸는 건 지금 (편집과 겹치지 않게)
             catch (Exception ex) { Toast(Loc.F("내보내지 못했어요: {0}", ex.Message)); return; }
             Toast(Loc.F("{0} 내보내는 중…", Loc.T(what)));
             new Thread(() =>
             {
                 try
                 {
-                    File.WriteAllText(path + ".tmp", text, new System.Text.UTF8Encoding(false));
+                    if (pack != null) pack.WriteTo(path + ".tmp");
+                    else File.WriteAllText(path + ".tmp", text, new System.Text.UTF8Encoding(false));
                     if (File.Exists(path)) File.Delete(path);
                     File.Move(path + ".tmp", path);
                     writeDone = Loc.F("{0} 내보냈어요: {1}", Loc.T(what), Path.GetFileName(path));
@@ -232,7 +247,7 @@ namespace DMNoteKeyViewer
             Toast(Loc.F("불러오는 중… {0}", importName));
             new Thread(() =>
             {
-                try { importResult = Json.Parse(File.ReadAllText(path)); }
+                try { importResult = (object)PresetFile.Read(path) ?? new FormatException(Loc.T("프리셋 파일이 아니에요")); }
                 catch (Exception ex) { importResult = ex; }
             }) { IsBackground = true }.Start();
         }

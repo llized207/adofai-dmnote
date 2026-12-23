@@ -64,7 +64,7 @@ namespace DMNoteKeyViewer
         /// <summary>메인 스레드에서 호출. 고른 결과는 TakeResult()로 받아요.</summary>
         public static void Open(string initialDir)
         {
-            Start(initialDir, Loc.T("DM Note 프리셋") + " (*.json)\0*.json\0" + Loc.T("모든 파일") + " (*.*)\0*.*\0\0", Loc.F("{0} 선택", Loc.T("DM Note 프리셋")), null);
+            Start(initialDir, EditorWindow.PresetFilter, Loc.F("{0} 선택", Loc.T("키뷰어 프리셋")), null);
         }
 
         static Action<string> callback;

@@ -368,7 +368,9 @@ namespace DMNoteKeyViewer
             }
         }
 
-        bool backupMade;
+        string backupMade; // 이번에 .bak을 남긴 파일
+        /// <summary>방금 저장이 .json을 새 형식(.adkv)으로 바꿨으면 그 새 파일 이름 (편집 창 알림용).</summary>
+        public string ConvertedTo;
 
         /// <summary>편집한 프리셋을 원래 파일에 저장. 처음 한 번은 .bak 백업.</summary>
         /// <summary>프리셋에서 탭 하나를 지우고 파일에 저장해요 (.bak 백업).</summary>
@@ -407,17 +409,17 @@ namespace DMNoteKeyViewer
             if (loadedPreset == null || loadedPath == null) { error = "불러온 프리셋이 없어요"; return false; }
             try
             {
-                if (!backupMade && File.Exists(loadedPath))
-                {
-                    File.Copy(loadedPath, loadedPath + ".bak", true);
-                    backupMade = true;
-                }
-                string tmp = loadedPath + ".tmp";
+                // DM Note .json이면 옆에 이 모드 형식(.adkv)으로 새로 저장하고 그걸 써요 (.json은 그대로 둬요)
+                ConvertedTo = null;
+                bool convert = !PresetFile.IsNative(loadedPath);
+                string target = convert ? FreeName(Path.ChangeExtension(loadedPath, null)) : loadedPath;
+                string tmp = target + ".tmp";
                 CursorTree.Export(loadedPreset.Root); // 커서 트래커는 DM Note 트리에도 써요
                 EmbedLooseVideos();
-                using (var w = new StreamWriter(tmp, false, new System.Text.UTF8Encoding(false), 1 << 16)) Json.WriteTo(w, Preset.ForSave(loadedPreset.Root));
-                if (File.Exists(loadedPath)) File.Delete(loadedPath);
-                File.Move(tmp, loadedPath);
+                PresetFile.Pack(loadedPreset.Root).WriteTo(tmp);
+                SwapIn(tmp, target, backupMade != target);
+                backupMade = target;
+                if (convert) SwitchTo(target);
                 loadedMtime = File.GetLastWriteTimeUtc(loadedPath); // 내 저장으로 다시 읽지 않게
                 HasUnsavedEdits = false;
                 if (placeBase.Count > 0) { placeBase.Clear(); Main.SaveSettings(); } // 맞춰 둔 화면 자리도 같이 저장
@@ -425,6 +427,40 @@ namespace DMNoteKeyViewer
                 return true;
             }
             catch (Exception e) { error = e.Message; return false; }
+        }
+
+        /// <summary>아직 없는 이름 (있으면 " (2)", " (3)"… 을 붙여요. 예전에 바꿔 둔 파일을 덮지 않게).</summary>
+        static string FreeName(string stem)
+        {
+            string p = stem + PresetFile.Ext;
+            for (int i = 2; File.Exists(p); i++) p = stem + " (" + i + ")" + PresetFile.Ext;
+            return p;
+        }
+
+        /// <summary>다 쓴 임시 파일을 제자리로. backup이면 예전 파일은 .bak으로 이름만 바꿔 남겨요 (복사가 없어서 빨라요).</summary>
+        static void SwapIn(string tmp, string target, bool backup)
+        {
+            if (!File.Exists(target)) { File.Move(tmp, target); return; }
+            string old = target + (backup ? ".bak" : ".old");
+            if (File.Exists(old)) File.Delete(old);
+            File.Move(target, old);
+            try { File.Move(tmp, target); }
+            catch (Exception) { File.Move(old, target); throw; } // 못 옮겼으면 예전 파일을 되돌려요
+            if (!backup) try { File.Delete(old); } catch (Exception) { }
+        }
+
+        /// <summary>지금 프리셋이 이제 이 파일이에요 (.json → .adkv). 키뷰어마다 저장한 위치·크기도 옮겨요.</summary>
+        void SwitchTo(string target)
+        {
+            string from = settings.PresetFile, name = Path.GetFileName(target);
+            string dir = Path.GetDirectoryName(from ?? "");
+            settings.PresetFile = string.IsNullOrEmpty(dir) ? name : target; // Presets 폴더 안이면 이름만
+            Main.CopyPlacements(from, settings.PresetFile);
+            string oldTag = loadedPath + "|", newTag = target + "|";
+            if (sceneTag != null && sceneTag.StartsWith(oldTag, StringComparison.Ordinal)) sceneTag = newTag + sceneTag.Substring(oldTag.Length);
+            loadedPath = target;
+            ConvertedTo = name;
+            Main.SaveSettings();
         }
 
         public const int MaxVideoMB = 100;
@@ -540,7 +576,7 @@ namespace DMNoteKeyViewer
             var j = job = new Job();
             new Thread(() =>
             {
-                try { j.Preset = Preset.Load(File.ReadAllText(path)); }
+                try { j.Preset = Preset.FromRoot(PresetFile.Read(path)); }
                 catch (Exception e) { j.Error = e; }
                 j.Done = true;
             }) { IsBackground = true }.Start();

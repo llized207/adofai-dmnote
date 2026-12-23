@@ -110,6 +110,17 @@ namespace DMNoteKeyViewer
             return false;
         }
 
+        /// <summary>프리셋 파일 이름이 바뀔 때: 저장해 둔 위치·크기를 새 이름으로도.</summary>
+        public static void CopyPlacements(string from, string to)
+        {
+            string a = PlacementKey(from, ""), b = PlacementKey(to, "");
+            if (a == b) return;
+            Settings.Placements.RemoveAll(p => p.Key.StartsWith(b, System.StringComparison.Ordinal));
+            foreach (var p in Settings.Placements.ToArray())
+                if (p.Key.StartsWith(a, System.StringComparison.Ordinal))
+                    Settings.Placements.Add(new Placement { Key = b + p.Key.Substring(a.Length), PosX = p.PosX, PosY = p.PosY, Size = p.Size });
+        }
+
         /// <summary>두 번째 탭용: 저장된 위치·크기 (없으면 오른쪽 아래로 새로 만들어요).</summary>
         public static Placement GetPlacement(string presetFile, string tab)
         {

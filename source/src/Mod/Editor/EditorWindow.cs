@@ -303,7 +303,7 @@ namespace DMNoteKeyViewer
         void Save()
         {
             string err;
-            if (ov.SavePreset(out err)) Toast("저장했어요");
+            if (ov.SavePreset(out err)) Toast(ov.ConvertedTo != null ? Loc.F("새 형식으로 저장했어요: {0} (원래 .json은 그대로 있어요)", ov.ConvertedTo) : "저장했어요");
             else Toast(Loc.F("저장하지 못했어요: {0}", err));
         }
 

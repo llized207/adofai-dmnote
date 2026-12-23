@@ -664,6 +664,12 @@ namespace DMNoteKeyViewer.Core
             new[] { "고치던 키가 없어졌어요", "The key you were editing is gone", "正在编辑的按键已不存在", "編集中のキーがなくなりました" },
             new[] { "눌린 모습을 바꿨어요 (Ctrl+Z로 되돌리기)", "Pressed look changed (Ctrl+Z to undo)", "已更改按下外观（Ctrl+Z 撤销）", "押した時の絵を変えました（Ctrl+Z で元に戻す）" },
             new[] { "키 그림을 바꿨어요 (Ctrl+Z로 되돌리기)", "Key image changed (Ctrl+Z to undo)", "已更改按键图案（Ctrl+Z 撤销）", "キーの絵を変えました（Ctrl+Z で元に戻す）" },
+            new[] { "프리셋 파일이 깨졌거나 끝까지 저장되지 않았어요", "The preset file is damaged or wasn't fully saved", "预设文件已损坏或未完整保存", "プリセットファイルが壊れているか、最後まで保存されていません" },
+            new[] { "더 새로운 모드에서 만든 프리셋이에요. 모드를 업데이트해 주세요", "This preset was made with a newer version of the mod. Please update the mod", "此预设由更新版本的模组创建，请更新模组", "より新しいMODで作られたプリセットです。MODを更新してください" },
+            new[] { "키뷰어 프리셋", "Key viewer preset", "按键显示预设", "キービューアープリセット" },
+            new[] { "새 형식으로 저장했어요: {0} (원래 .json은 그대로 있어요)", "Saved in the new format: {0} (the original .json is untouched)", "已用新格式保存：{0}（原来的 .json 保持不变）", "新しい形式で保存しました: {0}（元の.jsonはそのままです）" },
+            new[] { "전체 (DM Note용)", "All (for DM Note)", "全部（DM Note 用）", "すべて（DM Note用）" },
+            new[] { "현재 탭 (DM Note용)", "Current tab (for DM Note)", "当前标签页（DM Note 用）", "現在のタブ（DM Note用）" },
         };
     }
 }
