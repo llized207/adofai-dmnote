@@ -548,23 +548,25 @@ namespace DMNoteKeyViewer
             }
 
             // 그리기
-            GUI.BeginClip(canvasRect);
+            // 아래 막대 뒤까지 그리면 창 끝에 그림이 비쳐 보여서 막대 바로 밑까지만
+            var clip = canvasRect; clip.height = Mathf.Floor((BarY + 2 - TitleH) * K);
+            GUI.BeginClip(clip);
             float Zz = Z;
             if (e.type == EventType.Repaint)
             {
-                Ui.Fill(new Rect(0, 0, canvasRect.width, canvasRect.height), Ui.CanvasBg);
+                Ui.Fill(new Rect(0, 0, clip.width, clip.height), Ui.CanvasBg);
                 float step = settings.GridSnap >= 2 ? settings.GridSnap : 10f;
                 while (step * Zz < 5f) step *= 2f;
                 float gx0 = Mathf.Floor(viewX / step) * step, gy0 = Mathf.Floor(viewY / step) * step;
-                for (float gx = gx0; (gx - viewX) * Zz < canvasRect.width; gx += step)
-                    Ui.Fill(new Rect((gx - viewX) * Zz, 0, 1, canvasRect.height), Ui.Grid);
-                for (float gy = gy0; (gy - viewY) * Zz < canvasRect.height; gy += step)
-                    Ui.Fill(new Rect(0, (gy - viewY) * Zz, canvasRect.width, 1), Ui.Grid);
+                for (float gx = gx0; (gx - viewX) * Zz < clip.width; gx += step)
+                    Ui.Fill(new Rect((gx - viewX) * Zz, 0, 1, clip.height), Ui.Grid);
+                for (float gy = gy0; (gy - viewY) * Zz < clip.height; gy += step)
+                    Ui.Fill(new Rect(0, (gy - viewY) * Zz, clip.width, 1), Ui.Grid);
 
                 bool notes = sc.NotesEnabled;
                 sc.NotesEnabled = false;  // 편집 캔버스에서는 노트를 안 그려요 (게임 화면에는 그대로)
                 sc.PressVisible = false;  // 키를 눌러도 눌림 모션 없음 (DM Note 편집 화면과 같음)
-                renderer.ScreenOffset = canvasRect.position; renderer.ScreenClip = canvasRect;
+                renderer.ScreenOffset = clip.position; renderer.ScreenClip = clip;
                 try { renderer.Draw(sc, InputHook.Now, (sc.Layout.OffsetX - viewX) * Zz, (sc.Layout.OffsetY - viewY) * Zz, Zz, 1f); }
                 finally { sc.NotesEnabled = notes; sc.PressVisible = true; }
                 if (Multi) DrawGroupSelection();
@@ -674,8 +676,10 @@ namespace DMNoteKeyViewer
 
         void DrawBottomBar(Event e)
         {
-            Ui.Fill(Ui.R(1, BarY, WW - 2, WH - BarY - 1), Ui.BarBg);
-            Ui.Fill(Ui.R(1, BarY, WW - 2, 1), Ui.Hex("#1e1e20"));
+            // 창 끝까지 꽉 채워요 (아래 모서리는 창처럼 둥글게)
+            Ui.Box(Ui.R(0, BarY + 20, WW, WH - BarY - 20), Ui.BarBg, 10);
+            Ui.Fill(Ui.R(0, BarY, WW, 40), Ui.BarBg);
+            Ui.Fill(Ui.R(0, BarY, WW, 1), Ui.Hex("#1e1e20"));
             string cur = Sc.Layout.TabId;
 
             // 탭 고르기: 격자 버튼 + 지금 탭 이름 (4/5/6/8버튼은 없앴어요)
