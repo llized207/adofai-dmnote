@@ -526,6 +526,9 @@ namespace DMNoteKeyViewer.Core
             new[] { "영상 여는 중…", "Opening video…", "正在打开视频…", "動画を開いています…" },
             new[] { "영상이 {0}MB보다 커서 프리셋에 못 넣고 파일 위치만 저장해요", "The video is over {0}MB, so only its file location is saved, not the video itself", "视频超过 {0}MB，无法存入预设，仅保存文件位置", "動画が{0}MBを超えているため、プリセットには入れずファイルの場所だけを保存します" },
             new[] { "키뷰어 바꾸는 중…", "Switching key viewer…", "正在切换按键显示…", "キービューアを切り替え中…" },
+            new[] { "크기 배율", "Scale", "缩放", "拡大率" },
+            new[] { "시작 지점", "Start at", "起点", "開始位置" },
+            new[] { "끝 지점 (0=끝까지)", "End at (0=full)", "终点（0=到结尾）", "終了位置（0=最後まで）" },
         };
     }
 }

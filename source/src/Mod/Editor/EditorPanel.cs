@@ -534,7 +534,7 @@ namespace DMNoteKeyViewer
             BuildTransformCard(cards, el);
             var a = new CardDef();
             bool video = CamRef.IsVideo(el);
-            if (video) BuildVideoRows(cards, a, el);
+            if (video) BuildVideoRows(a, el);
             var devs = video ? new string[0] : CamManager.DeviceNames();
             var lv = new List<string> { "기본 캠", "" };
             foreach (var d in devs) { lv.Add(d); lv.Add(d); }
@@ -556,7 +556,9 @@ namespace DMNoteKeyViewer
                     Changed();
                 },
             });
+            if (!video) a.Rows.Add(Num("copa", "불투명도", "opacity", 100, "%", el, 0, 100));
             cards.Add(a);
+            if (video) BuildVideoCards(cards, el);
             var c = new CardDef();
             c.Rows.Add(Num("cl", "자르기 왼쪽", "cropLeft", 0, "%", el, 0, 90));
             c.Rows.Add(Num("cr", "자르기 오른쪽", "cropRight", 0, "%", el, 0, 90));
@@ -934,7 +936,11 @@ namespace DMNoteKeyViewer
                 editCommit = s =>
                 {
                     float v;
-                    string t = s.Replace("px", "").Replace("%", "").Replace("°", "").Replace("ms", "").Trim();
+                    string t = s.Replace("px", "").Replace("%", "").Replace("°", "").Replace("ms", "").Replace("s", "").Trim();
+                    int colon = t.IndexOf(':'); // 1:23 = 83초
+                    float mm, ss;
+                    if (colon > 0 && float.TryParse(t.Substring(0, colon), NumberStyles.Float, CultureInfo.InvariantCulture, out mm)
+                        && float.TryParse(t.Substring(colon + 1), NumberStyles.Float, CultureInfo.InvariantCulture, out ss)) { set(mm * 60 + ss); return; }
                     if (float.TryParse(t, NumberStyles.Float, CultureInfo.InvariantCulture, out v)) set(v);
                 };
                 focusPending = true;

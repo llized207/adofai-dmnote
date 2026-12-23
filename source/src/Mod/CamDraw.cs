@@ -86,6 +86,8 @@ namespace DMNoteKeyViewer
         /// <summary>part: 0 전부, 1 그림자만, 2 그림자 빼고 (그룹 그림자).</summary>
         public static void Draw(Texture video, Rect box, float rot, float s, Rect uv, Scene.CamVis st, float opacity, Rect clip, int part)
         {
+            opacity *= st.Alpha;
+            if (opacity <= 0) return;
             var center = box.center;
             float rad = rot * Mathf.Deg2Rad, cs = Mathf.Cos(rad), sn = Mathf.Sin(rad);
             // (매 프레임 람다·리스트를 만들지 않게 변환 값은 정적 칸에 담아요)

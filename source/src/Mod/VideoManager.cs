@@ -24,7 +24,10 @@ namespace DMNoteKeyViewer
             public bool Started, Paused;
             public int UsedFrame;
             public float Volume = -1, Speed = -1, RetryAt;
-            public bool Loop;
+            public bool Loop, Ended;
+            public float Start, End, SeekUntil;
+            public float Brightness = 1, Contrast = 1;
+            public RenderTexture Rt; public long RtFrame = -1; public float RtB, RtC;
         }
 
         sealed class Unpack { public volatile bool Done; public volatile string File; }
@@ -139,6 +142,7 @@ namespace DMNoteKeyViewer
         {
             try { if (v.P != null) v.P.Stop(); } catch (Exception) { }
             if (v.Go != null) UnityEngine.Object.Destroy(v.Go);
+            FreeRt(v);
             v.Go = null; v.P = null; v.Started = false; v.Paused = false; v.Volume = -1; v.Speed = -1;
         }
 
@@ -164,10 +168,21 @@ namespace DMNoteKeyViewer
                 v.Volume = r.Volume;
                 for (ushort i = 0; i < p.audioTrackCount; i++) { p.SetDirectAudioMute(i, r.Volume <= 0); p.SetDirectAudioVolume(i, r.Volume); }
             }
-            if (!v.Started) { v.Loop = r.Loop; p.isLooping = r.Loop; v.Started = true; v.Paused = false; p.Play(); }
-            else if (v.Loop != r.Loop) { v.Loop = r.Loop; p.isLooping = r.Loop; if (r.Loop && !p.isPlaying) p.Play(); }
-            else if (v.Paused) { v.Paused = false; p.Play(); }
-            return p.texture;
+            if (!v.Started || v.Loop != r.Loop || v.Start != r.Start || v.End != r.End)
+            {
+                // 처음이거나 재생 구간·반복이 바뀌었으면 시작 지점부터
+                bool jump = !v.Started ? r.Start > 0 : v.Start != r.Start || v.End != r.End || v.Ended;
+                v.Loop = r.Loop; v.Start = r.Start; v.End = r.End;
+                v.Started = true; v.Paused = false; v.Ended = false;
+                p.isLooping = r.Loop && !Trimmed(v); // 구간이 있으면 Tick이 직접 되감아요
+                v.SeekUntil = Time.unscaledTime + 0.4f;
+                if (jump) Seek(v);
+                p.Play();
+            }
+            else if (v.Paused) { v.Paused = false; v.SeekUntil = Time.unscaledTime + 0.4f; p.Play(); }
+            v.Brightness = r.Brightness; v.Contrast = r.Contrast;
+            if (!Adjusted(v) || AdjustMat() == null) return p.texture;
+            return v.Rt; // 밝기·대비를 바꾼 사본 (Tick이 만들어요)
         }
 
         /// <summary>매 프레임 (Update): 한동안 안 그려진 영상은 멈춰요 (소리도).</summary>
@@ -176,7 +191,97 @@ namespace DMNoteKeyViewer
             if (live.Count == 0) return;
             int f = Time.frameCount;
             foreach (var v in live.Values)
-                if (v.P != null && v.Started && !v.Paused && f - v.UsedFrame > 10 && v.P.isPlaying) { v.Paused = true; v.P.Pause(); }
+            {
+                if (v.P == null || !v.Started) continue;
+                if (!v.Paused && f - v.UsedFrame > 10 && v.P.isPlaying) { v.Paused = true; v.P.Pause(); }
+                if (v.Paused || f - v.UsedFrame > 10) continue;
+                if (Trimmed(v)) TickTrim(v);
+                if (Adjusted(v)) Adjust(v); else if (v.Rt != null) FreeRt(v);
+            }
+        }
+
+        // ── 재생 구간 ──
+        static bool Trimmed(Vid v) { return v.Start > 0 || v.End > 0; }
+
+        static double StartOf(Vid v) { double len = v.P.length; return len > 0 && v.Start >= len - 0.1 ? 0 : v.Start; }
+
+        static void Seek(Vid v)
+        {
+            v.P.time = StartOf(v);
+            v.SeekUntil = Time.unscaledTime + 0.4f; // 옮기는 동안엔 time이 옛 값이라 잠깐 기다려요
+        }
+
+        static void TickTrim(Vid v)
+        {
+            if (v.Ended || Time.unscaledTime < v.SeekUntil) return;
+            var p = v.P;
+            double start = StartOf(v), len = p.length;
+            bool hasEnd = v.End > start + 0.05 && (len <= 0 || v.End < len);
+            bool over = hasEnd ? p.time >= v.End || !p.isPlaying : !p.isPlaying;
+            if (!over) return;
+            if (v.Loop) { Seek(v); p.Play(); }
+            else { v.Ended = true; if (p.isPlaying) p.Pause(); }
+        }
+
+        // ── 밝기·대비 ── (셰이더를 새로 넣을 수 없어서, 유니티 기본 색 셰이더로 곱하기·더하기를 겹쳐 계산해요)
+        static Material adjMat; static bool adjTried;
+
+        static bool Adjusted(Vid v) { return v.Brightness != 1 || v.Contrast != 1; }
+
+        static Material AdjustMat()
+        {
+            if (adjTried) return adjMat;
+            adjTried = true;
+            var sh = Shader.Find("Hidden/Internal-Colored");
+            if (sh == null) { Main.Log("영상 밝기 조절용 셰이더가 없어요"); return null; }
+            adjMat = new Material(sh) { hideFlags = HideFlags.HideAndDontSave };
+            adjMat.SetInt("_Cull", 0); adjMat.SetInt("_ZWrite", 0); adjMat.SetInt("_ZTest", 8);
+            return adjMat;
+        }
+
+        static void FreeRt(Vid v)
+        {
+            if (v.Rt != null) { v.Rt.Release(); UnityEngine.Object.Destroy(v.Rt); }
+            v.Rt = null; v.RtFrame = -1;
+        }
+
+        /// <summary>지금 장면에 밝기·대비를 입힌 사본을 만들어요 (새 장면이 왔거나 값이 바뀌었을 때만).</summary>
+        static void Adjust(Vid v)
+        {
+            var src = v.P.texture;
+            if (src == null || AdjustMat() == null) return;
+            if (v.Rt != null && (v.Rt.width != src.width || v.Rt.height != src.height)) FreeRt(v);
+            if (v.Rt == null)
+                v.Rt = new RenderTexture(src.width, src.height, 0, RenderTextureFormat.ARGBHalf) { hideFlags = HideFlags.HideAndDontSave, wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
+            long fr = v.P.frame;
+            if (v.Rt.IsCreated() && fr == v.RtFrame && v.RtB == v.Brightness && v.RtC == v.Contrast) return;
+            v.RtFrame = fr; v.RtB = v.Brightness; v.RtC = v.Contrast;
+            var prev = RenderTexture.active;
+            try
+            {
+                Graphics.Blit(src, v.Rt);
+                RenderTexture.active = v.Rt;
+                // 결과 = 원본 × (밝기 × 대비) + 0.5 × (1 − 대비)
+                float m = v.Brightness * v.Contrast, add = 0.5f * (1 - v.Contrast);
+                if (m < 1) Pass(new Color(m, m, m, 1), 0, 3);            // Zero, SrcColor: 바탕 × 색
+                else if (m > 1) Pass(new Color(m - 1, m - 1, m - 1, 0), 2, 1); // DstColor, One: 바탕 × 색 + 바탕
+                if (add != 0) Pass(new Color(add, add, add, 0), 1, 1);   // One, One: 바탕 + 색 (음수도 돼요, half 형식)
+            }
+            finally { RenderTexture.active = prev; }
+        }
+
+        static void Pass(Color c, int src, int dst)
+        {
+            adjMat.SetInt("_SrcBlend", src); adjMat.SetInt("_DstBlend", dst);
+            adjMat.SetVector("_Color", c); // (SetColor는 색 공간을 바꿔서 음수·배율이 틀어져요)
+            GL.PushMatrix();
+            GL.LoadOrtho();
+            adjMat.SetPass(0);
+            GL.Begin(GL.QUADS);
+            GL.Color(Color.white);
+            GL.Vertex3(0, 0, 0); GL.Vertex3(0, 1, 0); GL.Vertex3(1, 1, 0); GL.Vertex3(1, 0, 0);
+            GL.End();
+            GL.PopMatrix();
         }
 
         public static string Status(CamRef r)

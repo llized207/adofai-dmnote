@@ -17,6 +17,8 @@ namespace DMNoteKeyViewer.Core
         public string Id, Path;
         public bool Loop;
         public float Volume, Speed;
+        public float Start, End;               // 재생 구간 (초). End 0 = 끝까지
+        public float Brightness = 1, Contrast = 1;
 
         public static bool IsVideo(object raw) { return J.Str(raw, "media") == "video"; }
 
@@ -29,6 +31,10 @@ namespace DMNoteKeyViewer.Core
                 Loop = J.Bool(raw, "videoLoop", true),
                 Volume = Math.Max(0, Math.Min(1, J.Num(raw, "videoVolume", 0) / 100f)),
                 Speed = Math.Max(0.1f, Math.Min(4, J.Num(raw, "videoSpeed", 100) / 100f)),
+                Start = Math.Max(0, J.Num(raw, "videoStart", 0)),
+                End = Math.Max(0, J.Num(raw, "videoEnd", 0)),
+                Brightness = Math.Max(0, Math.Min(2, J.Num(raw, "videoBrightness", 100) / 100f)),
+                Contrast = Math.Max(0, Math.Min(2, J.Num(raw, "videoContrast", 100) / 100f)),
             };
         }
     }
@@ -218,6 +224,7 @@ namespace DMNoteKeyViewer.Core
             public float CropL, CropR, CropT, CropB; // 0~0.9 (비율)
             public bool FlipX, FlipY;
             public float Radius, BorderW;            // 라운딩·외곽선 (px)
+            public float Alpha = 1;                  // 전체 불투명도
             public RGBA BorderColor = RGBA.White;
             public Gradient BorderGradient;          // 있으면 외곽선을 그라데이션으로
             public ShadowSpec Shadow;
@@ -771,7 +778,7 @@ namespace DMNoteKeyViewer.Core
                     if (raw == null || J.Bool(raw, "hidden", false)) continue;
                     var cv = new CamVis
                     {
-                        Order = i, Raw = raw,
+                        Order = i, Raw = raw, Alpha = Math.Max(0, Math.Min(1, J.Num(raw, "opacity", 100) / 100f)),
                         X = J.Num(raw, "dx", 0) - Layout.OffsetX, Y = J.Num(raw, "dy", 0) - Layout.OffsetY,
                         W = J.Num(raw, "width", 320), H = J.Num(raw, "height", 180),
                         Rotation = J.Num(raw, "rotation", 0), Z = J.Num(raw, "zIndex", 0),

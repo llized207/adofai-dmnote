@@ -89,7 +89,7 @@ namespace DMNoteKeyViewer
             Changed(false);
         }
 
-        void BuildVideoRows(List<CardDef> cards, CardDef a, Dictionary<string, object> el)
+        void BuildVideoRows(CardDef a, Dictionary<string, object> el)
         {
             a.Rows.Add(new Row
             {
@@ -107,9 +107,57 @@ namespace DMNoteKeyViewer
                     });
                 },
             });
-            a.Rows.Add(Tog("반복 재생", "videoLoop", true, el));
-            a.Rows.Add(Num("vvol", "소리 크기", "videoVolume", 0, "%", el, 0, 100));
-            a.Rows.Add(Num("vspd", "재생 속도", "videoSpeed", 100, "%", el, 10, 400));
+            a.Rows.Add(new Row
+            {
+                // 원본 영상 크기 대비 (비율 유지, 가운데 기준)
+                Kind = RK.Number, Id = "vscale", Label = "크기 배율", Suffix = "%",
+                GetN = () => VideoScale(el),
+                SetN = v =>
+                {
+                    float cur = VideoScale(el);
+                    if (cur <= 0) { Toast("영상이 아직 안 열렸어요"); return; }
+                    float k = Mathf.Clamp(v, 1, 1000) / cur;
+                    float w = J.Num(el, "width", 320), h = J.Num(el, "height", 180);
+                    float nw = Mathf.Max(1, w * k), nh = Mathf.Max(1, h * k);
+                    el["dx"] = Round(J.Num(el, "dx", 0) + (w - nw) / 2); el["dy"] = Round(J.Num(el, "dy", 0) + (h - nh) / 2);
+                    el["width"] = Round(nw); el["height"] = Round(nh);
+                    Changed();
+                },
+            });
+        }
+
+        static float VideoScale(Dictionary<string, object> el)
+        {
+            var tex = CamManager.Get(CamRef.From(el), true);
+            if (tex == null) return 0;
+            float cw = 1 - (J.Num(el, "cropLeft", 0) + J.Num(el, "cropRight", 0)) / 100f;
+            return Mathf.Round(J.Num(el, "width", 320) / Mathf.Max(1, tex.width * cw) * 100f);
+        }
+
+        void BuildVideoCards(List<CardDef> cards, Dictionary<string, object> el)
+        {
+            var p = new CardDef();
+            p.Rows.Add(Num("vspd", "재생 속도", "videoSpeed", 100, "%", el, 10, 400));
+            p.Rows.Add(Num("vvol", "소리 크기", "videoVolume", 0, "%", el, 0, 100));
+            p.Rows.Add(Tog("반복 재생", "videoLoop", true, el));
+            p.Rows.Add(VideoTime("vst", "시작 지점", "videoStart", el));
+            p.Rows.Add(VideoTime("ven", "끝 지점 (0=끝까지)", "videoEnd", el));
+            cards.Add(p);
+            var q = new CardDef();
+            q.Rows.Add(Num("vbri", "밝기", "videoBrightness", 100, "%", el, 0, 200));
+            q.Rows.Add(Num("vcon", "대비", "videoContrast", 100, "%", el, 0, 200));
+            q.Rows.Add(Num("copa", "불투명도", "opacity", 100, "%", el, 0, 100));
+            cards.Add(q);
+        }
+
+        Row VideoTime(string id, string label, string key, Dictionary<string, object> el)
+        {
+            return new Row
+            {
+                Kind = RK.Number, Id = id, Label = label, Suffix = "s",
+                GetN = () => J.Num(el, key, 0),
+                SetN = v => { el[key] = Round(Mathf.Clamp(v, 0, 36000)); Changed(); },
+            };
         }
     }
 }

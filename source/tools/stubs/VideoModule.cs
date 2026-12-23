@@ -24,6 +24,9 @@ namespace UnityEngine.Video
         public bool waitForFirstFrame { get; set; }
         public bool skipOnDrop { get; set; }
         public float playbackSpeed { get; set; }
+        public double time { get; set; }
+        public double length { get { return 0; } }
+        public long frame { get; set; }
         public ushort audioTrackCount { get { return 0; } }
         public void Prepare() { }
         public void Play() { }
