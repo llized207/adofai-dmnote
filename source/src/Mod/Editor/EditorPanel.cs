@@ -60,6 +60,7 @@ namespace DMNoteKeyViewer
         void Changed(bool propagate = true)
         {
             if (propagate) Propagate(); else SnapshotPrimary();
+            Preset.KeepBuiltin(ov.CurrentPreset.Root, Tab);
             MarkUndo();
             ov.HasUnsavedEdits = true;
             ov.EditRebake();

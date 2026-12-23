@@ -106,6 +106,8 @@ namespace DMNoteKeyViewer
                     Settings.PosX = p.PosX; Settings.PosY = p.PosY; Settings.Size = p.Size;
                     return sizeChanged;
                 }
+            // 처음 보는 키뷰어는 지금 자리를 이어받되, 화면 밖이면 안으로 (안 보이는 채로 시작하지 않게)
+            Settings.PosX = Mathf.Clamp01(Settings.PosX); Settings.PosY = Mathf.Clamp01(Settings.PosY);
             SavePlacement(presetFile, tab);
             return false;
         }

@@ -98,9 +98,18 @@ namespace DMNoteKeyViewer
                     if (ov.HasUnsavedEdits) { Toast("먼저 저장해 주세요 (Ctrl+S). 저장하지 않으려면 Ctrl+Z로 되돌리세요"); return; }
                     FilePicker.OpenFor(dir, PresetFilter, Loc.T("불러올 프리셋 (전체)"), path =>
                     {
+                        ov.LoadError = null;
                         ov.SelectPreset(path);
                         selKind = -1; sel.Clear(); viewInit = false;
-                        Toast(Loc.F("프리셋을 불러왔어요: {0}", Path.GetFileName(path)));
+                        string newer = null;
+                        try
+                        {
+                            // 편집해서 .adkv로 저장해 둔 게 있는데 예전 .json을 고른 경우
+                            string n = Path.ChangeExtension(path, null) + PresetFile.Ext;
+                            if (!PresetFile.IsNative(path) && File.Exists(n) && File.GetLastWriteTimeUtc(n) > File.GetLastWriteTimeUtc(path)) newer = Path.GetFileName(n);
+                        }
+                        catch (Exception) { }
+                        Toast(newer != null ? Loc.F("예전 .json을 불러왔어요. 이 모드에서 편집한 건 {0}에 있어요", newer) : Loc.F("불러오는 중… {0}", Path.GetFileName(path)));
                     });
                     break;
                 case 1: // 현재 탭에 불러오기
@@ -141,13 +150,22 @@ namespace DMNoteKeyViewer
         // ── 쓰기 (큰 프리셋도 게임이 멈추지 않게 따로) ──
         volatile string writeDone, writeError;
 
+        static bool SameFile(string a, string b)
+        {
+            try { return a != null && b != null && string.Equals(Path.GetFullPath(a), Path.GetFullPath(b), StringComparison.OrdinalIgnoreCase); }
+            catch (Exception) { return false; }
+        }
+
         void WriteAsync(string path, Dictionary<string, object> root, string what)
         {
+            // 지금 열린 프리셋 파일 위에 덮어쓰면 (특히 탭 하나만) 나머지 탭이 다 사라져요
+            if (SameFile(path, ov.LoadedPath)) { Toast("지금 쓰는 프리셋 파일에는 내보낼 수 없어요. 다른 이름을 적어 주세요 (저장은 Ctrl+S)"); return; }
             // .json으로 끝나면 DM Note 형식, 아니면 이 모드 형식
             string text = null;
             PresetFile.Packed pack = null;
             try
             {
+                Preset.MarkCurrent(root, Tab);
                 CursorTree.Export(root);
                 if (path.EndsWith(".json", StringComparison.OrdinalIgnoreCase)) text = Json.Write(Preset.ForSave(root));
                 else pack = PresetFile.Pack(root);
@@ -255,6 +273,7 @@ namespace DMNoteKeyViewer
         /// <summary>매 프레임: 끝난 불러오기·내보내기 처리.</summary>
         void FolderTick()
         {
+            if (ov.LoadError != null) { Toast(ov.LoadError); ov.LoadError = null; }
             if (writeDone != null) { Toast(writeDone); writeDone = null; }
             if (writeError != null) { Toast(writeError); writeError = null; }
             var r = importResult;

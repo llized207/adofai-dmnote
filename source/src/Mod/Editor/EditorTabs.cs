@@ -29,11 +29,9 @@ namespace DMNoteKeyViewer
             if (custom != null) foreach (var t in custom) { var id = J.Str(t, "id"); if (id != null) names[id] = J.Str(t, "name", id); }
             var keys = J.Obj(p.Root, "keys");
             var list = new List<KeyValuePair<string, string>>();
-            // 사용자 탭이 하나도 없는 프리셋이면 기본 탭(4/5/6/8버튼)을 대신 보여줘요
-            bool anyCustom = false;
-            foreach (var t in p.Tabs) if (!Preset.IsBuiltinTab(t.Id)) anyCustom = true;
-            if (!anyCustom)
-                foreach (var t in p.Tabs) list.Add(new KeyValuePair<string, string>(t.Id.EndsWith("key") ? Loc.F("{0}버튼", t.Id.Substring(0, t.Id.Length - 3)) : t.Id, t.Id));
+            // 진짜 쓰는 기본 탭(4/5/6/8버튼). 안 쓰는 것은 Preset이 이미 뺐어요
+            foreach (var t in p.Tabs)
+                if (Preset.IsBuiltinTab(t.Id)) list.Add(new KeyValuePair<string, string>(names.ContainsKey(t.Id) ? names[t.Id] : Loc.F("{0}버튼", t.Id.Substring(0, t.Id.Length - 3)), t.Id));
             foreach (var id in p.TabOrder())
             {
                 if (Array.IndexOf(BuiltinTabs, id) >= 0) continue;

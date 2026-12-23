@@ -280,19 +280,52 @@ namespace DMNoteKeyViewer.Core
                     bool anyVisible = false;
                     for (int i = 0; i < Math.Min(kl.Count, pl.Count); i++)
                         if (!J.Bool(pl[i], "hidden", false)) { anyVisible = true; break; }
+                    // 키 없이 이미지·텍스트·칸만 있는 탭도 키뷰어예요
+                    if (!anyVisible)
+                        foreach (var m in OtherMaps)
+                        {
+                            var l = J.Arr(J.Obj(root, m), kv.Key);
+                            if (l != null) foreach (var o in l) if (o is Dictionary<string, object> && !J.Bool(o, "hidden", false)) { anyVisible = true; break; }
+                            if (anyVisible) break;
+                        }
                     if (!anyVisible) continue;
                     string nm;
                     if (!names.TryGetValue(kv.Key, out nm)) nm = DefaultTabName(kv.Key);
                     p.Tabs.Add(new TabInfo { Id = kv.Key, Name = nm });
                 }
             }
-            // 기본 탭(4/5/6/8버튼)은 숨겨요 — 사용자 탭이 하나라도 있으면
+            // 기본 탭(4/5/6/8버튼)은 숨겨요 — 사용자 탭이 하나라도 있으면.
+            // DM Note 파일에는 안 쓰는 기본 탭 넷이 늘 들어 있어서예요. 넷이 다 있지 않거나(이 모드에서 만든 프리셋)
+            // 이 모드에서 고친 기본 탭은 진짜 쓰는 것이라 숨기지 않아요.
             bool hasCustom = false;
             foreach (var t in p.Tabs) if (!IsBuiltinTab(t.Id)) hasCustom = true;
-            if (hasCustom) p.Tabs.RemoveAll(t => IsBuiltinTab(t.Id));
+            if (hasCustom && keys.ContainsKey("4key") && keys.ContainsKey("5key") && keys.ContainsKey("6key") && keys.ContainsKey("8key"))
+            {
+                var kept = J.Arr(root, "usedBuiltinTabs");
+                p.Tabs.RemoveAll(t => IsBuiltinTab(t.Id) && (kept == null || !kept.Contains(t.Id)));
+            }
             // DM Note 탭 순서 (tabOrder → customTabs 순서)
             var order = TabOrder();
             p.Tabs.Sort((a, b) => order.IndexOf(a.Id).CompareTo(order.IndexOf(b.Id)));
+        }
+
+        static readonly string[] OtherMaps = { "spritePositions", "camPositions", "statPositions", "graphPositions", "knobPositions", "cursorPositions" };
+
+        /// <summary>이 기본 탭(4/5/6/8버튼)은 진짜 쓰는 탭이라고 적어 둬요 (숨기지 않게).</summary>
+        public static void KeepBuiltin(Dictionary<string, object> root, string tab)
+        {
+            if (root == null || tab == null || !IsBuiltinTab(tab)) return;
+            var kept = J.Arr(root, "usedBuiltinTabs");
+            if (kept == null) { kept = new List<object>(); root["usedBuiltinTabs"] = kept; }
+            if (!kept.Contains(tab)) kept.Add(tab);
+        }
+
+        /// <summary>저장·내보내기 전에: 지금 보고 있는 탭을 적어요. 다시 불러올 때 이 탭이 열리고, '현재 탭에 불러오기'도 이 탭을 가져가요.</summary>
+        public static void MarkCurrent(Dictionary<string, object> root, string tab)
+        {
+            if (root == null || string.IsNullOrEmpty(tab) || J.Arr(J.Obj(root, "keys"), tab) == null) return;
+            root["selectedKeyType"] = tab;
+            KeepBuiltin(root, tab);
         }
 
         public static bool IsBuiltinTab(string id) { return id == "4key" || id == "5key" || id == "6key" || id == "8key"; }

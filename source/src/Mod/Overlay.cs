@@ -414,6 +414,7 @@ namespace DMNoteKeyViewer
                 bool convert = !PresetFile.IsNative(loadedPath);
                 string target = convert ? FreeName(Path.ChangeExtension(loadedPath, null)) : loadedPath;
                 string tmp = target + ".tmp";
+                Preset.MarkCurrent(loadedPreset.Root, CurrentTab);
                 CursorTree.Export(loadedPreset.Root); // 커서 트래커는 DM Note 트리에도 써요
                 EmbedLooseVideos();
                 PresetFile.Pack(loadedPreset.Root).WriteTo(tmp);
@@ -596,9 +597,7 @@ namespace DMNoteKeyViewer
             if (!found && !(EditorWindow.IsOpen && !string.IsNullOrEmpty(tab))) workTab = preset.DefaultTabId();
             if (workTab == null)
             {
-                stage = Stage.Idle;
-                EndLoadingUi();
-                StatusText = "고를 수 있는 탭이 없어요 (보이는 키가 있는 탭이 없음)";
+                Fail(Loc.T("고를 수 있는 탭이 없어요 (보이는 키가 있는 탭이 없음)"));
                 return;
             }
             Main.LoadPlacement(settings.PresetFile, workTab); // 키뷰어마다 위치·크기
@@ -937,8 +936,17 @@ namespace DMNoteKeyViewer
             if (LoadingTab) EditRebake(0); // 넘어가기 직전에 고친 게 있으면 그것까지 (안 바뀐 건 캐시라 금방)
         }
 
+        /// <summary>다른 프리셋을 불러오다 실패한 이유 (편집 창 알림용).</summary>
+        public string LoadError;
+
         void Fail(string msg)
         {
+            // 고른 파일을 못 열면 전 프리셋으로 돌아가요 (안 그러면 다음에 게임을 켤 때 그 파일을 열려다 키뷰어가 안 나와요)
+            if (LoadingUi && !LoadingTab)
+            {
+                LoadError = msg;
+                CancelLoading();
+            }
             EndLoadingUi();
             stage = Stage.Idle;
             StatusText = msg;
