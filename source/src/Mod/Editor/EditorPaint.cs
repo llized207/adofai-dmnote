@@ -1,0 +1,599 @@
+// ADOFAI KeyViewer (얼불춤 UMM 모드) - Copyright (C) 2026 라이즈 llized
+// SPDX-License-Identifier: GPL-3.0-only
+using System;
+using System.Collections.Generic;
+using DMNoteKeyViewer.Core;
+using UnityEngine;
+
+namespace DMNoteKeyViewer
+{
+    /// <summary>그림판: 스프라이트 이미지에 그리기·지우기·모양 자르기, 빈 캔버스에 그려서 새 스프라이트 만들기.</summary>
+    public sealed partial class EditorWindow
+    {
+        PaintDoc paint;
+        Texture2D paintTex;
+        Dictionary<string, object> paintEl; // null = 새 그림
+        int paintPose;
+        float paintCx, paintCy;             // 새 그림을 놓을 자리
+        float paintNat = 1;                 // 원본 px ÷ 작업 px (아주 큰 이미지는 줄여서 작업)
+        const int PaintMax = 2048;
+        const float PaintNewScale = 0.5f;   // 새 그림: 캔버스 2px = 키뷰어 1px (또렷하게)
+
+        enum PT { Pen, Eraser, Restore, Cut, Pick }
+        PT ptool = PT.Pen;
+        // 도구 설정은 다음에 열 때도 그대로
+        static float penSize = 12, eraseSize = 40, penHard = 1, eraseHard = 0.8f, penOpacity = 1;
+        static float pHue, pSat, pVal = 1;
+        static string cutShape = "rect";
+
+        float pz = 1, pvx, pvy;             // 화면 px / 이미지 px, 보기 가운데 (이미지 좌표)
+        bool pFit, pAsk;
+        int pDrag;                          // 0 없음 1 붓 2 옮겨 보기 3 모양 만들기 4 모양 옮기기 5+ 슬라이더 등
+        string pSlider;
+        Vector2 pLast, pStart;
+        List<float> cutPts;
+        Texture2D svTex, hueTex; float svFor = -1;
+        Material lineMat;
+
+        public void OpenPaintNew(float cx, float cy)
+        {
+            StartPaint(new PaintDoc(800, 500, null), null, -1, 1);
+            paintCx = cx; paintCy = cy;
+            ptool = PT.Pen;
+        }
+
+        void OpenPaint(Dictionary<string, object> el, int pose)
+        {
+            if (el == null) return;
+            var poses = Poses(el, false);
+            var target = pose >= 0 && poses != null && pose < poses.Count ? poses[pose] as Dictionary<string, object> : null;
+            if (target == null) pose = -1;
+            string rf = target != null ? J.Str(target, "imageOverride") : null;
+            if (string.IsNullOrEmpty(rf)) rf = J.Str(el, "baseImage");
+            if (string.IsNullOrEmpty(rf))
+            {
+                // 이미지가 없는 스프라이트: 상자 크기 빈 캔버스
+                float bw = Mathf.Clamp(J.Num(el, "width", 100), 8, 1000), bh = Mathf.Clamp(J.Num(el, "height", 100), 8, 1000);
+                StartPaint(new PaintDoc(Mathf.RoundToInt(bw * 2), Mathf.RoundToInt(bh * 2), null), el, pose, 1);
+                ptool = PT.Pen;
+                return;
+            }
+            var res = ov.CurrentPreset.ResolveImage(rf);
+            Img im = null;
+            try { im = res != null ? ReadImage(res.Data) : null; } catch (Exception ex) { Main.Log("그림판: 이미지를 못 열었어요: " + ex.Message); }
+            if (im == null) { Toast("이미지를 열 수 없어요"); return; }
+            float nat = 1;
+            byte[] px = im.Rgba; int w = im.W, h = im.H;
+            int big = Math.Max(w, h);
+            if (big > PaintMax)
+            {
+                nat = big / (float)PaintMax;
+                int nw = Math.Max(1, Mathf.RoundToInt(w / nat)), nh = Math.Max(1, Mathf.RoundToInt(h / nat));
+                px = im.Resample(nw, nh).ToRgba32(false);
+                w = nw; h = nh;
+            }
+            StartPaint(new PaintDoc(w, h, px), el, pose, nat);
+            if (im.Animated) Toast("움직이는 이미지는 지금 첫 장면만 남아요");
+        }
+
+        static Img ReadImage(byte[] data)
+        {
+            var a = AnimCodec.Decode(data);
+            if (a != null) return a;
+            if (Png.Is(data)) { a = Png.Decode(data); if (a != null) return a; }
+            var t = LoadTexture(data);
+            if (t == null) return null;
+            var c = t.GetPixels32();
+            var im = new Img { W = t.width, H = t.height, Rgba = new byte[t.width * t.height * 4] };
+            for (int y = 0; y < im.H; y++)
+                for (int x = 0, o = y * im.W * 4, i = (im.H - 1 - y) * im.W; x < im.W; x++, o += 4, i++)
+                { im.Rgba[o] = c[i].r; im.Rgba[o + 1] = c[i].g; im.Rgba[o + 2] = c[i].b; im.Rgba[o + 3] = c[i].a; }
+            Destroy(t);
+            return im;
+        }
+
+        void StartPaint(PaintDoc d, Dictionary<string, object> el, int pose, float nat)
+        {
+            ClosePaint();
+            CommitEditIfAny();
+            if (pop != Pop.None) ClosePop();
+            paint = d; paintEl = el; paintPose = pose; paintNat = nat;
+            pFit = true; pAsk = false; pDrag = 0; cutPts = null;
+            if (ptool == PT.Pick || (ptool == PT.Restore && !d.HasOriginal)) ptool = PT.Pen;
+        }
+
+        void ClosePaint()
+        {
+            paint = null; paintEl = null; cutPts = null; pDrag = 0; pAsk = false;
+            if (paintTex != null) { Destroy(paintTex); paintTex = null; }
+        }
+
+        void DestroyPaint()
+        {
+            ClosePaint();
+            if (svTex != null) Destroy(svTex); if (hueTex != null) Destroy(hueTex); if (lineMat != null) Destroy(lineMat);
+            svTex = hueTex = null; lineMat = null;
+        }
+
+        void AskClosePaint() { pDrag = 0; if (paint.Dirty) pAsk = true; else ClosePaint(); }
+
+        // ── 저장 ──
+        void SavePaint()
+        {
+            paint.End();
+            int x0, y0, x1, y1;
+            if (!paint.Bounds(out x0, out y0, out x1, out y1)) { Toast("빈 그림이에요. 먼저 그려 주세요"); return; }
+            var el = paintEl;
+            if (el == null)
+            {
+                string nr = ov.AddImage(paint.Encode(x0, y0, x1, y1), "png", true);
+                float s = PaintNewScale;
+                float cx = paintCx + ((x0 + x1) / 2f - paint.W / 2f) * s, cy = paintCy + ((y0 + y1) / 2f - paint.H / 2f) * s;
+                int iw = x1 - x0, ih = y1 - y0;
+                ClosePaint();
+                AddSpriteWith(nr, iw, ih, cx, cy, Mathf.Max(1, iw * s), Mathf.Max(1, ih * s), "그린 그림을 스프라이트로 만들었어요");
+                return;
+            }
+            var arr = ElemList(2);
+            if (arr == null || !arr.Contains(el)) { ClosePaint(); Toast("고치던 스프라이트가 없어졌어요"); return; }
+            var poses = Poses(el, false);
+            var target = paintPose >= 0 && poses != null && paintPose < poses.Count ? poses[paintPose] as Dictionary<string, object> : null;
+
+            // 잘라 내고 남은 부분에 상자를 맞춰요 (화면에 보이는 자리는 그대로). 돌려 놓았거나 포즈 이미지가 따로 있으면 어긋날 수 있어서 상자는 그대로 둬요
+            var idle = J.Obj(el, "idleTransform");
+            bool trim = target == null && J.Num(el, "rotation", 0) == 0 && J.Num(idle, "rotation", 0) == 0 && J.Num(idle, "scale", 1) == 1;
+            if (poses != null) foreach (var p in poses) if (!string.IsNullOrEmpty(J.Str(p, "imageOverride"))) trim = false;
+            if (!trim) { x0 = 0; y0 = 0; x1 = paint.W; y1 = paint.H; }
+            string reference = ov.AddImage(paint.Encode(x0, y0, x1, y1), "png", true);
+            var metrics = new Dictionary<string, object> { { "source", reference }, { "width", Math.Round((double)(x1 - x0) * paintNat) }, { "height", Math.Round((double)(y1 - y0) * paintNat) } };
+            if (target != null) { target["imageOverride"] = reference; target["imageOverrideMetrics"] = metrics; }
+            else
+            {
+                float bw = J.Num(el, "width", 100), bh = J.Num(el, "height", 100);
+                if (x0 > 0 || y0 > 0 || x1 < paint.W || y1 < paint.H)
+                {
+                    float fx = bw / paint.W, fy = bh / paint.H;
+                    float ox = (J.Bool(el, "imageFlipX", false) ? paint.W - x1 : x0) * fx, oy = (J.Bool(el, "imageFlipY", false) ? paint.H - y1 : y0) * fy;
+                    float nw = Mathf.Max(1, (x1 - x0) * fx), nh = Mathf.Max(1, (y1 - y0) * fy);
+                    if (poses != null && poses.Count > 0)
+                    {
+                        // 포즈가 이 점을 축으로 돌고 커지니까 축은 제자리에
+                        var pv = J.Obj(el, "pivot");
+                        el["pivot"] = new Dictionary<string, object> { { "x", (double)((J.Num(pv, "x", 0.5f) * bw - ox) / nw) }, { "y", (double)((J.Num(pv, "y", 0.5f) * bh - oy) / nh) } };
+                    }
+                    el["dx"] = Round(J.Num(el, "dx", 0) + ox); el["dy"] = Round(J.Num(el, "dy", 0) + oy);
+                    el["width"] = Round(nw); el["height"] = Round(nh);
+                }
+                el["baseImage"] = reference;
+                el["referenceNaturalSize"] = metrics;
+            }
+            ClosePaint();
+            Changed(false);
+            Toast("이미지를 고쳤어요 (Ctrl+Z로 되돌리기)");
+        }
+
+        // ── 화면 ──
+        Rect PView { get { return Ui.R(78, 46, WW - 78 - 212, WH - 46 - 30); } }
+        Vector2 PToImg(Vector2 m) { var v = PView; return new Vector2((m.x - v.center.x) / pz + pvx, (m.y - v.center.y) / pz + pvy); }
+        Vector2 PToScr(float x, float y) { var v = PView; return new Vector2((x - pvx) * pz + v.center.x, (y - pvy) * pz + v.center.y); }
+
+        void DrawPaint(Event e)
+        {
+            var view = PView;
+            if (pFit)
+            {
+                pz = Mathf.Min((view.width - 24 * K) / paint.W, (view.height - 24 * K) / paint.H);
+                pz = Mathf.Min(pz, 8 * K); pvx = paint.W / 2f; pvy = paint.H / 2f; pFit = false;
+            }
+            if (pAsk) Ui.Blocked = true;
+            else { PaintKeys(e); if (paint == null) return; PaintInput(e, view); }
+
+            // 그림
+            Ui.Fill(view, Ui.Hex("#141416"));
+            if (e.type == EventType.Repaint) PaintBlit(view);
+            if (e.type == EventType.Repaint) PaintLines(view, e);
+            // 선이 삐져나온 곳을 덮어요
+            Ui.Fill(Ui.R(1, 1, WW - 2, 45), Ui.PanelBg);
+            Ui.Fill(Ui.R(1, 46, 77, WH - 47), Ui.PanelBg);
+            Ui.Fill(Ui.R(WW - 212, 46, 211, WH - 47), Ui.PanelBg);
+            Ui.Fill(Ui.R(78, WH - 30, WW - 290, 29), Ui.PanelBg);
+
+            // 위: 제목·되돌리기·저장
+            Ui.Text(Ui.R(16, 0, 260, 46), paintEl == null ? "그림 그리기" : "이미지 그리기·자르기", 14, Ui.Value, TextAnchor.MiddleLeft, true);
+            if (PBtn(WW - 390, 9, 64, 28, "되돌리기", false, paint.CanUndo)) paint.Undo();
+            if (PBtn(WW - 320, 9, 74, 28, "다시 실행", false, paint.CanRedo)) paint.Redo();
+            if (PBtn(WW - 204, 9, 64, 28, "취소", false, true)) { AskClosePaint(); if (paint == null) return; }
+            if (PBtn(WW - 132, 9, 120, 28, paintEl == null ? "이미지로 만들기" : "적용", true, true)) { SavePaint(); if (paint == null) return; }
+
+            // 왼쪽: 도구
+            float ty = 54;
+            PTool(ref ty, PT.Pen, "펜"); PTool(ref ty, PT.Eraser, "지우개");
+            if (paint.HasOriginal) PTool(ref ty, PT.Restore, "되살리기");
+            PTool(ref ty, PT.Cut, "자르기"); PTool(ref ty, PT.Pick, "색 뽑기");
+
+            // 아래: 도움말
+            string tip = ptool == PT.Cut ? (cutPts == null ? (cutShape == "lasso" ? "원하는 모양을 따라 그려 주세요" : "끌어서 모양을 그려 주세요 (Shift: 가로세로 같게)") : "안쪽을 끌면 옮겨져요. 오른쪽에서 남길지 지울지 골라 주세요")
+                : ptool == PT.Restore ? "지운 곳을 원래대로 되살려요" : ptool == PT.Pick ? "그림에서 색을 눌러 뽑아요" : "휠: 확대 · 오른쪽 버튼 끌기: 옮겨 보기 · [ ]: 굵기";
+            Ui.Text(Ui.R(88, WH - 30, WW - 400, 29), tip, 11, Ui.Dim);
+            Ui.Text(Ui.R(WW - 330, WH - 30, 108, 29), paint.W + "×" + paint.H + " · " + Mathf.RoundToInt(pz * 100) + "%", 11, Ui.Dim, TextAnchor.MiddleRight);
+
+            PaintPanel(e);
+            if (pAsk) { Ui.Blocked = false; DrawPaintAsk(e); }
+        }
+
+        bool PBtn(float x, float y, float w, float h, string text, bool accent, bool on)
+        {
+            var r = Ui.R(x, y, w, h);
+            bool hov = on && !Ui.Blocked && Ui.Hover(r);
+            Ui.Box(r, accent ? (hov ? Ui.Hex("#9a70f8") : Ui.Accent) : hov ? Ui.PillHover : Ui.Pill, 6);
+            Ui.Text(r, text, 12, !on ? new Color(1, 1, 1, 0.25f) : accent ? Color.white : Ui.Value, TextAnchor.MiddleCenter, accent);
+            return on && Ui.Click(r);
+        }
+
+        void PTool(ref float y, PT t, string name)
+        {
+            var r = Ui.R(8, y, 62, 32);
+            bool on = ptool == t;
+            Ui.Box(r, on ? Ui.Accent : !Ui.Blocked && Ui.Hover(r) ? Ui.PillHover : Ui.Pill, 7);
+            Ui.Text(r, name, 11.5f, on ? Color.white : Ui.Value, TextAnchor.MiddleCenter, on);
+            if (Ui.Click(r)) { ptool = t; if (t != PT.Cut) cutPts = null; }
+            y += 38;
+        }
+
+        void PaintPanel(Event e)
+        {
+            float x = WW - 200, w = 188, y = 56;
+            if (ptool == PT.Cut)
+            {
+                Ui.Text(Ui.R(x, y, w, 18), "모양", 12, Ui.Label, TextAnchor.MiddleLeft, true);
+                y += 22;
+                var names = new[] { "네모", "rect", "둥근 네모", "round", "동그라미", "circle", "세모", "triangle", "별", "star", "하트", "heart", "자유롭게", "lasso" };
+                for (int i = 0; i < names.Length; i += 2)
+                {
+                    int c = i / 2;
+                    bool wide = names[i + 1] == "lasso";
+                    var r = Ui.R(x + (c % 2) * 96, y + c / 2 * 34, wide ? w : 92, 30);
+                    bool on = cutShape == names[i + 1];
+                    Ui.Box(r, on ? Ui.TabSel : !Ui.Blocked && Ui.Hover(r) ? Ui.PillHover : Ui.Pill, 6, on ? Ui.Accent : (Color?)null, on ? 1 : 0);
+                    Ui.Text(r, names[i], 12, on ? Ui.Value : Ui.Label, TextAnchor.MiddleCenter, on);
+                    if (Ui.Click(r))
+                    {
+                        // 이미 그린 모양이 있으면 같은 자리에서 모양만 바꿔요
+                        if (cutPts != null && !wide && cutShape != "lasso") { var b = CutBox(); cutPts = PaintDoc.Shape(names[i + 1], b.x, b.y, b.width, b.height); }
+                        else cutPts = null;
+                        cutShape = names[i + 1];
+                    }
+                }
+                y += 4 * 34 + 10;
+                bool has = cutPts != null && pDrag != 3;
+                if (PBtn(x, y, w, 32, "안쪽만 남기기", true, has)) { paint.Cut(cutPts, true); cutPts = null; }
+                y += 38;
+                if (PBtn(x, y, w, 32, "안쪽 지우기", false, has)) { paint.Cut(cutPts, false); cutPts = null; }
+                y += 38;
+                if (PBtn(x, y, w, 28, "선택 취소", false, has)) cutPts = null;
+                return;
+            }
+            if (ptool == PT.Eraser || ptool == PT.Restore)
+            {
+                PSlide(e, "es", "크기", x, ref y, w, ref eraseSize, 1, 400, true, "px");
+                PSlide(e, "eh", "또렷함", x, ref y, w, ref eraseHard, 0, 1, false, "%");
+                return;
+            }
+            // 펜: 색
+            var sv = Ui.R(x, y, w, 92);
+            EnsurePaintColorTex();
+            if (e.type == EventType.Repaint)
+            {
+                GUI.DrawTexture(sv, svTex);
+                var p = new Vector2(sv.x + pSat * sv.width, sv.y + (1 - pVal) * sv.height);
+                Ui.Box(new Rect(p.x - 5 * K, p.y - 5 * K, 10 * K, 10 * K), Color.HSVToRGB(pHue, pSat, pVal), 5, Color.white, 1.5f);
+            }
+            PDrag(e, "sv", sv, m => { pSat = Mathf.Clamp01((m.x - sv.x) / sv.width); pVal = 1 - Mathf.Clamp01((m.y - sv.y) / sv.height); });
+            y += 98;
+            var hu = Ui.R(x, y, w, 12);
+            if (e.type == EventType.Repaint)
+            {
+                GUI.DrawTexture(hu, hueTex);
+                Ui.Box(new Rect(hu.x + pHue * hu.width - 3 * K, hu.y - 2 * K, 6 * K, hu.height + 4 * K), Color.HSVToRGB(pHue, 1, 1), 3, Color.white, 1.5f);
+            }
+            PDrag(e, "hue", hu, m => pHue = Mathf.Clamp01((m.x - hu.x) / hu.width));
+            y += 20;
+            // 지금 색 + 최근·고정 색
+            Ui.Box(Ui.R(x, y, 40, 40), Color.HSVToRGB(pHue, pSat, pVal), 7, Ui.PopupBorder, 1);
+            Palette.EnsureLoaded();
+            int n = 0;
+            var seen = new HashSet<string>();
+            foreach (var list in new[] { Palette.PinSolid, Palette.RecentSolid })
+                foreach (var s in list)
+                {
+                    RGBA c;
+                    if (n >= 14 || !Css.TryParseColor(s, out c)) continue;
+                    var col = new Color(c.R, c.G, c.B, 1);
+                    if (!seen.Add(ColorUtility.ToHtmlStringRGB(col))) continue;
+                    var r = Ui.R(x + 48 + n % 7 * 20, y + n / 7 * 21, 17, 18);
+                    Ui.Box(r, col, 4, !Ui.Blocked && Ui.Hover(r) ? Color.white : Ui.PopupBorder, 1);
+                    if (Ui.Click(r)) SetPen(col);
+                    n++;
+                }
+            y += 50;
+            PSlide(e, "ps", "굵기", x, ref y, w, ref penSize, 1, 200, true, "px");
+            PSlide(e, "ph", "또렷함", x, ref y, w, ref penHard, 0, 1, false, "%");
+            PSlide(e, "po", "불투명도", x, ref y, w, ref penOpacity, 0.05f, 1, false, "%");
+        }
+
+        void SetPen(Color c)
+        {
+            float h, s, v;
+            Color.RGBToHSV(c, out h, out s, out v);
+            if (s > 0 && v > 0) pHue = h; // 무채색이면 색상 막대는 그대로
+            pSat = s; pVal = v;
+        }
+
+        void EnsurePaintColorTex()
+        {
+            if (hueTex == null)
+            {
+                hueTex = new Texture2D(128, 1, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
+                for (int i = 0; i < 128; i++) hueTex.SetPixel(i, 0, Color.HSVToRGB(i / 127f, 1, 1));
+                hueTex.Apply(false);
+            }
+            if (svTex == null) svTex = new Texture2D(48, 32, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
+            if (svFor == pHue) return;
+            svFor = pHue;
+            for (int y = 0; y < 32; y++) for (int x = 0; x < 48; x++) svTex.SetPixel(x, y, Color.HSVToRGB(pHue, x / 47f, y / 31f));
+            svTex.Apply(false);
+        }
+
+        void PSlide(Event e, string id, string label, float x, ref float y, float w, ref float val, float min, float max, bool px, string unit)
+        {
+            Ui.Text(Ui.R(x, y, 100, 18), label, 12, Ui.Label);
+            Ui.Text(Ui.R(x + w - 80, y, 80, 18), px ? Mathf.RoundToInt(val) + unit : Mathf.RoundToInt(val * 100) + unit, 12, Ui.Value, TextAnchor.MiddleRight);
+            float t = (val - min) / (max - min);
+            if (px) t = Mathf.Sqrt(t); // 작은 굵기를 세밀하게
+            var bar = Ui.R(x, y + 24, w, 5);
+            Ui.Box(bar, Ui.Pill, 2.5f);
+            if (t > 0.02f) Ui.Box(new Rect(bar.x, bar.y, bar.width * t, bar.height), Ui.Accent, 2.5f);
+            Ui.Box(new Rect(bar.x + bar.width * t - 7 * K, bar.center.y - 7 * K, 14 * K, 14 * K), Color.white, 7);
+            float nv = val; bool hit = false;
+            PDrag(e, id, new Rect(bar.x - 7 * K, bar.y - 8 * K, bar.width + 14 * K, 21 * K), m =>
+            {
+                float k = Mathf.Clamp01((m.x - bar.x) / bar.width);
+                nv = min + (max - min) * (px ? k * k : k);
+                if (px) nv = Mathf.Max(min, Mathf.Round(nv));
+                hit = true;
+            });
+            if (hit) val = nv;
+            y += 42;
+        }
+
+        /// <summary>누르고 끄는 동안 계속 불러줘요 (칸 밖으로 나가도).</summary>
+        void PDrag(Event e, string id, Rect r, Action<Vector2> move)
+        {
+            if (Ui.Blocked) return;
+            if (e.type == EventType.MouseDown && e.button == 0 && r.Contains(e.mousePosition)) { pSlider = id; pDrag = 5; move(e.mousePosition); e.Use(); }
+            else if (pDrag == 5 && pSlider == id && e.type == EventType.MouseDrag) { move(e.mousePosition); e.Use(); }
+        }
+
+        // ── 입력 ──
+        void PaintKeys(Event e)
+        {
+            if (e.type != EventType.KeyDown) return;
+            bool ctrl = e.control || e.command;
+            if (e.keyCode == KeyCode.Escape || Hotkey.Parse(settings.EditorKey).Matches(e))
+            {
+                if (pDrag == 1) { paint.End(); paint.Undo(); pDrag = 0; }
+                else if (cutPts != null) { cutPts = null; pDrag = 0; }
+                else AskClosePaint();
+            }
+            else if (pDrag != 0) { }
+            else if (ctrl && e.keyCode == KeyCode.Z) { if (e.shift) paint.Redo(); else paint.Undo(); }
+            else if (ctrl && e.keyCode == KeyCode.Y) paint.Redo();
+            else if (ctrl && e.keyCode == KeyCode.S) SavePaint();
+            else if (cutPts != null && (e.keyCode == KeyCode.Return || e.keyCode == KeyCode.KeypadEnter)) { paint.Cut(cutPts, true); cutPts = null; }
+            else if (cutPts != null && e.keyCode == KeyCode.Delete) { paint.Cut(cutPts, false); cutPts = null; }
+            else if (e.keyCode == KeyCode.LeftBracket) StepSize(-1);
+            else if (e.keyCode == KeyCode.RightBracket) StepSize(1);
+            else return;
+            e.Use();
+        }
+
+        void StepSize(int d)
+        {
+            if (ptool == PT.Pen) penSize = Mathf.Clamp(penSize + d * Mathf.Max(1, Mathf.Round(penSize * 0.15f)), 1, 200);
+            else eraseSize = Mathf.Clamp(eraseSize + d * Mathf.Max(1, Mathf.Round(eraseSize * 0.15f)), 1, 400);
+        }
+
+        void PaintInput(Event e, Rect view)
+        {
+            var m = e.mousePosition;
+            if (e.rawType == EventType.MouseUp && pDrag != 0)
+            {
+                if (pDrag == 1)
+                {
+                    paint.End();
+                    if (ptool == PT.Pen) Palette.Remember("#" + ColorUtility.ToHtmlStringRGB(Color.HSVToRGB(pHue, pSat, pVal)), false);
+                }
+                else if (pDrag == 3)
+                {
+                    var b = CutBox();
+                    if (cutPts != null && (b.width * pz < 4 || b.height * pz < 4 || cutPts.Count < 6)) cutPts = null; // 그냥 누른 것
+                }
+                pDrag = 0;
+                return;
+            }
+            if (e.type == EventType.ScrollWheel && view.Contains(m))
+            {
+                var at = PToImg(m);
+                pz = Mathf.Clamp(pz * (e.delta.y > 0 ? 1 / 1.15f : 1.15f), 0.05f, 40f);
+                pvx = at.x - (m.x - view.center.x) / pz; pvy = at.y - (m.y - view.center.y) / pz;
+                e.Use();
+                return;
+            }
+            if (e.type == EventType.MouseDown && view.Contains(m) && pDrag == 0)
+            {
+                pLast = pStart = m;
+                var q = PToImg(m);
+                if (e.button != 0) pDrag = 2;
+                else if (ptool == PT.Pick || (e.alt && ptool == PT.Pen))
+                {
+                    int ix = Mathf.FloorToInt(q.x), iy = Mathf.FloorToInt(q.y);
+                    if (ix >= 0 && iy >= 0 && ix < paint.W && iy < paint.H)
+                    {
+                        int i = (iy * paint.W + ix) * 4;
+                        if (paint.Px[i + 3] > 0) { SetPen(new Color32(paint.Px[i], paint.Px[i + 1], paint.Px[i + 2], 255)); ptool = PT.Pen; }
+                    }
+                }
+                else if (ptool == PT.Cut)
+                {
+                    if (cutPts != null && CutBox().Contains(q)) pDrag = 4;
+                    else { cutPts = new List<float> { q.x, q.y }; pDrag = 3; }
+                }
+                else
+                {
+                    var c = Color.HSVToRGB(pHue, pSat, pVal);
+                    bool pen = ptool == PT.Pen;
+                    paint.Begin(pen ? PaintTool.Pen : ptool == PT.Eraser ? PaintTool.Eraser : PaintTool.Restore,
+                        pen ? penSize : eraseSize, pen ? penHard : eraseHard, pen ? penOpacity : 1, new RGBA(c.r, c.g, c.b, 1));
+                    paint.Line(q.x, q.y, q.x, q.y);
+                    pDrag = 1;
+                }
+                e.Use();
+                return;
+            }
+            if (e.type != EventType.MouseDrag || pDrag == 0 || pDrag == 5) return;
+            var a = PToImg(pLast); var n = PToImg(m);
+            if (pDrag == 1) paint.Line(a.x, a.y, n.x, n.y);
+            else if (pDrag == 2) { pvx -= n.x - a.x; pvy -= n.y - a.y; }
+            else if (pDrag == 4 && cutPts != null) for (int i = 0; i < cutPts.Count; i += 2) { cutPts[i] += n.x - a.x; cutPts[i + 1] += n.y - a.y; }
+            else if (pDrag == 3 && cutPts != null)
+            {
+                if (cutShape == "lasso")
+                {
+                    if ((m - pLast).sqrMagnitude < 4) return; // 너무 촘촘하지 않게
+                    cutPts.Add(n.x); cutPts.Add(n.y);
+                }
+                else
+                {
+                    var s = PToImg(pStart);
+                    float dx = n.x - s.x, dy = n.y - s.y;
+                    if (e.shift) { float k = Mathf.Max(Mathf.Abs(dx), Mathf.Abs(dy)); dx = dx < 0 ? -k : k; dy = dy < 0 ? -k : k; }
+                    cutPts = PaintDoc.Shape(cutShape, Mathf.Min(s.x, s.x + dx), Mathf.Min(s.y, s.y + dy), Mathf.Abs(dx), Mathf.Abs(dy));
+                }
+            }
+            pLast = m;
+            e.Use();
+        }
+
+        Rect CutBox()
+        {
+            if (cutPts == null || cutPts.Count < 2) return default(Rect);
+            float x0 = float.MaxValue, y0 = float.MaxValue, x1 = float.MinValue, y1 = float.MinValue;
+            for (int i = 0; i + 1 < cutPts.Count; i += 2)
+            {
+                x0 = Mathf.Min(x0, cutPts[i]); x1 = Mathf.Max(x1, cutPts[i]);
+                y0 = Mathf.Min(y0, cutPts[i + 1]); y1 = Mathf.Max(y1, cutPts[i + 1]);
+            }
+            return Rect.MinMaxRect(x0, y0, x1, y1);
+        }
+
+        // ── 그리기 ──
+        void PaintBlit(Rect view)
+        {
+            if (paintTex == null) { paintTex = new Texture2D(paint.W, paint.H, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp }; paint.MarkAll(); }
+            if (paint.Marked)
+            {
+                paintTex.LoadRawTextureData(paint.Px); // 위쪽 줄부터라 그릴 때 세로를 뒤집어요
+                paintTex.Apply(false);
+                paint.ClearMark();
+            }
+            paintTex.filterMode = pz >= 3 ? FilterMode.Point : FilterMode.Bilinear;
+            var a = PToScr(0, 0); var b = PToScr(paint.W, paint.H);
+            float x0 = Mathf.Max(a.x, view.x), y0 = Mathf.Max(a.y, view.y), x1 = Mathf.Min(b.x, view.xMax), y1 = Mathf.Min(b.y, view.yMax);
+            if (x1 <= x0 || y1 <= y0) return;
+            var r = Rect.MinMaxRect(x0, y0, x1, y1);
+            float w = b.x - a.x, h = b.y - a.y;
+            EnsureChecker();
+            GUI.DrawTextureWithTexCoords(r, checker, new Rect(0, 0, r.width / (10 * K), r.height / (10 * K)));
+            float v0 = (y0 - a.y) / h, v1 = (y1 - a.y) / h;
+            GUI.DrawTextureWithTexCoords(r, paintTex, new Rect((x0 - a.x) / w, v1, (x1 - x0) / w, v0 - v1));
+        }
+
+        void PaintLines(Rect view, Event e)
+        {
+            if (lineMat == null)
+            {
+                var sh = Shader.Find("Hidden/Internal-Colored");
+                if (sh == null) return;
+                lineMat = new Material(sh) { hideFlags = HideFlags.HideAndDontSave };
+                lineMat.SetInt("_SrcBlend", 5); lineMat.SetInt("_DstBlend", 10);
+                lineMat.SetInt("_Cull", 0); lineMat.SetInt("_ZWrite", 0); lineMat.SetInt("_ZTest", 8);
+            }
+            bool brush = !pAsk && (ptool == PT.Pen || ptool == PT.Eraser || ptool == PT.Restore) && (view.Contains(e.mousePosition) || pDrag == 1);
+            if (!brush && cutPts == null) return;
+            GL.PushMatrix();
+            GL.LoadPixelMatrix(0, Screen.width, Screen.height, 0);
+            lineMat.SetPass(0);
+            GL.Begin(GL.LINES);
+            if (cutPts != null && cutPts.Count >= 4)
+                for (int pass = 0; pass < 2; pass++)
+                {
+                    GL.Color(pass == 0 ? new Color(0, 0, 0, 0.75f) : Color.white);
+                    int n = cutPts.Count / 2;
+                    for (int i = 0; i < n; i++)
+                    {
+                        int j = (i + 1) % n;
+                        var o = pass == 0 ? Vector2.one : Vector2.zero;
+                        PLine(view, PToScr(cutPts[i * 2], cutPts[i * 2 + 1]) + o, PToScr(cutPts[j * 2], cutPts[j * 2 + 1]) + o);
+                    }
+                }
+            if (brush)
+            {
+                float rad = Mathf.Max(1.5f, (ptool == PT.Pen ? penSize : eraseSize) * pz / 2f);
+                var c = e.mousePosition;
+                for (int pass = 0; pass < 2; pass++)
+                {
+                    GL.Color(pass == 0 ? new Color(0, 0, 0, 0.7f) : new Color(1, 1, 1, 0.9f));
+                    float r = rad + (pass == 0 ? 1 : 0);
+                    for (int i = 0; i < 48; i++)
+                    {
+                        float a0 = i * Mathf.PI / 24, a1 = (i + 1) * Mathf.PI / 24;
+                        PLine(view, c + new Vector2(Mathf.Cos(a0), Mathf.Sin(a0)) * r, c + new Vector2(Mathf.Cos(a1), Mathf.Sin(a1)) * r);
+                    }
+                }
+            }
+            GL.End();
+            GL.PopMatrix();
+        }
+
+        /// <summary>보기 영역 안쪽 부분만 선으로.</summary>
+        static void PLine(Rect v, Vector2 a, Vector2 b)
+        {
+            float t0 = 0, t1 = 1, dx = b.x - a.x, dy = b.y - a.y;
+            if (!PClip(-dx, a.x - v.xMin, ref t0, ref t1) || !PClip(dx, v.xMax - a.x, ref t0, ref t1)
+                || !PClip(-dy, a.y - v.yMin, ref t0, ref t1) || !PClip(dy, v.yMax - a.y, ref t0, ref t1)) return;
+            GL.Vertex3(a.x + dx * t0, a.y + dy * t0, 0);
+            GL.Vertex3(a.x + dx * t1, a.y + dy * t1, 0);
+        }
+
+        static bool PClip(float p, float q, ref float t0, ref float t1)
+        {
+            if (p == 0) return q >= 0;
+            float r = q / p;
+            if (p < 0) { if (r > t1) return false; if (r > t0) t0 = r; }
+            else { if (r < t0) return false; if (r < t1) t1 = r; }
+            return true;
+        }
+
+        void DrawPaintAsk(Event e)
+        {
+            Ui.Fill(Ui.R(0, 0, WW, WH), new Color(0, 0, 0, 0.45f));
+            float x = WW / 2 - 150, y = WH / 2 - 60;
+            Ui.Box(Ui.R(x, y, 300, 120), Ui.Popup, 10, Ui.PopupBorder, 1);
+            Ui.Text(Ui.R(x + 16, y + 14, 270, 22), "그리던 걸 버릴까요?", 14, Ui.Value, TextAnchor.MiddleLeft, true);
+            Ui.Text(Ui.R(x + 16, y + 38, 270, 18), "적용하지 않은 내용은 사라져요", 12, Ui.Dim);
+            if (PBtn(x + 16, y + 74, 130, 30, "계속 그리기", true, true)) pAsk = false;
+            else if (PBtn(x + 154, y + 74, 130, 30, "버리기", false, true)) ClosePaint();
+            else if (e.type == EventType.KeyDown && e.keyCode == KeyCode.Escape) { pAsk = false; e.Use(); }
+        }
+    }
+}

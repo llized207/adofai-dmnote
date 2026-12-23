@@ -539,3 +539,44 @@ HID 장치 (얼불춤에선 못 읽어요)	HID device (not readable in ADOFAI)	H
 영상 화질 줄이는 중… {0}초	Reducing video quality… {0}s	正在降低视频画质… {0}秒	動画の画質を変換中… {0}秒
 이미 충분히 작은 영상이에요	This video is already small enough	视频已经足够小	すでに十分小さい動画です
 지금 영상: {0}×{1} · {2}	Current video: {0}×{1} · {2}	当前视频：{0}×{1} · {2}	現在の動画: {0}×{1} · {2}
+그림 그리기	Draw a picture	画图	絵を描く
+그리기·자르기	Draw / cut	绘制/裁剪	描画・切り抜き
+이미지 그리기·자르기	Draw on / cut image	绘制/裁剪图片	画像の描画・切り抜き
+이미지를 열 수 없어요	Can't open the image	无法打开图片	画像を開けません
+움직이는 이미지는 지금 첫 장면만 남아요	Only the first frame of an animated image is kept	动态图片只会保留第一帧	動く画像は最初のフレームだけが残ります
+빈 그림이에요. 먼저 그려 주세요	The picture is empty. Draw something first	图片是空的，请先画点什么	絵が空です。先に描いてください
+그린 그림을 스프라이트로 만들었어요	Your drawing is now a sprite	已将画作制成精灵图	描いた絵をスプライトにしました
+고치던 스프라이트가 없어졌어요	The sprite you were editing is gone	正在编辑的精灵图已不存在	編集中のスプライトがなくなりました
+이미지를 고쳤어요 (Ctrl+Z로 되돌리기)	Image updated (Ctrl+Z to undo)	图片已更新（Ctrl+Z 撤销）	画像を更新しました（Ctrl+Zで元に戻す）
+다시 실행	Redo	重做	やり直す
+이미지로 만들기	Make image	生成图片	画像にする
+펜	Pen	画笔	ペン
+지우개	Eraser	橡皮擦	消しゴム
+되살리기	Restore	恢复	復元
+자르기	Cut	裁剪	切り抜き
+색 뽑기	Pick color	取色	色を取得
+원하는 모양을 따라 그려 주세요	Trace the shape you want	请描出想要的形状	好きな形をなぞってください
+끌어서 모양을 그려 주세요 (Shift: 가로세로 같게)	Drag to draw the shape (Shift: equal sides)	拖动绘制形状（Shift：等宽高）	ドラッグして形を描いてください（Shift：縦横同じ）
+안쪽을 끌면 옮겨져요. 오른쪽에서 남길지 지울지 골라 주세요	Drag inside to move it. Choose keep or erase on the right	拖动内部可移动。请在右侧选择保留或擦除	内側をドラッグで移動。右側で残すか消すか選んでください
+지운 곳을 원래대로 되살려요	Brings back what you erased	恢复擦除的部分	消した部分を元に戻します
+그림에서 색을 눌러 뽑아요	Click the picture to pick a color	点击图片取色	絵をクリックして色を取得します
+휠: 확대 · 오른쪽 버튼 끌기: 옮겨 보기 · [ ]: 굵기	Wheel: zoom · Right-drag: pan · [ ]: size	滚轮：缩放 · 右键拖动：平移 · [ ]：粗细	ホイール：拡大 · 右ドラッグ：移動 · [ ]：太さ
+모양	Shape	形状	形
+네모	Square	矩形	四角
+둥근 네모	Rounded	圆角矩形	角丸四角
+동그라미	Circle	圆形	丸
+세모	Triangle	三角形	三角
+별	Star	星形	星
+하트	Heart	心形	ハート
+자유롭게	Freehand	自由绘制	フリーハンド
+안쪽만 남기기	Keep inside	只保留内部	内側だけ残す
+안쪽 지우기	Erase inside	擦除内部	内側を消す
+선택 취소	Deselect	取消选择	選択解除
+또렷함	Hardness	硬度	硬さ
+굵기	Thickness	粗细	太さ
+그리던 걸 버릴까요?	Discard your drawing?	要放弃正在画的内容吗？	描いた内容を破棄しますか？
+적용하지 않은 내용은 사라져요	Unapplied changes will be lost	未应用的内容将丢失	適用していない内容は失われます
+계속 그리기	Keep drawing	继续绘制	描き続ける
+버리기	Discard	放弃	破棄
+되돌리기	Undo	撤销	元に戻す
+적용	Apply	应用	適用

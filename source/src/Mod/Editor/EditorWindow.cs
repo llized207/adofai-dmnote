@@ -114,6 +114,7 @@ namespace DMNoteKeyViewer
         void CloseNow(bool reopenSettings)
         {
             if (cpPicking) { ScreenPicker.Cancel(); cpPicking = false; }
+            ClosePaint();
             CancelCapture();
             CancelEdit();
             pop = Pop.None;
@@ -170,6 +171,17 @@ namespace DMNoteKeyViewer
             VideoTick();
             if (selKind < 0) { fontPage = false; if (sub != SubPop.None) sub = SubPop.None; }
             if (fontPage || sub != SubPop.None) layerPage = false;
+            if (paint != null)
+            {
+                // 그림판이 열려 있으면 편집 창 자리를 통째로 써요
+                Ui.Blocked = false;
+                Ui.Fill(new Rect(0, 0, Screen.width, Screen.height), new Color(0, 0, 0, 0.55f));
+                Ui.Box(Ui.R(0, 0, WW, WH), Ui.CanvasBg, 10, Ui.Hex("#2a2a2c"), 1);
+                DrawPaint(e);
+                DrawToast();
+                if (e.isMouse || e.type == EventType.ScrollWheel) e.Use();
+                return;
+            }
             PollScreenPicker();
             HandleKeys(e);
             PreEdit(e);
@@ -840,6 +852,7 @@ namespace DMNoteKeyViewer
             if (IsOpen) { IsOpen = false; InputBlock.SetOpen(false); }
             DestroyPickerTextures();
             DestroyPreviewTextures();
+            DestroyPaint();
             if (Instance == this) Instance = null;
         }
     }

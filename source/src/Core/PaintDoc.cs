@@ -1,0 +1,387 @@
+// ADOFAI KeyViewer (얼불춤 UMM 모드) - Copyright (C) 2026 라이즈 llized
+// SPDX-License-Identifier: GPL-3.0-only
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.IO.Compression;
+
+namespace DMNoteKeyViewer.Core
+{
+    public enum PaintTool { Pen, Eraser, Restore }
+
+    /// <summary>그림판 문서: 이미지 한 장 (straight RGBA, 위쪽 줄부터) + 붓·지우개·모양 자르기 + 되돌리기.</summary>
+    public sealed class PaintDoc
+    {
+        public readonly int W, H;
+        public readonly byte[] Px;
+        readonly byte[] orig;
+        public bool Dirty { get; private set; }
+
+        // 아직 화면 텍스처에 안 올린 영역 (x1,y1은 바깥)
+        public int DX0, DY0, DX1, DY1;
+
+        public PaintDoc(int w, int h, byte[] rgba)
+        {
+            W = w; H = h;
+            Px = rgba != null ? (byte[])rgba.Clone() : new byte[w * h * 4];
+            orig = rgba != null ? (byte[])rgba.Clone() : null;
+            MarkAll();
+        }
+
+        public bool HasOriginal { get { return orig != null; } }
+
+        public void MarkAll() { DX0 = DY0 = 0; DX1 = W; DY1 = H; }
+        public void ClearMark() { DX0 = W; DY0 = H; DX1 = DY1 = 0; }
+        public bool Marked { get { return DX1 > DX0 && DY1 > DY0; } }
+        void Mark(int x0, int y0, int x1, int y1)
+        {
+            if (x0 < DX0) DX0 = x0; if (y0 < DY0) DY0 = y0;
+            if (x1 > DX1) DX1 = x1; if (y1 > DY1) DY1 = y1;
+        }
+
+        // ── 되돌리기: 바뀐 네모만 저장 ──
+        sealed class Patch { public int X, Y, W, H; public byte[] Data; }
+        readonly List<Patch> undo = new List<Patch>(), redo = new List<Patch>();
+        const long MaxUndoBytes = 160L * 1024 * 1024;
+
+        public bool CanUndo { get { return undo.Count > 0 && !InStroke; } }
+        public bool CanRedo { get { return redo.Count > 0 && !InStroke; } }
+
+        Patch Grab(byte[] from, int x0, int y0, int x1, int y1)
+        {
+            var p = new Patch { X = x0, Y = y0, W = x1 - x0, H = y1 - y0 };
+            p.Data = new byte[p.W * p.H * 4];
+            for (int y = 0; y < p.H; y++) Buffer.BlockCopy(from, ((y0 + y) * W + x0) * 4, p.Data, y * p.W * 4, p.W * 4);
+            return p;
+        }
+
+        void Push(Patch p)
+        {
+            undo.Add(p);
+            redo.Clear();
+            long n = 0;
+            for (int i = undo.Count - 1; i >= 0; i--)
+            {
+                n += undo[i].Data.Length;
+                if (n > MaxUndoBytes && i < undo.Count - 1) { undo.RemoveRange(0, i + 1); break; }
+            }
+            Dirty = true;
+        }
+
+        void Swap(List<Patch> from, List<Patch> to)
+        {
+            if (from.Count == 0 || InStroke) return;
+            var p = from[from.Count - 1]; from.RemoveAt(from.Count - 1);
+            to.Add(Grab(Px, p.X, p.Y, p.X + p.W, p.Y + p.H));
+            for (int y = 0; y < p.H; y++)
+            {
+                Buffer.BlockCopy(p.Data, y * p.W * 4, Px, ((p.Y + y) * W + p.X) * 4, p.W * 4);
+                if (before != null) Buffer.BlockCopy(p.Data, y * p.W * 4, before, ((p.Y + y) * W + p.X) * 4, p.W * 4); // 다음 획의 바탕도 같이
+            }
+            Mark(p.X, p.Y, p.X + p.W, p.Y + p.H);
+        }
+
+        public void Undo() { Swap(undo, redo); }
+        public void Redo() { Swap(redo, undo); }
+
+        // ── 붓 ── 한 획 안에서는 겹쳐 칠해도 진해지지 않게, 획 시작 때 그림 + 획 덮임으로 매번 다시 계산해요
+        byte[] before, mask;
+        int sx0, sy0, sx1, sy1; // 이 획이 닿은 영역
+        PaintTool tool; float radius, hard, opacity, cr, cg, cb;
+        public bool InStroke { get; private set; }
+
+        public void Begin(PaintTool t, float size, float hardness, float op, RGBA color)
+        {
+            if (InStroke) End();
+            tool = t; radius = Math.Max(0.5f, size / 2f); hard = Math.Max(0, Math.Min(1, hardness));
+            opacity = Math.Max(0, Math.Min(1, op)); cr = color.R * 255f; cg = color.G * 255f; cb = color.B * 255f;
+            if (before == null) { before = new byte[Px.Length]; mask = new byte[W * H]; Buffer.BlockCopy(Px, 0, before, 0, Px.Length); }
+            sx0 = W; sy0 = H; sx1 = sy1 = 0;
+            InStroke = true;
+        }
+
+        /// <summary>(x0,y0)→(x1,y1) 구간을 칠해요. 이미지 px.</summary>
+        public void Line(float x0, float y0, float x1, float y1)
+        {
+            if (!InStroke) return;
+            float ext = radius + 1;
+            int bx0 = Math.Max(0, (int)Math.Floor(Math.Min(x0, x1) - ext)), by0 = Math.Max(0, (int)Math.Floor(Math.Min(y0, y1) - ext));
+            int bx1 = Math.Min(W, (int)Math.Ceiling(Math.Max(x0, x1) + ext)), by1 = Math.Min(H, (int)Math.Ceiling(Math.Max(y0, y1) + ext));
+            if (bx1 <= bx0 || by1 <= by0) return;
+            float vx = x1 - x0, vy = y1 - y0, len2 = vx * vx + vy * vy;
+            float soft = Math.Max(1f, radius * (1 - hard)); // 가장자리에서 옅어지는 폭 (최소 1px = 매끈하게)
+            float inner = radius + 0.5f - soft, outer = radius + 0.5f, outer2 = outer * outer;
+            float solid2 = inner > 0 ? inner * inner : -1;
+            bool curve = soft > 1.01f;
+            for (int y = by0; y < by1; y++)
+            {
+                float py = y + 0.5f - y0;
+                for (int x = bx0, m = y * W + bx0; x < bx1; x++, m++)
+                {
+                    if (mask[m] == 255) continue;
+                    float px = x + 0.5f - x0;
+                    float t = len2 > 0 ? (px * vx + py * vy) / len2 : 0;
+                    if (t < 0) t = 0; else if (t > 1) t = 1;
+                    float dx = px - vx * t, dy = py - vy * t, d2 = dx * dx + dy * dy;
+                    if (d2 >= outer2) continue;
+                    float c;
+                    if (d2 <= solid2) c = 1;
+                    else
+                    {
+                        c = (outer - (float)Math.Sqrt(d2)) / soft;
+                        if (c > 1) c = 1; else if (c < 0) c = 0;
+                        if (curve) c = c * c * (3 - 2 * c);
+                    }
+                    int v = (int)(c * 255 + 0.5f);
+                    if (v <= mask[m]) continue;
+                    mask[m] = (byte)v;
+                    Blend(m, v / 255f * opacity);
+                }
+            }
+            if (bx0 < sx0) sx0 = bx0; if (by0 < sy0) sy0 = by0;
+            if (bx1 > sx1) sx1 = bx1; if (by1 > sy1) sy1 = by1;
+            Mark(bx0, by0, bx1, by1);
+        }
+
+        void Blend(int m, float k)
+        {
+            int i = m * 4;
+            float ab = before[i + 3] / 255f;
+            if (tool == PaintTool.Eraser) { Px[i + 3] = B(ab * (1 - k) * 255f); return; }
+            float r, g, b, a;
+            if (tool == PaintTool.Pen)
+            {
+                a = k + ab * (1 - k);
+                if (a <= 0) return;
+                float wb = ab * (1 - k);
+                r = (cr * k + before[i] * wb) / a; g = (cg * k + before[i + 1] * wb) / a; b = (cb * k + before[i + 2] * wb) / a;
+            }
+            else
+            {
+                if (orig == null) return;
+                float ao = orig[i + 3] / 255f;
+                a = ab + (ao - ab) * k;
+                float w0 = ab * (1 - k), w1 = ao * k;
+                if (a <= 0) { r = orig[i]; g = orig[i + 1]; b = orig[i + 2]; }
+                else { r = (before[i] * w0 + orig[i] * w1) / a; g = (before[i + 1] * w0 + orig[i + 1] * w1) / a; b = (before[i + 2] * w0 + orig[i + 2] * w1) / a; }
+            }
+            Px[i] = B(r); Px[i + 1] = B(g); Px[i + 2] = B(b); Px[i + 3] = B(a * 255f);
+        }
+
+        static byte B(float v) { return v <= 0 ? (byte)0 : v >= 255 ? (byte)255 : (byte)(v + 0.5f); }
+
+        public void End()
+        {
+            if (!InStroke) return;
+            InStroke = false;
+            if (sx1 <= sx0 || sy1 <= sy0) return;
+            Push(Grab(before, sx0, sy0, sx1, sy1));
+            for (int y = sy0; y < sy1; y++)
+            {
+                Array.Clear(mask, y * W + sx0, sx1 - sx0);
+                Buffer.BlockCopy(Px, (y * W + sx0) * 4, before, (y * W + sx0) * 4, (sx1 - sx0) * 4);
+            }
+        }
+
+        /// <summary>before는 지금 그림의 사본이어야 해요. 붓이 아닌 것으로 바꿨으면 다음 획 때 새로 떠요.</summary>
+        void ForgetCopy() { before = null; mask = null; }
+
+        // ── 모양 자르기 ──
+        /// <summary>다각형 안쪽만 남기거나 (keep) 안쪽을 지워요. 가장자리는 매끈하게.</summary>
+        public void Cut(List<float> pts, bool keep)
+        {
+            if (InStroke) End();
+            if (pts == null || pts.Count < 6) return;
+            var cov = Cover(pts);
+            int x0 = W, y0 = H, x1 = 0, y1 = 0;
+            for (int y = 0; y < H; y++)
+                for (int x = 0; x < W; x++)
+                {
+                    int m = y * W + x;
+                    float k = keep ? cov[m] : 1 - cov[m];
+                    if (k >= 1 || Px[m * 4 + 3] == 0) { cov[m] = 1; continue; }
+                    cov[m] = k;
+                    if (x < x0) x0 = x; if (x >= x1) x1 = x + 1;
+                    if (y < y0) y0 = y; if (y >= y1) y1 = y + 1;
+                }
+            if (x1 <= x0) return; // 바뀌는 게 없음
+            Push(Grab(Px, x0, y0, x1, y1));
+            for (int y = y0; y < y1; y++)
+                for (int x = x0; x < x1; x++)
+                {
+                    int m = y * W + x;
+                    if (cov[m] < 1) Px[m * 4 + 3] = B(Px[m * 4 + 3] * cov[m]);
+                }
+            Mark(x0, y0, x1, y1);
+            ForgetCopy();
+        }
+
+        /// <summary>픽셀마다 다각형이 덮는 비율 (세로 4줄 × 가로는 정확히). 겹쳐 그린 부분도 안쪽이에요 (nonzero).</summary>
+        float[] Cover(List<float> p)
+        {
+            const int Sub = 4;
+            var cov = new float[W * H];
+            int n = p.Count / 2;
+            var xs = new List<KeyValuePair<float, int>>();
+            for (int sy = 0; sy < H * Sub; sy++)
+            {
+                float y = (sy + 0.5f) / Sub;
+                xs.Clear();
+                for (int i = 0; i < n; i++)
+                {
+                    int j = (i + 1) % n;
+                    float ya = p[i * 2 + 1], yb = p[j * 2 + 1];
+                    if ((ya <= y) == (yb <= y)) continue;
+                    float xa = p[i * 2], xb = p[j * 2];
+                    xs.Add(new KeyValuePair<float, int>(xa + (xb - xa) * (y - ya) / (yb - ya), yb > ya ? 1 : -1));
+                }
+                if (xs.Count < 2) continue;
+                xs.Sort((a, b) => a.Key.CompareTo(b.Key));
+                int wind = 0, row = sy / Sub * W;
+                for (int i = 0; i + 1 < xs.Count; i++)
+                {
+                    wind += xs[i].Value;
+                    if (wind == 0) continue;
+                    float a = Math.Max(0, xs[i].Key), b = Math.Min(W, xs[i + 1].Key);
+                    if (b <= a) continue;
+                    int ia = (int)a, ib = Math.Min(W - 1, (int)b);
+                    if (ia == ib) { cov[row + ia] += (b - a) / Sub; continue; }
+                    cov[row + ia] += (ia + 1 - a) / Sub;
+                    for (int x = ia + 1; x < ib; x++) cov[row + x] += 1f / Sub;
+                    cov[row + ib] += (b - ib) / Sub;
+                }
+            }
+            for (int i = 0; i < cov.Length; i++) if (cov[i] > 0.999f) cov[i] = 1;
+            return cov;
+        }
+
+        /// <summary>상자에 꽉 차는 모양의 점들 (이미지 px). 이름: rect, round, circle, triangle, star, heart.</summary>
+        public static List<float> Shape(string name, float x, float y, float w, float h)
+        {
+            var u = new List<float>();
+            switch (name)
+            {
+                case "round":
+                    {
+                        float r = Math.Min(w, h) * 0.2f, rx = w > 0 ? r / w : 0, ry = h > 0 ? r / h : 0;
+                        for (int c = 0; c < 4; c++)
+                            for (int i = 0; i <= 12; i++)
+                            {
+                                double a = Math.PI * (1 + c * 0.5 + i / 24.0);
+                                float ox = c == 0 || c == 3 ? rx : 1 - rx, oy = c < 2 ? ry : 1 - ry;
+                                u.Add(ox + rx * (float)Math.Cos(a)); u.Add(oy + ry * (float)Math.Sin(a));
+                            }
+                        break;
+                    }
+                case "circle":
+                    for (int i = 0; i < 128; i++) { double a = Math.PI * i / 64; u.Add(0.5f + 0.5f * (float)Math.Cos(a)); u.Add(0.5f + 0.5f * (float)Math.Sin(a)); }
+                    break;
+                case "triangle": u.AddRange(new[] { 0.5f, 0, 1, 1, 0, 1 }); break;
+                case "star":
+                case "heart":
+                    for (int i = 0; i < (name == "star" ? 10 : 128); i++)
+                    {
+                        if (name == "star") { double a = Math.PI * i / 5 - Math.PI / 2, r = i % 2 == 0 ? 1 : 0.42; u.Add((float)(Math.Cos(a) * r)); u.Add((float)(Math.Sin(a) * r)); }
+                        else { double t = Math.PI * i / 64, s = Math.Sin(t); u.Add((float)(16 * s * s * s)); u.Add((float)-(13 * Math.Cos(t) - 5 * Math.Cos(2 * t) - 2 * Math.Cos(3 * t) - Math.Cos(4 * t))); }
+                    }
+                    float x0 = float.MaxValue, y0 = float.MaxValue, x1 = float.MinValue, y1 = float.MinValue;
+                    for (int i = 0; i < u.Count; i += 2) { x0 = Math.Min(x0, u[i]); x1 = Math.Max(x1, u[i]); y0 = Math.Min(y0, u[i + 1]); y1 = Math.Max(y1, u[i + 1]); }
+                    for (int i = 0; i < u.Count; i += 2) { u[i] = (u[i] - x0) / (x1 - x0); u[i + 1] = (u[i + 1] - y0) / (y1 - y0); }
+                    break;
+                default: u.AddRange(new float[] { 0, 0, 1, 0, 1, 1, 0, 1 }); break;
+            }
+            for (int i = 0; i < u.Count; i += 2) { u[i] = x + u[i] * w; u[i + 1] = y + u[i + 1] * h; }
+            return u;
+        }
+
+        // ── 마무리 ──
+        /// <summary>보이는 픽셀이 있는 네모. 다 비었으면 false.</summary>
+        public bool Bounds(out int x0, out int y0, out int x1, out int y1)
+        {
+            x0 = W; y0 = H; x1 = 0; y1 = 0;
+            for (int y = 0; y < H; y++)
+                for (int x = 0, i = y * W * 4 + 3; x < W; x++, i += 4)
+                    if (Px[i] != 0) { if (x < x0) x0 = x; if (x >= x1) x1 = x + 1; if (y < y0) y0 = y; y1 = y + 1; }
+            return x1 > x0;
+        }
+
+        /// <summary>네모 부분만 PNG로.</summary>
+        public byte[] Encode(int x0, int y0, int x1, int y1)
+        {
+            int w = x1 - x0, h = y1 - y0, stride = w * 4;
+            var raw = new byte[(stride + 1) * h];
+            var prev = new byte[stride]; var cur = new byte[stride];
+            var tries = new[] { new byte[stride], new byte[stride], new byte[stride] };
+            var kinds = new byte[] { 1, 2, 4 };
+            for (int y = 0; y < h; y++)
+            {
+                Buffer.BlockCopy(Px, ((y0 + y) * W + x0) * 4, cur, 0, stride);
+                for (int i = 3; i < stride; i += 4) if (cur[i] == 0) cur[i - 3] = cur[i - 2] = cur[i - 1] = 0; // 지운 곳의 색은 남기지 않아요 (용량)
+                int best = 0; long bestSum = long.MaxValue;
+                for (int k = 0; k < 3; k++)
+                {
+                    var o = tries[k]; long sum = 0;
+                    for (int i = 0; i < stride; i++)
+                    {
+                        int a = i >= 4 ? cur[i - 4] : 0, b = prev[i], p;
+                        if (k == 0) p = a;
+                        else if (k == 1) p = b;
+                        else
+                        {
+                            int c = i >= 4 ? prev[i - 4] : 0, pa = Math.Abs(b - c), pb = Math.Abs(a - c), pc = Math.Abs(a + b - 2 * c);
+                            p = pa <= pb && pa <= pc ? a : pb <= pc ? b : c;
+                        }
+                        byte v = (byte)(cur[i] - p);
+                        o[i] = v;
+                        sum += v < 128 ? v : 256 - v;
+                    }
+                    if (sum < bestSum) { bestSum = sum; best = k; }
+                }
+                int at = y * (stride + 1);
+                raw[at] = kinds[best];
+                Buffer.BlockCopy(tries[best], 0, raw, at + 1, stride);
+                var t = prev; prev = cur; cur = t;
+            }
+            var ms = new MemoryStream();
+            ms.Write(new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A }, 0, 8);
+            var hd = new byte[13];
+            Put(hd, 0, w); Put(hd, 4, h); hd[8] = 8; hd[9] = 6;
+            Chunk(ms, "IHDR", hd, 13);
+            var z = new MemoryStream();
+            z.WriteByte(0x78); z.WriteByte(0x9C);
+            using (var ds = new DeflateStream(z, CompressionMode.Compress, true)) ds.Write(raw, 0, raw.Length);
+            uint s1 = 1, s2 = 0;
+            for (int i = 0; i < raw.Length;)
+            {
+                int end = Math.Min(raw.Length, i + 5000);
+                for (; i < end; i++) { s1 += raw[i]; s2 += s1; }
+                s1 %= 65521; s2 %= 65521;
+            }
+            var ad = new byte[4]; Put(ad, 0, (int)(s2 << 16 | s1)); z.Write(ad, 0, 4);
+            Chunk(ms, "IDAT", z.GetBuffer(), (int)z.Length);
+            Chunk(ms, "IEND", ad, 0);
+            return ms.ToArray();
+        }
+
+        static void Put(byte[] b, int at, int v) { b[at] = (byte)(v >> 24); b[at + 1] = (byte)(v >> 16); b[at + 2] = (byte)(v >> 8); b[at + 3] = (byte)v; }
+
+        static uint[] crcTable;
+        static void Chunk(Stream s, string type, byte[] d, int n)
+        {
+            if (crcTable == null)
+            {
+                var t = new uint[256];
+                for (uint i = 0; i < 256; i++) { uint c = i; for (int k = 0; k < 8; k++) c = (c & 1) != 0 ? 0xEDB88320u ^ (c >> 1) : c >> 1; t[i] = c; }
+                crcTable = t;
+            }
+            var b = new byte[4];
+            Put(b, 0, n); s.Write(b, 0, 4);
+            uint crc = 0xFFFFFFFF;
+            for (int i = 0; i < 4; i++) { b[i] = (byte)type[i]; crc = crcTable[(crc ^ b[i]) & 255] ^ (crc >> 8); }
+            s.Write(b, 0, 4);
+            for (int i = 0; i < n; i++) crc = crcTable[(crc ^ d[i]) & 255] ^ (crc >> 8);
+            s.Write(d, 0, n);
+            Put(b, 0, (int)(crc ^ 0xFFFFFFFF)); s.Write(b, 0, 4);
+        }
+    }
+}

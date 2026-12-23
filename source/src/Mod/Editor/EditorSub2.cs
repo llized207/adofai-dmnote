@@ -346,6 +346,10 @@ namespace DMNoteKeyViewer
                     Changed();
                 }
             }
+            var pe = Ui.R(x + 10 + cw - 74, y + 58, 70, 18);
+            Ui.Box(pe, Ui.Hover(pe) ? Ui.Accent : new Color(0, 0, 0, 0.65f), 5);
+            Ui.Text(pe, "그리기·자르기", 10, Color.white, TextAnchor.MiddleCenter, true);
+            if (Ui.Click(pe)) { CommitEditIfAny(); OpenPaint(el, spritePose); return; }
             if (Ui.Click(pv))
             {
                 int kind = selKind, index = selIndex, pi = spritePose;

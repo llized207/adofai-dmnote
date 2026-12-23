@@ -446,7 +446,7 @@ namespace DMNoteKeyViewer
                     }
                 case 4: // 추가
                     {
-                        var opts = Opts("키 추가", "key", "KPS 칸 추가", "stat", "그래프 추가", "graph", "노브 추가", "knob", "커서 트래커 추가", "cursor", "스프라이트 추가 (이미지 고르기)", "sprite", "캠 추가", "cam", "영상 추가 (파일 고르기)", "video");
+                        var opts = Opts("키 추가", "key", "KPS 칸 추가", "stat", "그래프 추가", "graph", "노브 추가", "knob", "커서 트래커 추가", "cursor", "스프라이트 추가 (이미지 고르기)", "sprite", "그림 그리기", "draw", "캠 추가", "cam", "영상 추가 (파일 고르기)", "video");
                         float h = (opts.Count * 28 + 8) * K, w = 230 * K;
                         float cx = viewX + canvasRect.width / 2 / Z, cy = viewY + (BarY - TitleH) * K / 2 / Z;
                         OpenDropdown(new Rect(r.x, r.y - h - 4 * K, w, h), opts, v =>
@@ -455,6 +455,7 @@ namespace DMNoteKeyViewer
                             else if (v == "stat") AddStat(cx, cy);
                             else if (v == "cam") AddCam(cx, cy);
                             else if (v == "video") AddVideo(cx, cy);
+                            else if (v == "draw") OpenPaintNew(cx, cy);
                             else if (v == "graph") AddGraph(cx, cy);
                             else if (v == "knob") AddKnob(cx, cy);
                             else if (v == "cursor") AddCursor(cx, cy);
@@ -543,9 +544,12 @@ namespace DMNoteKeyViewer
         void AddSprite(float cx, float cy)
         {
             PickImageFile((reference, iw, ih) =>
-            {
+                AddSpriteWith(reference, iw, ih, cx, cy, 100, iw > 0 ? Mathf.Round(100f * ih / iw) : 100, "스프라이트를 추가했어요"));
+        }
+
+        void AddSpriteWith(string reference, int iw, int ih, float cx, float cy, float w, float h, string msg)
+        {
                 var list = EnsureArr("spritePositions");
-                float w = 100, h = iw > 0 ? Mathf.Round(100f * ih / iw) : 100;
                 float maxZ = 0;
                 foreach (var L in Layers()) maxZ = Mathf.Max(maxZ, L.Z);
                 list.Add(new Dictionary<string, object>
@@ -564,8 +568,7 @@ namespace DMNoteKeyViewer
                 SelectSingle(2, list.Count - 1);
                 panelOpen = true; layerPage = false;
                 Changed(false);
-                Toast("스프라이트를 추가했어요");
-            });
+                Toast(msg);
         }
 
         // ── 정렬·분배 (여러 개 선택) ──

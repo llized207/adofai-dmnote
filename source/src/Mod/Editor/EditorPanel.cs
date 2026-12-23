@@ -625,6 +625,7 @@ namespace DMNoteKeyViewer
             cards.Add(a);
             var b = new CardDef();
             b.Rows.Add(SubBtn("이미지·포즈", SubPop.Sprite));
+            b.Rows.Add(new Row { Kind = RK.Button, Label = "그리기·자르기", Suffix = "열기", Click = () => OpenPaint(el, sub == SubPop.Sprite ? spritePose : -1) });
             cards.Add(b);
             // 이미지 보정
             var c = new CardDef();

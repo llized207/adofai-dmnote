@@ -456,23 +456,39 @@ namespace DMNoteKeyViewer.Core
             return Videos.TryGetValue(reference.Substring(VideoPrefix.Length), out r) ? r : null;
         }
 
-        /// <summary>파일로 쓸 내용: 아무 요소도 안 쓰는 영상은 빼요 (메모리에는 남겨서 되돌리기가 돼요).</summary>
+        /// <summary>그림판으로 만든 이미지 id 머리. 다시 고칠 때마다 새로 생겨서, 안 쓰게 된 건 저장할 때 빼요.</summary>
+        public const string PaintIdPrefix = "image-paint-";
+
+        /// <summary>파일로 쓸 내용: 아무 요소도 안 쓰는 영상·그림판 이미지는 빼요 (메모리에는 남겨서 되돌리기가 돼요).</summary>
         public static Dictionary<string, object> ForSave(Dictionary<string, object> root)
         {
             var vids = J.Arr(root, "embeddedLocalVideos");
-            if (vids == null) return root;
+            var imgs = J.Arr(root, "embeddedLocalImages");
+            bool paint = imgs != null && imgs.Exists(o => IsPaint(o));
+            if (vids == null && !paint) return root;
             var used = new HashSet<string>();
-            var cams = J.Obj(root, "camPositions");
-            if (cams != null)
-                foreach (var v in cams.Values)
-                {
-                    var l = v as List<object>;
-                    if (l != null) foreach (var o in l) { var s = J.Str(o, "videoPath"); if (s != null) used.Add(s); }
-                }
-            var keep = vids.FindAll(o => used.Contains(VideoPrefix + J.Str(o, "videoId")));
+            foreach (var kv in root)
+                if (!kv.Key.StartsWith("embeddedLocal", StringComparison.Ordinal)) CollectRefs(kv.Value, used);
             var copy = new Dictionary<string, object>(root);
-            if (keep.Count > 0) copy["embeddedLocalVideos"] = keep; else copy.Remove("embeddedLocalVideos");
+            if (vids != null)
+            {
+                var keep = vids.FindAll(o => used.Contains(VideoPrefix + J.Str(o, "videoId")));
+                if (keep.Count > 0) copy["embeddedLocalVideos"] = keep; else copy.Remove("embeddedLocalVideos");
+            }
+            if (paint) copy["embeddedLocalImages"] = imgs.FindAll(o => !IsPaint(o) || used.Contains(ImagePrefix + J.Str(o, "imageId")));
             return copy;
+        }
+
+        static bool IsPaint(object o) { string id = J.Str(o, "imageId"); return id != null && id.StartsWith(PaintIdPrefix, StringComparison.Ordinal); }
+
+        static void CollectRefs(object v, HashSet<string> into)
+        {
+            var s = v as string;
+            if (s != null) { if (s.StartsWith(ImagePrefix, StringComparison.Ordinal) || s.StartsWith(VideoPrefix, StringComparison.Ordinal)) into.Add(s); return; }
+            var d = v as Dictionary<string, object>;
+            if (d != null) { foreach (var x in d.Values) CollectRefs(x, into); return; }
+            var l = v as List<object>;
+            if (l != null) foreach (var x in l) CollectRefs(x, into);
         }
 
         public EmbeddedResource ResolveSound(string reference)
