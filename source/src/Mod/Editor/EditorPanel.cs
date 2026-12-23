@@ -625,6 +625,17 @@ namespace DMNoteKeyViewer
             var b = new CardDef();
             b.Rows.Add(SubBtn("이미지·포즈", SubPop.Sprite));
             cards.Add(b);
+            // 이미지 보정
+            var c = new CardDef();
+            c.Rows.Add(Num("irad", "라운딩", "imageRadius", 0, "px", el, 0, 1000));
+            c.Rows.Add(Num("ibri", "밝기", "imageBrightness", 100, "%", el, 0, 200));
+            c.Rows.Add(Num("icon", "대비", "imageContrast", 100, "%", el, 0, 200));
+            c.Rows.Add(Num("isat", "채도", "imageSaturation", 100, "%", el, 0, 200));
+            c.Rows.Add(Num("ihue", "색조", "imageHue", 0, "°", el, -180, 180));
+            c.Rows.Add(Num("iopa", "불투명도", "imageOpacity", 100, "%", el, 0, 100));
+            c.Rows.Add(Tog("좌우 반전", "imageFlipX", false, el));
+            c.Rows.Add(Tog("상하 반전", "imageFlipY", false, el));
+            cards.Add(c);
         }
 
         // ── 패널 그리기 ──

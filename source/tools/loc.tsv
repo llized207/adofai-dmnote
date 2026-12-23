@@ -497,3 +497,8 @@ HID 장치 (얼불춤에선 못 읽어요)	HID device (not readable in ADOFAI)	H
 맨 아래로	Send to back	置于底层	最背面へ
 맨 위로 올렸어요	Brought to front	已置于顶层	最前面に移動しました
 맨 아래로 내렸어요	Sent to back	已置于底层	最背面に移動しました
+밝기	Brightness	亮度	明るさ
+대비	Contrast	对比度	コントラスト
+채도	Saturation	饱和度	彩度
+색조	Hue	色相	色相
+불투명도	Opacity	不透明度	不透明度

@@ -156,6 +156,7 @@ namespace DMNoteKeyViewer.Core
         sealed class SpriteVis
         {
             public SpriteRuntime Rt;
+            public float Alpha = 1;          // 이미지 투명도
             public readonly Dictionary<string, object> Tex = new Dictionary<string, object>();
             public readonly Dictionary<string, Anim> Anims = new Dictionary<string, Anim>();
         }
@@ -613,7 +614,8 @@ namespace DMNoteKeyViewer.Core
                     if (def.W <= 0 || def.H <= 0) continue;
                     def.X -= Layout.OffsetX;
                     def.Y -= Layout.OffsetY;
-                    var sv = new SpriteVis { Rt = new SpriteRuntime(def) };
+                    var adj = ImageAdjust.Parse(raw);
+                    var sv = new SpriteVis { Rt = new SpriteRuntime(def), Alpha = adj.Alpha };
                     // 쓰일 수 있는 이미지마다 텍스처 (보이는 크기 × 배율에 맞춤)
                     var targets = new List<SpriteDef.Target> { def.Resolve(new HashSet<string>()) };
                     foreach (var pose in def.Poses)
@@ -632,13 +634,27 @@ namespace DMNoteKeyViewer.Core
                         def.Place(t, out rx, out ry, out rw, out rh);
                         int tw = (int)Math.Ceiling(Math.Min(img.W, Math.Min(2048f, rw * Scale * maxScale)));
                         int th = (int)Math.Ceiling(Math.Min(img.H, Math.Min(2048f, rh * Scale * maxScale)));
-                        string ck = "spr|" + t.Image + "|" + tw + "x" + th;
+                        if (adj.Radius > 0)
+                        {
+                            // 작은 그림도 모서리가 매끈하게: 보이는 크기만큼은 늘려서 구워요
+                            tw = (int)Math.Ceiling(Math.Min(2048f, rw * Scale * maxScale));
+                            th = (int)Math.Ceiling(Math.Min(2048f, rh * Scale * maxScale));
+                        }
+                        tw = Math.Max(1, tw); th = Math.Max(1, th);
+                        float radTex = rw > 0 ? adj.Radius * tw / rw : 0;
+                        string ck = "spr|" + t.Image + "|" + tw + "x" + th + adj.Key(radTex);
                         var im = img; int w0 = tw, h0 = th;
+                        Func<Img, Canvas> bake = src =>
+                        {
+                            var cv0 = src.Resample(w0, h0);
+                            if (adj.Bakes) adj.Apply(cv0, radTex);
+                            return cv0;
+                        };
                         var holder = Cached(ck, () =>
                         {
-                            if (!im.Animated) return new object[] { Up(im.Resample(w0, h0)) };
+                            if (!im.Animated) return new object[] { Up(bake(im)) };
                             var a = new Anim { Tex = new object[im.Frames.Length], Delays = im.Delays, Total = im.TotalMs };
-                            for (int fi = 0; fi < im.Frames.Length; fi++) a.Tex[fi] = Up(im.Frames[fi].Resample(w0, h0));
+                            for (int fi = 0; fi < im.Frames.Length; fi++) a.Tex[fi] = Up(bake(im.Frames[fi]));
                             return new object[] { a.Tex[0], a };
                         });
                         sv.Tex[t.Image] = holder[0];
@@ -1433,7 +1449,7 @@ namespace DMNoteKeyViewer.Core
             {
                 Kind = CmdKind.Texture, Tex = tex,
                 X = 0, Y = 0, W = rw, H = rh, U = 0, V = 0, UW = 1, VH = 1,
-                Tint = RGBA.White,
+                Tint = new RGBA(1, 1, 1, sv.Alpha),
                 Affine = true, A = ma, B = mb, C = mc, D = md, E = me, F = mf,
             });
         }

@@ -503,6 +503,11 @@ namespace DMNoteKeyViewer.Core
             new[] { "맨 아래로", "Send to back", "置于底层", "最背面へ" },
             new[] { "맨 위로 올렸어요", "Brought to front", "已置于顶层", "最前面に移動しました" },
             new[] { "맨 아래로 내렸어요", "Sent to back", "已置于底层", "最背面に移動しました" },
+            new[] { "밝기", "Brightness", "亮度", "明るさ" },
+            new[] { "대비", "Contrast", "对比度", "コントラスト" },
+            new[] { "채도", "Saturation", "饱和度", "彩度" },
+            new[] { "색조", "Hue", "色相", "色相" },
+            new[] { "불투명도", "Opacity", "不透明度", "不透明度" },
         };
     }
 }

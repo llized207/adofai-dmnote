@@ -198,7 +198,8 @@ namespace DMNoteKeyViewer
             Ui.Oy = wy - box.y - layerScroll * K;
             clipOrigin = new Vector2(box.x, box.y);
             var m = e.mousePosition; // 클립 안 좌표
-            bool inView = m.y >= 0 && m.y <= box.height && m.x >= 0 && m.x <= box.width;
+            // 위에 뜬 메뉴(추가·오른쪽 클릭 등)를 누른 건 뒤의 줄이 받지 않아요
+            bool inView = !Ui.Blocked && m.y >= 0 && m.y <= box.height && m.x >= 0 && m.x <= box.width;
             float y = top;
             if (list.Count == 0) Ui.Text(Ui.R(678 + DX, y, 208, 30), "레이어 없음", 12, Ui.Dim, TextAnchor.MiddleCenter);
 
