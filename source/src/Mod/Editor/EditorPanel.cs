@@ -274,6 +274,7 @@ namespace DMNoteKeyViewer
             look.Rows.Add(Num("bw", "테두리 두께", "borderWidth", 1, "px", el, 0, 100));
             look.Rows.Add(Num("br", "라운딩", "borderRadius", 4, "px", el, 0, 500));
             if (!stat) look.Rows.Add(SubBtn("커스텀 이미지", SubPop.Image));
+            if (!stat && !Multi) look.Rows.Add(new Row { Kind = RK.Button, Label = act ? "눌린 모습 그리기" : "키 그림 그리기", Suffix = "열기", Click = () => OpenKeyPaint(el, act) });
             cards.Add(look);
 
             var sh = new CardDef();
@@ -630,6 +631,7 @@ namespace DMNoteKeyViewer
             var b = new CardDef();
             b.Rows.Add(SubBtn("이미지·포즈", SubPop.Sprite));
             b.Rows.Add(new Row { Kind = RK.Button, Label = "그리기·자르기", Suffix = "열기", Click = () => OpenPaint(el, sub == SubPop.Sprite ? spritePose : -1) });
+            if (!Multi) b.Rows.Add(new Row { Kind = RK.Button, Label = "키로 쓰기", Suffix = "키로 만들기", Click = () => SpriteToKey(el) });
             cards.Add(b);
             // 이미지 보정
             var c = new CardDef();

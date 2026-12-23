@@ -496,6 +496,8 @@ namespace DMNoteKeyViewer.Core
                         string src = J.Str(kv.Value, "source");
                         if (src != J.Str(d, "baseImage") && src != J.Str(d, "imageOverride")) continue;
                     }
+                    if (kv.Key == "idlePaintLayers" && J.Str(kv.Value, "source") != J.Str(d, "inactiveImage")) continue;
+                    if (kv.Key == "activePaintLayers" && J.Str(kv.Value, "source") != J.Str(d, "activeImage")) continue;
                     CollectRefs(kv.Value, into);
                 }
                 return;

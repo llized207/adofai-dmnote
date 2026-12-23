@@ -71,10 +71,16 @@ namespace DMNoteKeyViewer
             }
             if (target == null && OpenTextPaint(el)) return;
             if (OpenLayers(J.Obj(target ?? el, "paintLayers"), rf, el, pose)) return;
+            OpenImage(rf, el, pose);
+        }
+
+        /// <summary>이미지 하나를 그림판으로. 못 열면 false.</summary>
+        bool OpenImage(string rf, Dictionary<string, object> el, int pose)
+        {
             var res = ov.CurrentPreset.ResolveImage(rf);
             Img im = null;
             try { im = res != null ? ReadImage(res.Data) : null; } catch (Exception ex) { Main.Log("그림판: 이미지를 못 열었어요: " + ex.Message); }
-            if (im == null) { Toast("이미지를 열 수 없어요"); return; }
+            if (im == null) { Toast("이미지를 열 수 없어요"); return false; }
             float nat = 1;
             byte[] px = im.Rgba; int w = im.W, h = im.H;
             int big = Math.Max(w, h);
@@ -87,6 +93,7 @@ namespace DMNoteKeyViewer
             }
             StartPaint(OneLayer(w, h, px), el, pose, nat);
             if (im.Animated) Toast("움직이는 이미지는 지금 첫 장면만 남아요");
+            return true;
         }
 
         static PaintStack OneLayer(int w, int h, byte[] px)
@@ -173,7 +180,7 @@ namespace DMNoteKeyViewer
             ClosePaint();
             CommitEditIfAny();
             if (pop != Pop.None) ClosePop();
-            paint = d; paintEl = el; paintPose = pose; paintNat = nat;
+            paint = d; paintEl = el; paintPose = pose; paintNat = nat; paintKey = -1;
             paintRegion = new[] { 0, 0, d.W, d.H };
             layScroll = 0; layMenu = null;
             corners.Clear(); cornerOf = null; pickBack = PT.Pen;
@@ -199,9 +206,10 @@ namespace DMNoteKeyViewer
         void AskClosePaint() { paint.EndMove(false); pDrag = 0; if (paint.Dirty) pAsk = true; else ClosePaint(); }
 
         // ── 저장 ──
-        void SavePaint()
+        void SavePaint(bool asKey = false)
         {
             paint.End();
+            if (paintKey >= 0) { SaveKeyPaint(); return; }
             var flat = paint.Merged();
             int x0, y0, x1, y1;
             if (!flat.Bounds(out x0, out y0, out x1, out y1)) { Toast("빈 그림이에요. 먼저 그려 주세요"); return; }
@@ -214,6 +222,7 @@ namespace DMNoteKeyViewer
                 int iw = x1 - x0, ih = y1 - y0;
                 var pl = SaveLayers(nr, x0, y0, x1, y1);
                 ClosePaint();
+                if (asKey) { MakeKey(nr, null, cx, cy, Mathf.Max(1, iw * s), Mathf.Max(1, ih * s), 0, pl, null); return; }
                 AddSpriteWith(nr, iw, ih, cx, cy, Mathf.Max(1, iw * s), Mathf.Max(1, ih * s), "그린 그림을 스프라이트로 만들었어요", pl);
                 return;
             }
@@ -304,10 +313,12 @@ namespace DMNoteKeyViewer
             Ui.Fill(Ui.R(78, WH - 30, WW - 290 - LayW, 29), Ui.PanelBg);
 
             // 위: 제목·되돌리기·저장
-            Ui.Text(Ui.R(16, 0, 260, 46), paintEl == null ? "그림 그리기" : "이미지 그리기·자르기", 14, Ui.Value, TextAnchor.MiddleLeft, true);
-            if (PBtn(WW - 390, 9, 64, 28, "되돌리기", false, paint.CanUndo)) paint.Undo();
-            if (PBtn(WW - 320, 9, 74, 28, "다시 실행", false, paint.CanRedo)) paint.Redo();
-            if (PBtn(WW - 204, 9, 64, 28, "취소", false, true)) { AskClosePaint(); if (paint == null) return; }
+            Ui.Text(Ui.R(16, 0, 260, 46), paintEl == null ? "그림 그리기" : paintKey == 1 ? "눌린 모습 그리기" : paintKey == 0 ? "키 그림 그리기" : "이미지 그리기·자르기", 14, Ui.Value, TextAnchor.MiddleLeft, true);
+            float bx = paintEl == null ? 104 : 0; // 새 그림이면 [키로 만들기]도
+            if (PBtn(WW - 390 - bx, 9, 64, 28, "되돌리기", false, paint.CanUndo)) paint.Undo();
+            if (PBtn(WW - 320 - bx, 9, 74, 28, "다시 실행", false, paint.CanRedo)) paint.Redo();
+            if (PBtn(WW - 204 - bx, 9, 64, 28, "취소", false, true)) { AskClosePaint(); if (paint == null) return; }
+            if (paintEl == null && PBtn(WW - 236, 9, 98, 28, "키로 만들기", true, true)) { SavePaint(true); if (paint == null) return; }
             if (PBtn(WW - 132, 9, 120, 28, paintEl == null ? "이미지로 만들기" : "적용", true, true)) { SavePaint(); if (paint == null) return; }
 
             // 왼쪽: 도구

@@ -653,6 +653,17 @@ namespace DMNoteKeyViewer.Core
             new[] { "고른 레이어에는 여기 그림이 없어요. 레이어를 고르거나 [모든 레이어에 적용]을 켜 주세요", "The selected layer is empty here. Select another layer or turn on [Apply to all layers]", "所选图层此处为空。请选择其他图层或开启[应用于所有图层]", "選択中のレイヤーはここが空です。レイヤーを選ぶか[すべてのレイヤーに適用]をオンにしてください" },
             new[] { "여기엔 그림이 없어요", "There's nothing here", "这里没有内容", "ここには何もありません" },
             new[] { "한 가지 색인 곳은 바뀌지 않아요. 가장자리나 무늬가 있는 곳을 칠해 주세요", "Areas of one flat color don't change. Paint over edges or patterns", "纯色区域不会变化，请涂抹边缘或有图案的地方", "単色の所は変わりません。縁や模様のある所を塗ってください" },
+            new[] { "키로 만들기", "Make key", "生成按键", "キーにする" },
+            new[] { "키로 쓰기", "Use as key", "用作按键", "キーとして使う" },
+            new[] { "키 그림 그리기", "Draw key image", "绘制按键图案", "キーの絵を描く" },
+            new[] { "눌린 모습 그리기", "Draw pressed look", "绘制按下外观", "押した時の絵を描く" },
+            new[] { "그림으로 키를 만들었어요. 매핑할 키를 누르세요 (Esc로 건너뛰기)", "Key made from the drawing. Press the key to map (Esc to skip)", "已用图画生成按键。请按下要映射的键（Esc 跳过）", "絵からキーを作りました。割り当てるキーを押してください（Escでスキップ）" },
+            new[] { "이미지가 없는 스프라이트예요", "This sprite has no image", "该精灵没有图片", "画像のないスプライトです" },
+            new[] { "움직이는 이미지는 색 보정·외곽선 없이 옮겨져요", "Animated images move over without color or outline adjustments", "动图转换时不含调色和描边", "動く画像は色補正・枠線なしで移されます" },
+            new[] { "기본 모습에서 시작해요. 눌렸을 때 모습으로 고쳐 주세요", "Starts from the normal look. Change it to the pressed look", "从默认外观开始，请改成按下时的样子", "通常の絵から始まります。押した時の絵に直してください" },
+            new[] { "고치던 키가 없어졌어요", "The key you were editing is gone", "正在编辑的按键已不存在", "編集中のキーがなくなりました" },
+            new[] { "눌린 모습을 바꿨어요 (Ctrl+Z로 되돌리기)", "Pressed look changed (Ctrl+Z to undo)", "已更改按下外观（Ctrl+Z 撤销）", "押した時の絵を変えました（Ctrl+Z で元に戻す）" },
+            new[] { "키 그림을 바꿨어요 (Ctrl+Z로 되돌리기)", "Key image changed (Ctrl+Z to undo)", "已更改按键图案（Ctrl+Z 撤销）", "キーの絵を変えました（Ctrl+Z で元に戻す）" },
         };
     }
 }

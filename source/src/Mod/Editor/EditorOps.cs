@@ -38,12 +38,15 @@ namespace DMNoteKeyViewer
                 if (el.Kind == 0)
                 {
                     opts.Add(new KeyValuePair<string, string>("키 매핑 바꾸기", "map"));
+                    opts.Add(new KeyValuePair<string, string>("키 그림 그리기", "drawidle"));
+                    opts.Add(new KeyValuePair<string, string>("눌린 모습 그리기", "drawactive"));
                     opts.Add(new KeyValuePair<string, string>("복제", "dup"));
                     opts.Add(new KeyValuePair<string, string>("카운터 초기화", "count"));
                     opts.Add(new KeyValuePair<string, string>("키 삭제", "del"));
                 }
                 else
                 {
+                    if (el.Kind == 2) opts.Add(new KeyValuePair<string, string>("키로 만들기", "tokey"));
                     if (el.Kind == 2 && TextStyle(El()) != null) opts.Add(new KeyValuePair<string, string>("글자 분리", "textpick"));
                     opts.Add(new KeyValuePair<string, string>("복제", "dup"));
                     opts.Add(new KeyValuePair<string, string>(el.Kind == 1 ? "칸 삭제" : el.Kind == 3 ? (CamRef.IsVideo(El()) ? "영상 삭제" : "캠 삭제") : el.Kind == 4 ? "그래프 삭제" : el.Kind == 5 ? "노브 삭제" : el.Kind == 6 ? "커서 트래커 삭제" : TextStyle(El()) != null ? "삭제" : "스프라이트 삭제", "del"));
@@ -89,6 +92,9 @@ namespace DMNoteKeyViewer
                 case "addstat": AddStat(rx, ry); break;
                 case "addcam": AddCam(rx, ry); break;
                 case "addvideo": AddVideo(rx, ry); break;
+                case "tokey": SpriteToKey(El()); break;
+                case "drawidle": OpenKeyPaint(El(), false); break;
+                case "drawactive": OpenKeyPaint(El(), true); break;
                 case "textpick": StartTextPick(El()); break;
                 case "textjoin": JoinPicked(); break;
                 case "addtext": AddTextElement(rx, ry); break;
