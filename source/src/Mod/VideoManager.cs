@@ -194,7 +194,7 @@ namespace DMNoteKeyViewer
             }
             else if (v.Paused) { v.Paused = false; v.SeekUntil = Time.unscaledTime + 0.4f; p.Play(); }
             v.Brightness = r.Brightness; v.Contrast = r.Contrast;
-            if (!Adjusted(v) || AdjustMat() == null) return p.texture;
+            if (!Adjusted(v) || AdjustMat() == null) return v.Rt != null ? (Texture)v.Rt : p.texture; // 크기만 줄인 사본이 있으면 그걸
             return v.Rt; // 밝기·대비를 바꾼 사본 (Tick이 만들어요)
         }
 
@@ -209,7 +209,7 @@ namespace DMNoteKeyViewer
                 if (!v.Paused && f - v.UsedFrame > 10 && v.P.isPlaying) { v.Paused = true; v.P.Pause(); }
                 if (v.Paused || f - v.UsedFrame > 10) continue;
                 if (Trimmed(v)) TickTrim(v);
-                if (Adjusted(v)) Adjust(v); else if (v.Rt != null) FreeRt(v);
+                if (Adjusted(v) || Factor(v) < 1) Adjust(v); else if (v.Rt != null) FreeRt(v);
             }
         }
 
@@ -252,6 +252,19 @@ namespace DMNoteKeyViewer
             return adjMat;
         }
 
+        /// <summary>
+        /// 원본을 얼마로 줄여 그릴지 (1 = 그대로). 보이는 크기보다 25% 넉넉하게, 1/8 단위로 정해서 흐려 보이지 않게 해요.
+        /// 차이가 별로 없거나 편집 중이면 (확대해서 볼 수 있어서) 원본 그대로.
+        /// </summary>
+        static float Factor(Vid v)
+        {
+            var rf = v.Ref; var src = v.P != null ? v.P.texture : null;
+            if (rf == null || src == null || rf.BoxW <= 0 || EditorWindow.IsOpen) return 1;
+            float need = Mathf.Max(rf.BoxW / (src.width * Mathf.Max(0.05f, rf.CropW)), rf.BoxH / (src.height * Mathf.Max(0.05f, rf.CropH))) * 1.25f;
+            float f = Mathf.Max(1, Mathf.Ceil(need * 8f)) / 8f;
+            return f < 0.75f ? f : 1;
+        }
+
         static void FreeRt(Vid v)
         {
             if (v.Rt != null) { v.Rt.Release(); UnityEngine.Object.Destroy(v.Rt); }
@@ -262,16 +275,10 @@ namespace DMNoteKeyViewer
         static void Adjust(Vid v)
         {
             var src = v.P.texture;
-            if (src == null || AdjustMat() == null) return;
+            if (src == null || (Adjusted(v) && AdjustMat() == null)) return;
             float m = v.Brightness * v.Contrast, add = 0.5f * (1 - v.Contrast);
-            // 화면에 보이는 크기까지만 (4K 영상을 작게 띄울 때 GPU·메모리 아끼기). 편집 중엔 확대할 수 있어서 원본 크기로
-            int w = src.width, h = src.height;
-            var rf = v.Ref;
-            if (rf != null && rf.BoxW > 0 && !EditorWindow.IsOpen)
-            {
-                float k = Mathf.Max(rf.BoxW / (w * Mathf.Max(0.05f, rf.CropW)), rf.BoxH / (h * Mathf.Max(0.05f, rf.CropH)));
-                if (k < 1) { w = Mathf.Max(1, Mathf.CeilToInt(w * k)); h = Mathf.Max(1, Mathf.CeilToInt(h * k)); }
-            }
+            float k = Factor(v);
+            int w = Mathf.Max(1, Mathf.RoundToInt(src.width * k)), h = Mathf.Max(1, Mathf.RoundToInt(src.height * k));
             // 값이 0~1 안에만 있으면 절반 크기 형식으로 충분해요
             var fmt = m <= 1 && add >= 0 ? RenderTextureFormat.ARGB32 : RenderTextureFormat.ARGBHalf;
             if (v.Rt != null && (v.Rt.width != w || v.Rt.height != h || v.Rt.format != fmt)) FreeRt(v);
@@ -283,7 +290,18 @@ namespace DMNoteKeyViewer
             var prev = RenderTexture.active;
             try
             {
-                Graphics.Blit(src, v.Rt);
+                // 많이 줄일 땐 절반씩 여러 번 (한 번에 줄이면 자글자글해져요)
+                Texture from = src; RenderTexture tmp = null;
+                while (from.width >= w * 2 + 2 && from.height >= h * 2 + 2)
+                {
+                    var half = RenderTexture.GetTemporary(from.width / 2, from.height / 2, 0, RenderTextureFormat.ARGB32);
+                    half.filterMode = FilterMode.Bilinear;
+                    Graphics.Blit(from, half);
+                    if (tmp != null) RenderTexture.ReleaseTemporary(tmp);
+                    from = tmp = half;
+                }
+                Graphics.Blit(from, v.Rt);
+                if (tmp != null) RenderTexture.ReleaseTemporary(tmp);
                 RenderTexture.active = v.Rt;
                 // 결과 = 원본 × (밝기 × 대비) + 0.5 × (1 − 대비)
                 if (m < 1) Pass(new Color(m, m, m, 1), 0, 3);            // Zero, SrcColor: 바탕 × 색
