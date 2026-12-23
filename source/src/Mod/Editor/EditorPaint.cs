@@ -172,7 +172,7 @@ namespace DMNoteKeyViewer
             if (pop != Pop.None) ClosePop();
             paint = d; paintEl = el; paintPose = pose; paintNat = nat;
             paintRegion = new[] { 0, 0, d.W, d.H };
-            layScroll = 0;
+            layScroll = 0; layMenu = null;
             corners.Clear(); cornerOf = null; pickBack = PT.Pen;
             pFit = true; pAsk = false; pDrag = 0; cutPts = null;
             if (ptool == PT.Pick || (ptool == PT.Restore && !d.Cur.Doc.HasOriginal)) ptool = PT.Pen;
@@ -267,7 +267,12 @@ namespace DMNoteKeyViewer
                 pz = Mathf.Min((view.width - 24 * K) / paint.W, (view.height - 24 * K) / paint.H);
                 pz = Mathf.Min(pz, 8 * K); pvx = paint.W / 2f; pvy = paint.H / 2f; pFit = false;
             }
-            if (pAsk) Ui.Blocked = true;
+            if (pAsk) { Ui.Blocked = true; layMenu = null; }
+            else if (layMenu != null)
+            {
+                Ui.Blocked = true; // 메뉴가 떠 있는 동안 뒤는 안 눌리게
+                if (e.type == EventType.KeyDown) { if (e.keyCode == KeyCode.Escape) layMenu = null; e.Use(); }
+            }
             else { if (!SidesEditing(e)) PaintKeys(e); if (paint == null) return; PaintInput(e, view); }
 
             // 그림
@@ -303,6 +308,7 @@ namespace DMNoteKeyViewer
 
             PaintPanel(e);
             PaintLayerPanel(e);
+            if (layMenu != null) { Ui.Blocked = false; LayerMenu(e); }
             if (pAsk) { Ui.Blocked = false; DrawPaintAsk(e); }
         }
 
@@ -499,6 +505,14 @@ namespace DMNoteKeyViewer
                 if (!L.Visible) Ui.Fill(Ui.R(x + 6, y + 13.5f, 17, 1.4f), Ui.Hex("#9a9aa0"));
                 Ui.Text(Ui.R(x + 32, y, w - 68, RowH - 2), L.Name, 12, L.Visible ? Ui.Value : Ui.Dim, TextAnchor.MiddleLeft, on);
                 if (L.Opacity < 1) Ui.Text(Ui.R(x + w - 40, y, 34, RowH - 2), Mathf.RoundToInt(L.Opacity * 100) + "%", 10, Ui.Dim, TextAnchor.MiddleRight);
+                if (!Ui.Blocked && pDrag == 0 && !paint.Busy && e.type == EventType.MouseDown && e.button == 1 && r.Contains(e.mousePosition))
+                {
+                    paint.Active = i;
+                    if (ptool == PT.Restore && !paint.Cur.Doc.HasOriginal) ptool = PT.Pen;
+                    layMenu = L; layMenuAt = e.mousePosition;
+                    e.Use();
+                    return;
+                }
                 if (Ui.Click(eye)) { paint.SetVisible(i, !L.Visible); return; }
                 if (pDrag == 0 && Ui.Click(r)) { paint.Active = i; if (ptool == PT.Restore && !paint.Cur.Doc.HasOriginal) ptool = PT.Pen; pDrag = 6; pStart = e.mousePosition; layPress = row; layDrop = -1; layMoved = false; }
             }
@@ -512,6 +526,36 @@ namespace DMNoteKeyViewer
             if (PBtn(x + hw + 6, fy, hw, 26, "삭제", false, !paint.Busy && n > 1)) paint.Remove();
             fy += 32;
             if (PBtn(x, fy, w, 26, "아래와 합치기", false, !paint.Busy && paint.Active > 0)) paint.MergeDown();
+        }
+
+        // ── 레이어 오른쪽 클릭 메뉴 ──
+        PaintLayer layMenu; Vector2 layMenuAt;
+
+        void LayerMenu(Event e)
+        {
+            const float MW = 116, RH = 28;
+            int n = paint.Layers.Count, at = paint.Layers.IndexOf(layMenu);
+            if (at < 0) { layMenu = null; return; }
+            float x = Mathf.Min((layMenuAt.x - Ui.Ox) / K, WW - MW - 6), y = Mathf.Min((layMenuAt.y - Ui.Oy) / K, WH - RH * 4 - 14);
+            var box = Ui.R(x, y, MW, RH * 4 + 8);
+            Ui.Box(box, Ui.PanelBg, 8, Ui.PopupBorder, 1);
+            var names = new[] { "맨 위로", "맨 아래로", "복제", "삭제" };
+            var on = new[] { (at < n - 1), (at > 0), (n < paint.MaxLayers), (n > 1) };
+            for (int i = 0; i < 4; i++)
+            {
+                var r = Ui.R(x + 4, y + 4 + i * RH, MW - 8, RH);
+                if (on[i] && Ui.Hover(r)) Ui.Box(r, Ui.PillHover, 5);
+                Ui.Text(Ui.R(x + 14, y + 4 + i * RH, MW - 24, RH), names[i], 12, !on[i] ? new Color(1, 1, 1, 0.25f) : i == 3 ? Ui.Hex("#ff7b7b") : Ui.Value);
+                if (!on[i] || !Ui.Click(r)) continue;
+                layMenu = null;
+                paint.Active = at;
+                if (i == 0) paint.Move(at, n - 1);
+                else if (i == 1) paint.Move(at, 0);
+                else if (i == 2) paint.Duplicate(paint.NextName(k => Loc.F("레이어 {0}", k)));
+                else paint.Remove();
+                return;
+            }
+            if (e.type == EventType.MouseDown && !box.Contains(e.mousePosition)) { layMenu = null; e.Use(); }
         }
 
         void SetPen(Color c)
