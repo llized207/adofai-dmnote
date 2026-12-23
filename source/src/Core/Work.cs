@@ -55,6 +55,16 @@ namespace DMNoteKeyViewer.Core
             public void Wait() { lock (Gate) while (Helpers > 0) Monitor.Wait(Gate); }
         }
 
+        /// <summary>0~n줄을 코어 수만큼 나눠 해요 (각 줄이 서로 상관없을 때). cost: 한 줄의 대략 픽셀 수. 작은 일은 그냥 바로.</summary>
+        public static void Rows(int n, int cost, Action<int, int> fn)
+        {
+            int k = (int)Math.Min(Math.Min(Threads, n), (long)n * cost / 40000);
+            if (k <= 1) { if (n > 0) fn(0, n); return; }
+            var jobs = new List<Action>(k);
+            for (int i = 0; i < k; i++) { int a = (int)((long)n * i / k), b = (int)((long)n * (i + 1) / k); jobs.Add(() => fn(a, b)); }
+            Run(jobs);
+        }
+
         public static void Run(List<Action> jobs)
         {
             var b = new Batch { Jobs = jobs };

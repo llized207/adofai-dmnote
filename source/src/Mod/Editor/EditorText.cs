@@ -179,7 +179,7 @@ namespace DMNoteKeyViewer
         {
             textDirty.Add(el);
             var ts = TextStyle(el);
-            var copy = ts != null ? Json.Parse(Json.Write(ts)) as Dictionary<string, object> : null;
+            var copy = Multi && ts != null ? Json.Parse(Json.Write(ts)) as Dictionary<string, object> : null;
             if (ts != null) ApplyToParts(ts, keys);
             if (!Multi || !ReferenceEquals(el, El())) return;
             ts = copy;
@@ -240,13 +240,21 @@ namespace DMNoteKeyViewer
             textFresh[el] = new KeyValuePair<string, string>(rf, undoBase);
         }
 
+        static bool Uses(object v, string rf)
+        {
+            var s = v as string; if (s != null) return s == rf;
+            var d = v as Dictionary<string, object>; if (d != null) { foreach (var x in d.Values) if (Uses(x, rf)) return true; return false; }
+            var l = v as List<object>; if (l != null) foreach (var x in l) if (Uses(x, rf)) return true;
+            return false;
+        }
+
         /// <summary>아무도 안 쓰면 프리셋에서 빼요.</summary>
         void DropImage(string rf)
         {
             var p = ov.CurrentPreset;
             if (rf == null || !rf.StartsWith(Preset.ImagePrefix)) return;
             var tabs = J.Obj(p.Root, "spritePositions");
-            if (tabs != null && Json.Write(tabs).Contains(rf)) return;
+            if (Uses(tabs, rf)) return;
             string id = rf.Substring(Preset.ImagePrefix.Length);
             var list = J.Arr(p.Root, "embeddedLocalImages");
             if (list != null) list.RemoveAll(o => J.Str(o, "imageId") == id);

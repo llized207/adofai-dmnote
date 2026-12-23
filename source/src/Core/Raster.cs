@@ -68,13 +68,35 @@ namespace DMNoteKeyViewer.Core
             float fx = (float)W / tw, fy = (float)H / th;
             if (fx <= 1.01f && fy <= 1.01f)
             {
-                for (int y = 0; y < th; y++)
-                    for (int x = 0; x < tw; x++)
-                        c.Set(x, y, Sample((x + 0.5f) / tw, (y + 0.5f) / th));
+                // Sample과 같은 계산. 가로 자리는 줄마다 같아서 미리 구해 둬요
+                var ax = new int[tw]; var bx = new int[tw]; var kx = new float[tw];
+                for (int x = 0; x < tw; x++) Edge((x + 0.5f) / tw, W, out ax[x], out bx[x], out kx[x]);
+                Work.Rows(th, tw * 4, (r0, r1) =>
+                {
+                    var d0 = Rgba; var t = To1; var px = c.Px;
+                    for (int y = r0; y < r1; y++)
+                    {
+                        int ay, by; float fv;
+                        Edge((y + 0.5f) / th, H, out ay, out by, out fv);
+                        int o = y * tw * 4, ra = ay * W, rb = by * W;
+                        for (int x = 0; x < tw; x++, o += 4)
+                        {
+                            int ia = (ra + ax[x]) * 4, ib = (ra + bx[x]) * 4, ic = (rb + ax[x]) * 4, id = (rb + bx[x]) * 4;
+                            byte a0 = d0[ia + 3], a1 = d0[ib + 3], a2 = d0[ic + 3], a3 = d0[id + 3];
+                            if ((a0 | a1 | a2 | a3) == 0) continue;
+                            float aa = t[a0], ba = t[a1], ca = t[a2], da = t[a3], fu = kx[x];
+                            px[o] = Mix(t[d0[ia]] * aa, t[d0[ib]] * ba, t[d0[ic]] * ca, t[d0[id]] * da, fu, fv);
+                            px[o + 1] = Mix(t[d0[ia + 1]] * aa, t[d0[ib + 1]] * ba, t[d0[ic + 1]] * ca, t[d0[id + 1]] * da, fu, fv);
+                            px[o + 2] = Mix(t[d0[ia + 2]] * aa, t[d0[ib + 2]] * ba, t[d0[ic + 2]] * ca, t[d0[id + 2]] * da, fu, fv);
+                            px[o + 3] = Mix(aa, ba, ca, da, fu, fv);
+                        }
+                    }
+                });
                 return c;
             }
             var d = Rgba; var t1 = To1;
-            for (int y = 0; y < th; y++)
+            Work.Rows(th, (int)Math.Min(1 << 24, W * Math.Max(1f, fy) * 2), (r0, r1) => {
+            for (int y = r0; y < r1; y++)
             {
                 int y0 = (int)(y * fy), y1 = Math.Max(y0 + 1, Math.Min(H, (int)Math.Ceiling((y + 1) * fy)));
                 for (int x = 0; x < tw; x++)
@@ -95,7 +117,16 @@ namespace DMNoteKeyViewer.Core
                     if (a > 0) c.Set(x, y, new PRGBA(r / n, g / n, b / n, a / n));
                 }
             }
+            });
             return c;
+        }
+
+        static void Edge(float u, int n, out int a, out int b, out float f)
+        {
+            float x = u * n - 0.5f;
+            a = (int)Math.Floor(x); f = x - a; b = a + 1;
+            if (a < 0) a = 0; else if (a >= n) a = n - 1;
+            if (b < 0) b = 0; else if (b >= n) b = n - 1;
         }
     }
 
@@ -155,7 +186,10 @@ namespace DMNoteKeyViewer.Core
             // 줄마다 색이 있는 범위 (빈 곳은 통째로 건너뛰려고)
             var lo = new int[H]; var hi = new int[H];
             int holes = 0;
-            for (int y = 0; y < H; y++)
+            Work.Rows(H, W * 2, (r0, r1) =>
+            {
+            int none = 0;
+            for (int y = r0; y < r1; y++)
             {
                 lo[y] = W; hi[y] = -1;
                 int o = (flipY ? H - 1 - y : y) * W * 4;
@@ -163,7 +197,7 @@ namespace DMNoteKeyViewer.Core
                 {
                     int i = p * 4;
                     float a = px[i + 3];
-                    if (a <= 1e-4f) { holes++; continue; } // 투명: 0 (아래에서 이웃 색으로 채워요)
+                    if (a <= 1e-4f) { none++; continue; } // 투명: 0 (아래에서 이웃 색으로 채워요)
                     float r = px[i] / a, g = px[i + 1] / a, b = px[i + 2] / a;
                     known[p] = true;
                     if (x < lo[y]) lo[y] = x;
@@ -171,10 +205,12 @@ namespace DMNoteKeyViewer.Core
                     outb[o] = ToByte(r); outb[o + 1] = ToByte(g); outb[o + 2] = ToByte(b); outb[o + 3] = ToByte(a);
                 }
             }
+            System.Threading.Interlocked.Add(ref holes, none);
+            });
             if (holes == 0 || holes == n) return outb;
             // 2번 번지기: 색이 있는 곳 바로 옆 (1칸 → 2칸)의 투명한 픽셀만
-            var fill = new Dictionary<int, float[]>();
-            var addP = new List<int>(); var addC = new List<float[]>();
+            int[] fill = null; var fillC = new List<float>(); // 첫 번째에 채운 픽셀 → 색이 있는 자리 (+1)
+            var addP = new List<int>(); var addC = new List<float>();
             for (int pass = 0; pass < 2; pass++)
             {
                 addP.Clear(); addC.Clear();
@@ -199,24 +235,24 @@ namespace DMNoteKeyViewer.Core
                                 if (xx < 0 || xx >= W) continue;
                                 int q = yy * W + xx;
                                 if (!known[q]) continue;
-                                float[] c;
-                                if (pass > 0 && fill.TryGetValue(q, out c)) { r += c[0]; g += c[1]; b += c[2]; }
+                                int c;
+                                if (pass > 0 && (c = fill[q]) > 0) { r += fillC[c - 1]; g += fillC[c]; b += fillC[c + 1]; }
                                 else { int i = q * 4; float a = px[i + 3]; r += px[i] / a; g += px[i + 1] / a; b += px[i + 2] / a; }
                                 cnt++;
                             }
                         }
-                        if (cnt > 0) { addP.Add(p); addC.Add(new[] { r / cnt, g / cnt, b / cnt }); }
+                        if (cnt > 0) { addP.Add(p); addC.Add(r / cnt); addC.Add(g / cnt); addC.Add(b / cnt); }
                     }
                 }
+                if (pass == 0) { fill = new int[n]; fillC.AddRange(addC); }
                 for (int k = 0; k < addP.Count; k++)
                 {
                     int p = addP[k], y = p / W, x = p - y * W, o = ((flipY ? H - 1 - y : y) * W + x) * 4;
-                    var c = addC[k];
                     known[p] = true;
-                    if (pass == 0) fill[p] = c;
+                    if (pass == 0) fill[p] = k * 3 + 1;
                     if (x < lo[y]) lo[y] = x;
                     if (x > hi[y]) hi[y] = x;
-                    outb[o] = ToByte(c[0]); outb[o + 1] = ToByte(c[1]); outb[o + 2] = ToByte(c[2]);
+                    outb[o] = ToByte(addC[k * 3]); outb[o + 1] = ToByte(addC[k * 3 + 1]); outb[o + 2] = ToByte(addC[k * 3 + 2]);
                     outb[o + 3] = ToByte(px[p * 4 + 3]);
                 }
             }

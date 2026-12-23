@@ -575,7 +575,7 @@ namespace DMNoteKeyViewer
 
         void ShapeUp()
         {
-            if (pDrag != 8) paint.CommitShape(shapeFrom);
+            if (pDrag != 8) paint.CommitShape(shapeFrom); else paint.Settle();
             if (pDrag == 8 && shapeMade) Palette.Remember("#" + ColorUtility.ToHtmlStringRGB(PenColor), false);
         }
 

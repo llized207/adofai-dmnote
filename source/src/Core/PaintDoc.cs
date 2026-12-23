@@ -121,7 +121,8 @@ namespace DMNoteKeyViewer.Core
             float inner = radius + 0.5f - edge, outer = radius + 0.5f, outer2 = outer * outer;
             float solid2 = inner > 0 ? inner * inner : -1;
             bool curve = edge > 1.01f;
-            for (int y = by0; y < by1; y++)
+            Work.Rows(by1 - by0, (bx1 - bx0) * 2, (r0, r1) => {
+            for (int y = by0 + r0; y < by0 + r1; y++)
             {
                 float py = y + 0.5f - y0;
                 for (int x = bx0, m = y * W + bx0; x < bx1; x++, m++)
@@ -146,6 +147,7 @@ namespace DMNoteKeyViewer.Core
                     Blend(m, v / 255f * opacity);
                 }
             }
+            });
             if (bx0 < sx0) sx0 = bx0; if (by0 < sy0) sy0 = by0;
             if (bx1 > sx1) sx1 = bx1; if (by1 > sy1) sy1 = by1;
             Mark(bx0, by0, bx1, by1);
@@ -440,28 +442,69 @@ namespace DMNoteKeyViewer.Core
                 xs = new float[head[rows]]; wd = new int[head[rows]]; fill = new int[rows];
                 Array.Copy(head, fill, rows);
             }
-            for (int sy = 0; sy < rows; sy++)
+            Work.Rows(H, W * 2, (r0, r1) =>
             {
-                int wind = 0, row = sy / Sub * W;
-                for (int i = head[sy]; i + 1 < head[sy + 1]; i++)
+                var full = new int[W + 1]; // 꽉 덮인 칸은 구간 끝만 표시했다가 한 번에 더해요
+                for (int py = r0; py < r1; py++)
                 {
-                    wind += wd[i];
-                    if (wind == 0) continue;
-                    float a = Math.Max(0, xs[i]), b = Math.Min(W, xs[i + 1]);
-                    if (b <= a) continue;
-                    int ia = (int)a, ib = Math.Min(W - 1, (int)b);
-                    if (ia == ib) { cov[row + ia] += (b - a) / Sub; continue; }
-                    cov[row + ia] += (ia + 1 - a) / Sub;
-                    for (int x = ia + 1; x < ib; x++) cov[row + x] += 1f / Sub;
-                    cov[row + ib] += (b - ib) / Sub;
+                    int row = py * W; bool any = false;
+                    for (int sy = py * Sub; sy < (py + 1) * Sub; sy++)
+                    {
+                        int wind = 0;
+                        for (int i = head[sy]; i + 1 < head[sy + 1]; i++)
+                        {
+                            wind += wd[i];
+                            if (wind == 0) continue;
+                            float a = Math.Max(0, xs[i]), b = Math.Min(W, xs[i + 1]);
+                            if (b <= a) continue;
+                            int ia = (int)a, ib = Math.Min(W - 1, (int)b);
+                            if (ia == ib) { cov[row + ia] += (b - a) / Sub; continue; }
+                            cov[row + ia] += (ia + 1 - a) / Sub;
+                            if (ib > ia + 1) { full[ia + 1]++; full[ib]--; any = true; }
+                            cov[row + ib] += (b - ib) / Sub;
+                        }
+                    }
+                    if (any) for (int x = 0, c = 0; x <= W; x++) { c += full[x]; full[x] = 0; if (c > 0) cov[row + x] += (float)c / Sub; }
+                    for (int x = row; x < row + W; x++) if (cov[x] > 0.999f) cov[x] = 1;
                 }
-            }
-            for (int i = 0; i < cov.Length; i++) if (cov[i] > 0.999f) cov[i] = 1;
+            });
             return cov;
         }
 
         /// <summary>받는 중이던 글꼴이 와서 같은 텍스트를 처음부터 다시 그릴 때.</summary>
         public void Redraw(PaintShape s) { Array.Clear(Px, 0, Px.Length); MarkAll(); Render(null, s); }
+
+        // ── 끄는 동안 ── 모양이 그대로면 다시 안 그리고, 한 번 그려 둔 것을 옮겨 찍어요
+        PaintDoc stamp; PaintShape stampOf; int stampX, stampY;
+        public bool Rough { get; private set; } // 옮겨 찍은 상태 (놓을 때 정확히 다시 그려요)
+
+        public void RenderLive(PaintShape old, PaintShape now)
+        {
+            if (old == null || !now.SameLook(old)) { stamp = null; Render(old, now); return; }
+            int l, t, r, b;
+            if (stamp == null || !now.SameLook(stampOf))
+            {
+                Bounds(now, out l, out t, out r, out b);
+                if ((long)(r - l) * (b - t) > 6000000) { Render(old, now); return; }
+                stamp = new PaintDoc(r - l, b - t, null); stampOf = now;
+                stampX = l - (int)Math.Floor(now.X); stampY = t - (int)Math.Floor(now.Y);
+                stamp.Render(null, now.Box(now.X - l, now.Y - t, now.W, now.H));
+            }
+            int x0, y0, x1, y1;
+            Version++; ForgetCopy(); Rough = true;
+            if (Area(old, out x0, out y0, out x1, out y1))
+            {
+                for (int y = y0; y < y1; y++) Array.Clear(Px, (y * W + x0) * 4, (x1 - x0) * 4);
+                Mark(x0, y0, x1, y1);
+            }
+            l = (int)Math.Floor(now.X) + stampX; t = (int)Math.Floor(now.Y) + stampY;
+            x0 = Math.Max(0, l); y0 = Math.Max(0, t); x1 = Math.Min(W, l + stamp.W); y1 = Math.Min(H, t + stamp.H);
+            if (x1 <= x0 || y1 <= y0) return;
+            for (int y = y0; y < y1; y++) Buffer.BlockCopy(stamp.Px, ((y - t) * stamp.W + x0 - l) * 4, Px, (y * W + x0) * 4, (x1 - x0) * 4);
+            Mark(x0, y0, x1, y1);
+        }
+
+        public void Settle(PaintShape s) { stamp = null; stampOf = null; if (Rough && s != null) Render(s, s); Rough = false; }
 
         /// <summary>도형 레이어 다시 그리기: 전에 그린 자리를 비우고 새로 (되돌리기는 PaintStack이 맡아요).</summary>
         public void Render(PaintShape old, PaintShape now)
@@ -469,6 +512,7 @@ namespace DMNoteKeyViewer.Core
             int x0, y0, x1, y1;
             Version++;
             ForgetCopy();
+            Rough = false;
             if (old != null && Area(old, out x0, out y0, out x1, out y1))
             {
                 for (int y = y0; y < y1; y++) Array.Clear(Px, (y * W + x0) * 4, (x1 - x0) * 4);
@@ -505,7 +549,9 @@ namespace DMNoteKeyViewer.Core
             if (shade) DrawShadow(now, cov, mx0, my0, mw, mh, pad, br);
 
             var fill = new FillAt(now.Fill, now); var line = new FillAt(now.Line, now);
-            for (int y = Math.Max(0, my0); y < Math.Min(H, my1); y++)
+            int ya = Math.Max(0, my0), yb = Math.Min(H, my1);
+            Work.Rows(yb - ya, mw * 3, (r0, r1) => {
+            for (int y = ya + r0; y < ya + r1; y++)
                 for (int x = Math.Max(0, mx0), i = (y * W + x) * 4, m = (y - my0) * mw + x - mx0, e = Math.Min(W, mx1); x < e; x++, i += 4, m++)
                 {
                     float a = cov[m];
@@ -523,6 +569,7 @@ namespace DMNoteKeyViewer.Core
                     float sb = sa / 255f * (1 - a), o = a + sb;
                     Px[i] = B((c.R * a + Px[i] * sb) / o); Px[i + 1] = B((c.G * a + Px[i + 1] * sb) / o); Px[i + 2] = B((c.B * a + Px[i + 2] * sb) / o); Px[i + 3] = B(o * 255f);
                 }
+            });
         }
 
         /// <summary>글자: 굵기만큼 넓히거나 줄이고, 외각선은 바깥으로 (글자가 얇아지지 않게).</summary>
@@ -556,12 +603,15 @@ namespace DMNoteKeyViewer.Core
                 DrawShadow(s, a, mx0, my0, mw, mh, pad, br);
             }
             var fill = new FillAt(s.Fill, s); var line = new FillAt(s.Line, s);
-            for (int y = Math.Max(0, my0); y < Math.Min(H, my0 + mh); y++)
+            int ya = Math.Max(0, my0), yb = Math.Min(H, my0 + mh);
+            Work.Rows(yb - ya, mw * 3, (r0, r1) => {
+            for (int y = ya + r0; y < ya + r1; y++)
                 for (int x = Math.Max(0, mx0), i = (y * W + x) * 4, m = (y - my0) * mw + x - mx0, e = Math.Min(W, mx0 + mw); x < e; x++, i += 4, m++)
                 {
                     if (l[m] > 0) OverPx(i, line.At(x, y), l[m]);
                     if (f[m] > 0) OverPx(i, fill.At(x, y), f[m]);
                 }
+            });
         }
 
         /// <summary>지금 픽셀 위에 색을 겹쳐요.</summary>
@@ -610,6 +660,7 @@ namespace DMNoteKeyViewer.Core
             float m2 = max * max;
             for (int i = 0; i < d.Length; i++) d[i] = m2;
             int n = p.Count / 2;
+            Work.Rows(h, w * 4, (h0, h1) => {
             for (int s = 0; s < n; s++)
             {
                 int q = (s + 1) % n;
@@ -620,7 +671,7 @@ namespace DMNoteKeyViewer.Core
                 {
                     float px = ax + (bx - ax) * k / parts, py = ay + (by - ay) * k / parts, vx = (bx - ax) / parts, vy = (by - ay) / parts, l2 = vx * vx + vy * vy;
                     int c0 = Math.Max(0, (int)(Math.Min(px, px + vx) - max)), c1 = Math.Min(w, (int)(Math.Max(px, px + vx) + max) + 1);
-                    int r0 = Math.Max(0, (int)(Math.Min(py, py + vy) - max)), r1 = Math.Min(h, (int)(Math.Max(py, py + vy) + max) + 1);
+                    int r0 = Math.Max(h0, (int)(Math.Min(py, py + vy) - max)), r1 = Math.Min(h1, (int)(Math.Max(py, py + vy) + max) + 1);
                     for (int y = r0; y < r1; y++)
                     {
                         float dy = y + 0.5f - py;
@@ -635,7 +686,8 @@ namespace DMNoteKeyViewer.Core
                     }
                 }
             }
-            for (int i = 0; i < d.Length; i++) d[i] = cov[i] > 0 && d[i] < m2 ? (float)Math.Sqrt(d[i]) : max;
+            for (int i = h0 * w; i < h1 * w; i++) d[i] = cov[i] > 0 && d[i] < m2 ? (float)Math.Sqrt(d[i]) : max;
+            });
             return d;
         }
 
@@ -652,55 +704,66 @@ namespace DMNoteKeyViewer.Core
                     if (br[k] == 0) continue;
                     // 바깥은 비어 있어요 (넉넉히 넓혀 둬서 끝 값이 0)
                     int r = br[k], n = 2 * r + 1;
-                    for (int y = 0; y < h; y++)
+                    Work.Rows(h, w * 2, (r0, r1) =>
                     {
-                        int o = y * w, sum = 0;
-                        for (int x = 0; x < Math.Min(r, w); x++) sum += a[o + x];
-                        for (int x = 0; x < w; x++) { if (x + r < w) sum += a[o + x + r]; if (x - r - 1 >= 0) sum -= a[o + x - r - 1]; t[o + x] = sum / n; }
-                    }
-                    var col = new int[w];
-                    for (int y = 0; y < Math.Min(r, h); y++) for (int x = 0; x < w; x++) col[x] += t[y * w + x];
-                    for (int y = 0; y < h; y++)
+                        for (int y = r0; y < r1; y++)
+                        {
+                            int o = y * w, sum = 0;
+                            for (int x = 0; x < Math.Min(r, w); x++) sum += a[o + x];
+                            for (int x = 0; x < w; x++) { if (x + r < w) sum += a[o + x + r]; if (x - r - 1 >= 0) sum -= a[o + x - r - 1]; t[o + x] = sum / n; }
+                        }
+                    });
+                    Work.Rows(w, h * 2, (c0, c1) =>
                     {
-                        int o = y * w, add = (y + r) * w, rem = (y - r - 1) * w;
-                        bool ad = y + r < h, rm = y - r - 1 >= 0;
-                        for (int x = 0; x < w; x++) { int v = col[x]; if (ad) v += t[add + x]; if (rm) v -= t[rem + x]; col[x] = v; a[o + x] = v / n; }
-                    }
+                        var col = new int[w];
+                        for (int y = 0; y < Math.Min(r, h); y++) for (int x = c0; x < c1; x++) col[x] += t[y * w + x];
+                        for (int y = 0; y < h; y++)
+                        {
+                            int o = y * w, add = (y + r) * w, rem = (y - r - 1) * w;
+                            bool ad = y + r < h, rm = y - r - 1 >= 0;
+                            for (int x = c0; x < c1; x++) { int v = col[x]; if (ad) v += t[add + x]; if (rm) v -= t[rem + x]; col[x] = v; a[o + x] = v / n; }
+                        }
+                    });
                 }
             }
             int sx = mx0 - pad + s.ShadowX, sy = my0 - pad + s.ShadowY;
             var fill = new FillAt(s.Shadow, s, s.ShadowX, s.ShadowY);
             float mul = s.ShadowA / 65280f * 255f;
-            for (int y = Math.Max(0, sy); y < Math.Min(H, sy + h); y++)
+            int ya = Math.Max(0, sy), yb = Math.Min(H, sy + h);
+            Work.Rows(yb - ya, w * 2, (r0, r1) => {
+            for (int y = ya + r0; y < ya + r1; y++)
                 for (int x = Math.Max(0, sx), i = (y * W + x) * 4, m = (y - sy) * w + x - sx, e = Math.Min(W, sx + w); x < e; x++, i += 4, m++)
                 {
                     byte v = B(a[m] * mul);
                     if (v != 0) OverPx(i, fill.At(x, y), v / 255f);
                 }
+            });
         }
 
         /// <summary>도형 + 그림자가 닿는 캔버스 안 네모.</summary>
         bool Area(PaintShape s, out int x0, out int y0, out int x1, out int y1)
         {
-            if (s.Joined)
-            {
-                x0 = W; y0 = H; x1 = y1 = 0;
-                foreach (var p in s.Placed()) { int a, b1, c, d; if (!Area(p, out a, out b1, out c, out d)) continue; x0 = Math.Min(x0, a); y0 = Math.Min(y0, b1); x1 = Math.Max(x1, c); y1 = Math.Max(y1, d); }
-                return x1 > x0 && y1 > y0;
-            }
-            float el, et, er, eb;
-            s.Extent(out el, out et, out er, out eb);
-            int l = (int)Math.Floor(el) - 1, t = (int)Math.Floor(et) - 1, r = (int)Math.Ceiling(er) + 1, b = (int)Math.Ceiling(eb) + 1;
-            x0 = l; y0 = t; x1 = r; y1 = b;
-            if (s.ShadowA > 0)
-            {
-                int pad = 0;
-                if (s.ShadowBlur >= 1) { var br = new int[3]; BoxRadii(s.ShadowBlur, br); pad = br[0] + br[1] + br[2]; }
-                x0 = Math.Min(x0, l + s.ShadowX - pad); y0 = Math.Min(y0, t + s.ShadowY - pad);
-                x1 = Math.Max(x1, r + s.ShadowX + pad); y1 = Math.Max(y1, b + s.ShadowY + pad);
-            }
+            Bounds(s, out x0, out y0, out x1, out y1);
             x0 = Math.Max(0, x0); y0 = Math.Max(0, y0); x1 = Math.Min(W, x1); y1 = Math.Min(H, y1);
             return x1 > x0 && y1 > y0;
+        }
+
+        /// <summary>캔버스와 상관없이 닿는 네모 전체.</summary>
+        static void Bounds(PaintShape s, out int x0, out int y0, out int x1, out int y1)
+        {
+            x0 = y0 = int.MaxValue; x1 = y1 = int.MinValue;
+            foreach (var p in s.Placed())
+            {
+                float el, et, er, eb;
+                p.Extent(out el, out et, out er, out eb);
+                int l = (int)Math.Floor(el) - 1, t = (int)Math.Floor(et) - 1, r = (int)Math.Ceiling(er) + 1, b = (int)Math.Ceiling(eb) + 1;
+                x0 = Math.Min(x0, l); y0 = Math.Min(y0, t); x1 = Math.Max(x1, r); y1 = Math.Max(y1, b);
+                if (p.ShadowA <= 0) continue;
+                int pad = 0;
+                if (p.ShadowBlur >= 1) { var br = new int[3]; BoxRadii(p.ShadowBlur, br); pad = br[0] + br[1] + br[2]; }
+                x0 = Math.Min(x0, l + p.ShadowX - pad); y0 = Math.Min(y0, t + p.ShadowY - pad);
+                x1 = Math.Max(x1, r + p.ShadowX + pad); y1 = Math.Max(y1, b + p.ShadowY + pad);
+            }
         }
 
         /// <summary>상자에 꽉 차는 모양의 점들 (이미지 px). 이름: rect, round, circle, triangle, star, heart.</summary>
@@ -758,10 +821,13 @@ namespace DMNoteKeyViewer.Core
         {
             int w = x1 - x0, h = y1 - y0, stride = w * 4;
             var raw = new byte[(stride + 1) * h];
-            var prev = new byte[stride]; var cur = new byte[stride];
-            var tries = new[] { new byte[stride], new byte[stride], new byte[stride] };
-            var kinds = new byte[] { 1, 2, 4 };
-            for (int y = 0; y < h; y++)
+            Work.Rows(h, w * 8, (r0, r1) =>
+            {
+                var prev = new byte[stride]; var cur = new byte[stride];
+                if (r0 > 0) { Buffer.BlockCopy(Px, ((y0 + r0 - 1) * W + x0) * 4, prev, 0, stride); for (int i = 3; i < stride; i += 4) if (prev[i] == 0) prev[i - 3] = prev[i - 2] = prev[i - 1] = 0; }
+                var tries = new[] { new byte[stride], new byte[stride], new byte[stride] };
+                var kinds = new byte[] { 1, 2, 4 };
+            for (int y = r0; y < r1; y++)
             {
                 Buffer.BlockCopy(Px, ((y0 + y) * W + x0) * 4, cur, 0, stride);
                 for (int i = 3; i < stride; i += 4) if (cur[i] == 0) cur[i - 3] = cur[i - 2] = cur[i - 1] = 0; // 지운 곳의 색은 남기지 않아요 (용량)
@@ -790,6 +856,7 @@ namespace DMNoteKeyViewer.Core
                 Buffer.BlockCopy(tries[best], 0, raw, at + 1, stride);
                 var t = prev; prev = cur; cur = t;
             }
+            });
             var ms = new MemoryStream();
             ms.Write(new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A }, 0, 8);
             var hd = new byte[13];

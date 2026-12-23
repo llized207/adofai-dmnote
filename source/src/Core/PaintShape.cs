@@ -95,6 +95,16 @@ namespace DMNoteKeyViewer.Core
             if (round != null) for (int i = 0; i < Round.Length && i < round.Length; i++) Round[i] = Math.Max(0, Math.Min(1, round[i]));
         }
 
+        /// <summary>자리(정수 px)만 다르고 모양은 똑같은지.</summary>
+        public bool SameLook(PaintShape o)
+        {
+            float dx = X - o.X, dy = Y - o.Y;
+            return Kind == o.Kind && N == o.N && W == o.W && H == o.H && Round == o.Round && Fill == o.Fill && NoFill == o.NoFill && Line == o.Line && LineW == o.LineW
+                && Shadow == o.Shadow && ShadowA == o.ShadowA && ShadowBlur == o.ShadowBlur && ShadowX == o.ShadowX && ShadowY == o.ShadowY
+                && u == o.u && lay == o.lay && parts == o.parts && Size == o.Size && Math.Abs(dx - Math.Round(dx)) < 1e-4 && Math.Abs(dy - Math.Round(dy)) < 1e-4
+                && Math.Floor(X) - Math.Floor(o.X) == Math.Round(dx) && Math.Floor(Y) - Math.Floor(o.Y) == Math.Round(dy);
+        }
+
         PaintShape Copy() { return (PaintShape)MemberwiseClone(); }
 
         public PaintShape Box(float x, float y, float w, float h) { var s = Copy(); if (s.Text != null) { s.X = x; s.Y = y; return s; } s.X = x; s.Y = y; s.W = Math.Max(1, w); s.H = Math.Max(1, h); return s; }

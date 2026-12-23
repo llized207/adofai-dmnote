@@ -12,17 +12,27 @@ namespace DMNoteKeyViewer.Core
         {
             const float Inf = 1e12f, Min = 0.2f; // Min: 거의 안 보이는 픽셀은 그림으로 안 봐요
             var d = new float[w * h]; var from = new int[w * h]; // 세로로 가장 가까운 그림 픽셀까지의 거리²와 그 줄
-            for (int i = 0; i < d.Length; i++) d[i] = a[i] >= Min ? 0 : Inf;
-            int n = Math.Max(w, h);
-            var f = new float[n]; var o = new float[n]; var v = new int[n]; var z = new float[n + 1]; var at = new int[n];
-            for (int x = 0; x < w; x++)
+            // 세로: 그림이 있다/없다뿐이라 위에서 한 번, 아래에서 한 번 훑으면 돼요 (거리가 같으면 위쪽 것)
+            float s2 = sy * sy;
+            Work.Rows(w, h * 3, (c0, c1) =>
             {
-                for (int y = 0; y < h; y++) f[y] = d[y * w + x];
-                if (!Edt(f, o, at, v, z, h, sy * sy, Inf)) continue;
-                for (int y = 0; y < h; y++) { d[y * w + x] = o[y]; from[y * w + x] = at[y]; }
-            }
+                for (int x = c0; x < c1; x++) from[x] = a[x] >= Min ? 0 : -1;
+                for (int y = 1; y < h; y++)
+                    for (int x = c0, m = y * w + c0; x < c1; x++, m++) from[m] = a[m] >= Min ? y : from[m - w];
+                for (int y = h - 2; y >= 0; y--)
+                    for (int x = c0, m = y * w + c0; x < c1; x++, m++)
+                    {
+                        int dn = from[m + w];
+                        if (dn > y && (from[m] < 0 || dn - y < y - from[m])) from[m] = dn;
+                    }
+                for (int y = 0; y < h; y++)
+                    for (int x = c0, m = y * w + c0; x < c1; x++, m++) { if (from[m] < 0) d[m] = Inf; else { float q = y - from[m]; d[m] = q * q * s2; } }
+            });
             float far = (max + 1) * (max + 1);
-            for (int y = 0; y < h; y++)
+            Work.Rows(h, w * 6, (r0, r1) =>
+            {
+                var f = new float[w]; var o = new float[w]; var v = new int[w]; var z = new float[w + 1]; var at = new int[w];
+            for (int y = r0; y < r1; y++)
             {
                 Array.Copy(d, y * w, f, 0, w);
                 bool any = Edt(f, o, at, v, z, w, 1, Inf);
@@ -44,6 +54,7 @@ namespace DMNoteKeyViewer.Core
                     d[m] = Math.Min(max, best);
                 }
             }
+            });
             return d;
         }
 

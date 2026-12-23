@@ -104,6 +104,10 @@ namespace DMNoteKeyViewer.Core
         sealed class ShapeStep { public PaintLayer[] L; public string Key; public PaintShape[] A, B; }
 
         static void Set(PaintLayer l, PaintShape s) { l.Doc.Render(l.Shape, s); l.Shape = s; }
+        static void SetLive(PaintLayer l, PaintShape s) { l.Doc.RenderLive(l.Shape, s); l.Shape = s; }
+
+        /// <summary>끄는 동안 옮겨 찍었던 레이어를 정확히 다시 그려요.</summary>
+        public void Settle() { foreach (var l in Layers) l.Doc.Settle(l.Shape); }
 
         bool ShapeTo(PaintLayer[] ls, PaintShape[] from, PaintShape[] to)
         {
@@ -123,17 +127,18 @@ namespace DMNoteKeyViewer.Core
         }
 
         /// <summary>끄는 동안 바로 보이게 (되돌리기에는 CommitShape 때 한 번).</summary>
-        public void LiveShape(PaintShape s) { if (Cur.Shape != null) Set(Cur, s); }
+        public void LiveShape(PaintShape s) { if (Cur.Shape != null) SetLive(Cur, s); }
 
         public void CommitShape(PaintShape from, string key = null)
         {
-            if (Cur.Shape == null || ReferenceEquals(Cur.Shape, from)) return;
+            if (Cur.Shape == null || ReferenceEquals(Cur.Shape, from)) { Cur.Doc.Settle(Cur.Shape); return; }
             CommitShapes(new[] { Cur }, new[] { from }, key);
         }
 
         /// <summary>여러 레이어를 같이 끌었을 때 (LiveShapes 뒤).</summary>
         public void CommitShapes(PaintLayer[] ls, PaintShape[] from, string key = null)
         {
+            foreach (var l in ls) l.Doc.Settle(l.Shape);
             bool any = false;
             var to = new PaintShape[ls.Length];
             for (int i = 0; i < ls.Length; i++) { to[i] = ls[i].Shape; if (!ReferenceEquals(to[i], from[i])) any = true; }
@@ -142,7 +147,7 @@ namespace DMNoteKeyViewer.Core
             Push(() => ShapeTo(t.L, t.B, t.A), () => ShapeTo(t.L, t.A, t.B), t);
         }
 
-        public void LiveShapes(PaintLayer[] ls, PaintShape[] to) { for (int i = 0; i < ls.Length; i++) if (ls[i].Shape != null) Set(ls[i], to[i]); }
+        public void LiveShapes(PaintLayer[] ls, PaintShape[] to) { for (int i = 0; i < ls.Length; i++) if (ls[i].Shape != null) SetLive(ls[i], to[i]); }
 
         /// <summary>슬라이더·색 바꾸기. 한 번 끄는 동안은 (Seal 전까지) 한 단계로 묶어요.</summary>
         public void EditShape(PaintShape s, string key) { if (Cur.Shape != null) EditShapes(new[] { Cur }, _ => s, key); }
@@ -224,7 +229,7 @@ namespace DMNoteKeyViewer.Core
                     startOn(l.Doc); stroke.Add(l); waiting.RemoveAt(i);
                 }
             foreach (var l in stroke) l.Doc.Line(x0, y0, x1, y1);
-            if (waiting == null) inked |= Cur.Doc.HasInk(Math.Min(x0, x1) - reach, Math.Min(y0, y1) - reach, Math.Max(x0, x1) + reach, Math.Max(y0, y1) + reach);
+            if (waiting == null && !inked) inked = Cur.Doc.HasInk(Math.Min(x0, x1) - reach, Math.Min(y0, y1) - reach, Math.Max(x0, x1) + reach, Math.Max(y0, y1) + reach);
         }
         bool inked;
 
@@ -249,7 +254,7 @@ namespace DMNoteKeyViewer.Core
             if (Cur.Doc.InStroke) return;
             if (Cur.Shape == null) { Cur.Doc.MoveTo(dx, dy); return; }
             if (moveFrom == null) moveFrom = Cur.Shape;
-            Set(Cur, moveFrom.Box(moveFrom.X + dx, moveFrom.Y + dy, moveFrom.W, moveFrom.H)); // 도형은 밖으로 나가도 안 잘려요
+            SetLive(Cur, moveFrom.Box(moveFrom.X + dx, moveFrom.Y + dy, moveFrom.W, moveFrom.H)); // 도형은 밖으로 나가도 안 잘려요
         }
         public void EndMove(bool keep)
         {
@@ -381,24 +386,32 @@ namespace DMNoteKeyViewer.Core
             }
             if (all) { x0 = y0 = 0; x1 = W; y1 = H; all = false; }
             if (x1 <= x0 || y1 <= y0) return false;
-            for (int y = y0; y < y1; y++) Array.Clear(Flat, (y * W + x0) * 4, (x1 - x0) * 4);
-            bool first = true;
-            foreach (var l in Layers)
+            int cx = x0, cw = x1 - x0, cy = y0;
+            var show = Layers.FindAll(l => l.Visible && l.Opacity > 0);
+            Work.Rows(y1 - y0, cw * (show.Count + 1), (r0, r1) =>
             {
-                if (!l.Visible || l.Opacity <= 0) continue;
-                var p = l.Doc.Px;
-                for (int y = y0; y < y1; y++)
+                for (int y = cy + r0; y < cy + r1; y++)
                 {
-                    int a = (y * W + x0) * 4, e = (y * W + x1) * 4;
-                    if (first && l.Opacity >= 1) Buffer.BlockCopy(p, a, Flat, a, e - a);
-                    else for (int i = a; i < e; i += 4) Mix(Flat, i, p, i, l.Opacity);
+                    int a = (y * W + cx) * 4, e = a + cw * 4;
+                    bool first = true;
+                    foreach (var l in show)
+                    {
+                        var p = l.Doc.Px;
+                        if (first && l.Opacity >= 1) Buffer.BlockCopy(p, a, Flat, a, e - a);
+                        else
+                        {
+                            if (first) Array.Clear(Flat, a, e - a);
+                            for (int i = a; i < e; i += 4) if (p[i + 3] != 0) Mix(Flat, i, p, i, l.Opacity);
+                        }
+                        first = false;
+                    }
+                    if (first) Array.Clear(Flat, a, e - a);
                 }
-                first = false;
-            }
+            });
             return true;
         }
 
         /// <summary>합친 그림 (자르기·PNG 저장용).</summary>
-        public PaintDoc Merged() { Compose(); return new PaintDoc(W, H, Flat); }
+        public PaintDoc Merged() { Settle(); Compose(); return new PaintDoc(W, H, Flat); }
     }
 }

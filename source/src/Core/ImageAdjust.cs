@@ -155,7 +155,9 @@ namespace DMNoteKeyViewer.Core
             var solid = PRGBA.From(OutlineColor);
             var lut = OutlineGradient != null ? new PRGBA[1025] : null;
             if (lut != null) for (int i = 0; i <= 1024; i++) lut[i] = OutlineGradient.Sample(i / 1024f);
-            for (int y = 0; y < h; y++)
+            if (OutlineGradient != null) OutlineGradient.T(0, 0, w, h); // 각도 계산을 미리
+            Work.Rows(h, w * 2, (r0, r1) => {
+            for (int y = r0; y < r1; y++)
             {
                 int iy = y - padY;
                 for (int x = 0, i = y * w * 4; x < w; x++, i += 4)
@@ -175,6 +177,7 @@ namespace DMNoteKeyViewer.Core
                     for (int j = 0; j < 4; j++) c.Px[i + j] = src.Px[s + j] + c.Px[i + j] * k;
                 }
             }
+            });
             return c;
         }
 

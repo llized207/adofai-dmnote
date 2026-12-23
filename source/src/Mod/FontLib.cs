@@ -278,6 +278,7 @@ namespace DMNoteKeyViewer
 
         public static void SetupText()
         {
+            if (TextLayout.Faces != null) return;
             TextLayout.Faces = TextFont;
             TextLayout.Fallback = FileText.FallbackFor;
             TextLayout.FontVersion = () => TextVersion;
