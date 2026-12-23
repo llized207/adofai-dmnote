@@ -592,6 +592,12 @@ namespace DMNoteKeyViewer.Core
             new[] { "잠긴 레이어예요. 잠금을 풀고 지워 주세요", "This layer is locked. Unlock it to delete", "该图层已锁定，请先解锁再删除", "このレイヤーはロックされています。解除してから削除してください" },
             new[] { "잠갔어요. 레이어 목록의 자물쇠로 풀 수 있어요", "Locked. Use the lock icon in the layer list to unlock", "已锁定。可在图层列表点击锁图标解锁", "ロックしました。レイヤー一覧の鍵アイコンで解除できます" },
             new[] { "잠금을 풀었어요", "Unlocked", "已解锁", "ロックを解除しました" },
+            new[] { "레이어 {0}", "Layer {0}", "图层 {0}", "レイヤー {0}" },
+            new[] { "옮기기", "Move", "移动", "移動" },
+            new[] { "끌면 고른 레이어가 옮겨져요", "Drag to move the selected layer", "拖动可移动所选图层", "ドラッグで選択中のレイヤーを移動します" },
+            new[] { "모든 레이어에 적용", "Apply to all layers", "应用于所有图层", "すべてのレイヤーに適用" },
+            new[] { "꺼진 레이어예요. 눈을 눌러 켜 주세요", "This layer is hidden. Click the eye to show it", "该图层已隐藏，请点击眼睛图标显示", "非表示のレイヤーです。目のアイコンで表示してください" },
+            new[] { "아래와 합치기", "Merge down", "向下合并", "下と結合" },
         };
     }
 }

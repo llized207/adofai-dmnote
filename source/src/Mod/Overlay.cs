@@ -316,7 +316,7 @@ namespace DMNoteKeyViewer
         {
             var p = loadedPreset;
             if (p == null || data == null) return null;
-            string id = (painted ? Preset.PaintIdPrefix : "image-") + DateTime.UtcNow.Ticks.ToString("x");
+            string id = painted ? Preset.PaintIdPrefix + Guid.NewGuid().ToString("N") : "image-" + DateTime.UtcNow.Ticks.ToString("x");
             var list = J.Arr(p.Root, "embeddedLocalImages");
             if (list == null) { list = new List<object>(); p.Root["embeddedLocalImages"] = list; }
             list.Add(new Dictionary<string, object> { { "imageId", id }, { "extension", ext }, { "dataBase64", data } });

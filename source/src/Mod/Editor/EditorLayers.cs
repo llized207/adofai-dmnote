@@ -555,7 +555,7 @@ namespace DMNoteKeyViewer
                 AddSpriteWith(reference, iw, ih, cx, cy, 100, iw > 0 ? Mathf.Round(100f * ih / iw) : 100, "스프라이트를 추가했어요"));
         }
 
-        void AddSpriteWith(string reference, int iw, int ih, float cx, float cy, float w, float h, string msg)
+        void AddSpriteWith(string reference, int iw, int ih, float cx, float cy, float w, float h, string msg, Dictionary<string, object> paintLayers = null)
         {
                 var list = EnsureArr("spritePositions");
                 float maxZ = 0;
@@ -573,6 +573,7 @@ namespace DMNoteKeyViewer
                     { "activation", "whileHeld" }, { "pressDurationMs", 300.0 }, { "transitionMs", 0.0 },
                     { "transitionEasing", "cubic-bezier(0.4, 0, 0.2, 1)" },
                 });
+                if (paintLayers != null) ((Dictionary<string, object>)list[list.Count - 1])["paintLayers"] = paintLayers;
                 SelectSingle(2, list.Count - 1);
                 panelOpen = true; layerPage = false;
                 Changed(false);

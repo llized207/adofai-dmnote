@@ -10,8 +10,10 @@ namespace DMNoteKeyViewer
     /// <summary>그림판: 스프라이트 이미지에 그리기·지우기·모양 자르기, 빈 캔버스에 그려서 새 스프라이트 만들기.</summary>
     public sealed partial class EditorWindow
     {
-        PaintDoc paint;
+        PaintStack paint;
+        int[] paintRegion;                  // 지금 스프라이트 상자가 캔버스에서 차지하는 자리 (x0,y0,x1,y1)
         Texture2D paintTex;
+        bool paintUp;                       // 텍스처를 다시 올려야 하는지
         Dictionary<string, object> paintEl; // null = 새 그림
         int paintPose;
         float paintCx, paintCy;             // 새 그림을 놓을 자리
@@ -19,16 +21,17 @@ namespace DMNoteKeyViewer
         const int PaintMax = 2048;
         const float PaintNewScale = 0.5f;   // 새 그림: 캔버스 2px = 키뷰어 1px (또렷하게)
 
-        enum PT { Pen, Eraser, Restore, Cut, Pick }
+        enum PT { Pen, Eraser, Restore, Cut, Pick, Move }
         PT ptool = PT.Pen;
         // 도구 설정은 다음에 열 때도 그대로
         static float penSize = 12, eraseSize = 40, penHard = 1, eraseHard = 0.8f, penOpacity = 1;
         static float pHue, pSat, pVal = 1;
         static string cutShape = "rect";
+        static bool cutAll;
 
         float pz = 1, pvx, pvy;             // 화면 px / 이미지 px, 보기 가운데 (이미지 좌표)
         bool pFit, pAsk;
-        int pDrag;                          // 0 없음 1 붓 2 옮겨 보기 3 모양 만들기 4 모양 옮기기 5+ 슬라이더 등
+        int pDrag;                          // 0 없음 1 붓 2 옮겨 보기 3 모양 만들기 4 모양 옮기기 5 슬라이더 6 레이어 순서 7 레이어 옮기기
         string pSlider;
         Vector2 pLast, pStart;
         List<float> cutPts;
@@ -37,7 +40,7 @@ namespace DMNoteKeyViewer
 
         public void OpenPaintNew(float cx, float cy)
         {
-            StartPaint(new PaintDoc(800, 500, null), null, -1, 1);
+            StartPaint(OneLayer(800, 500, null), null, -1, 1);
             paintCx = cx; paintCy = cy;
             ptool = PT.Pen;
         }
@@ -54,10 +57,11 @@ namespace DMNoteKeyViewer
             {
                 // 이미지가 없는 스프라이트: 상자 크기 빈 캔버스
                 float bw = Mathf.Clamp(J.Num(el, "width", 100), 8, 1000), bh = Mathf.Clamp(J.Num(el, "height", 100), 8, 1000);
-                StartPaint(new PaintDoc(Mathf.RoundToInt(bw * 2), Mathf.RoundToInt(bh * 2), null), el, pose, 1);
+                StartPaint(OneLayer(Mathf.RoundToInt(bw * 2), Mathf.RoundToInt(bh * 2), null), el, pose, 1);
                 ptool = PT.Pen;
                 return;
             }
+            if (OpenLayers(J.Obj(target ?? el, "paintLayers"), rf, el, pose)) return;
             var res = ov.CurrentPreset.ResolveImage(rf);
             Img im = null;
             try { im = res != null ? ReadImage(res.Data) : null; } catch (Exception ex) { Main.Log("그림판: 이미지를 못 열었어요: " + ex.Message); }
@@ -72,8 +76,68 @@ namespace DMNoteKeyViewer
                 px = im.Resample(nw, nh).ToRgba32(false);
                 w = nw; h = nh;
             }
-            StartPaint(new PaintDoc(w, h, px), el, pose, nat);
+            StartPaint(OneLayer(w, h, px), el, pose, nat);
             if (im.Animated) Toast("움직이는 이미지는 지금 첫 장면만 남아요");
+        }
+
+        static PaintStack OneLayer(int w, int h, byte[] px)
+        {
+            var st = new PaintStack(w, h);
+            st.Load(new PaintLayer { Doc = new PaintDoc(w, h, px), Name = Loc.F("레이어 {0}", 1) });
+            return st;
+        }
+
+        /// <summary>전에 레이어로 저장한 그림이면 레이어 그대로 열어요.</summary>
+        bool OpenLayers(Dictionary<string, object> pl, string rf, Dictionary<string, object> el, int pose)
+        {
+            var list = J.Arr(pl, "layers");
+            if (list == null || list.Count == 0 || J.Str(pl, "source") != rf) return false;
+            int w = (int)J.Num(pl, "width", 0), h = (int)J.Num(pl, "height", 0);
+            if (w < 1 || h < 1 || w > 4096 || h > 4096) return false;
+            var st = new PaintStack(w, h);
+            try
+            {
+                foreach (var o in list)
+                {
+                    string r = J.Str(o, "image");
+                    var res = ov.CurrentPreset.ResolveImage(r);
+                    var im = res != null ? Png.Decode(res.Data) : null;
+                    if (im == null || im.W != w || im.H != h) return false;
+                    st.Load(new PaintLayer
+                    {
+                        Doc = new PaintDoc(w, h, im.Rgba), Name = J.Str(o, "name") ?? Loc.F("레이어 {0}", st.Layers.Count + 1),
+                        Visible = J.Bool(o, "visible", true), Opacity = Mathf.Clamp01(J.Num(o, "opacity", 1)), SavedRef = r,
+                    });
+                }
+            }
+            catch (Exception ex) { Main.Log("그림판: 레이어를 못 열었어요: " + ex.Message); return false; }
+            StartPaint(st, el, pose, Mathf.Max(0.01f, J.Num(pl, "scale", 1)));
+            st.Active = (int)J.Num(pl, "active", st.Layers.Count - 1);
+            var rg = J.Arr(pl, "region");
+            if (rg != null && rg.Count == 4)
+            {
+                var q = new int[4];
+                for (int i = 0; i < 4; i++) q[i] = Mathf.Clamp(Convert.ToInt32(rg[i]), 0, i % 2 == 0 ? w : h);
+                if (q[2] > q[0] && q[3] > q[1]) paintRegion = q;
+            }
+            return true;
+        }
+
+        /// <summary>레이어가 둘 이상이면 (하나라도 꺼졌거나 옅으면) 다시 고칠 수 있게 레이어째 프리셋에 남겨요.</summary>
+        Dictionary<string, object> SaveLayers(string source, int x0, int y0, int x1, int y1)
+        {
+            if (paint.Layers.Count < 2 && paint.Cur.Visible && paint.Cur.Opacity >= 1) return null;
+            var list = new List<object>();
+            foreach (var l in paint.Layers)
+            {
+                if (l.SavedRef == null || l.SavedVersion != l.Doc.Version) { l.SavedRef = ov.AddImage(l.Doc.Encode(0, 0, paint.W, paint.H), "png", true); l.SavedVersion = l.Doc.Version; }
+                list.Add(new Dictionary<string, object> { { "image", l.SavedRef }, { "name", l.Name }, { "visible", l.Visible }, { "opacity", Math.Round(l.Opacity, 3) } });
+            }
+            return new Dictionary<string, object>
+            {
+                { "source", source }, { "width", (double)paint.W }, { "height", (double)paint.H }, { "scale", (double)paintNat }, { "active", (double)paint.Active },
+                { "region", new List<object> { (double)x0, (double)y0, (double)x1, (double)y1 } }, { "layers", list },
+            };
         }
 
         static Img ReadImage(byte[] data)
@@ -92,14 +156,16 @@ namespace DMNoteKeyViewer
             return im;
         }
 
-        void StartPaint(PaintDoc d, Dictionary<string, object> el, int pose, float nat)
+        void StartPaint(PaintStack d, Dictionary<string, object> el, int pose, float nat)
         {
             ClosePaint();
             CommitEditIfAny();
             if (pop != Pop.None) ClosePop();
             paint = d; paintEl = el; paintPose = pose; paintNat = nat;
+            paintRegion = new[] { 0, 0, d.W, d.H };
+            layScroll = 0;
             pFit = true; pAsk = false; pDrag = 0; cutPts = null;
-            if (ptool == PT.Pick || (ptool == PT.Restore && !d.HasOriginal)) ptool = PT.Pen;
+            if (ptool == PT.Pick || (ptool == PT.Restore && !d.Cur.Doc.HasOriginal)) ptool = PT.Pen;
         }
 
         void ClosePaint()
@@ -115,23 +181,25 @@ namespace DMNoteKeyViewer
             svTex = hueTex = null; lineMat = null;
         }
 
-        void AskClosePaint() { pDrag = 0; if (paint.Dirty) pAsk = true; else ClosePaint(); }
+        void AskClosePaint() { paint.EndMove(false); pDrag = 0; if (paint.Dirty) pAsk = true; else ClosePaint(); }
 
         // ── 저장 ──
         void SavePaint()
         {
             paint.End();
+            var flat = paint.Merged();
             int x0, y0, x1, y1;
-            if (!paint.Bounds(out x0, out y0, out x1, out y1)) { Toast("빈 그림이에요. 먼저 그려 주세요"); return; }
+            if (!flat.Bounds(out x0, out y0, out x1, out y1)) { Toast("빈 그림이에요. 먼저 그려 주세요"); return; }
             var el = paintEl;
             if (el == null)
             {
-                string nr = ov.AddImage(paint.Encode(x0, y0, x1, y1), "png", true);
+                string nr = ov.AddImage(flat.Encode(x0, y0, x1, y1), "png", true);
                 float s = PaintNewScale;
                 float cx = paintCx + ((x0 + x1) / 2f - paint.W / 2f) * s, cy = paintCy + ((y0 + y1) / 2f - paint.H / 2f) * s;
                 int iw = x1 - x0, ih = y1 - y0;
+                var pl = SaveLayers(nr, x0, y0, x1, y1);
                 ClosePaint();
-                AddSpriteWith(nr, iw, ih, cx, cy, Mathf.Max(1, iw * s), Mathf.Max(1, ih * s), "그린 그림을 스프라이트로 만들었어요");
+                AddSpriteWith(nr, iw, ih, cx, cy, Mathf.Max(1, iw * s), Mathf.Max(1, ih * s), "그린 그림을 스프라이트로 만들었어요", pl);
                 return;
             }
             var arr = ElemList(2);
@@ -143,17 +211,21 @@ namespace DMNoteKeyViewer
             var idle = J.Obj(el, "idleTransform");
             bool trim = target == null && J.Num(el, "rotation", 0) == 0 && J.Num(idle, "rotation", 0) == 0 && J.Num(idle, "scale", 1) == 1;
             if (poses != null) foreach (var p in poses) if (!string.IsNullOrEmpty(J.Str(p, "imageOverride"))) trim = false;
-            if (!trim) { x0 = 0; y0 = 0; x1 = paint.W; y1 = paint.H; }
-            string reference = ov.AddImage(paint.Encode(x0, y0, x1, y1), "png", true);
+            var rg = paintRegion; // 지금 상자가 차지하는 자리
+            if (!trim) { x0 = rg[0]; y0 = rg[1]; x1 = rg[2]; y1 = rg[3]; }
+            string reference = ov.AddImage(flat.Encode(x0, y0, x1, y1), "png", true);
             var metrics = new Dictionary<string, object> { { "source", reference }, { "width", Math.Round((double)(x1 - x0) * paintNat) }, { "height", Math.Round((double)(y1 - y0) * paintNat) } };
+            var layers = SaveLayers(reference, x0, y0, x1, y1);
+            var owner = target ?? el;
+            if (layers != null) owner["paintLayers"] = layers; else owner.Remove("paintLayers");
             if (target != null) { target["imageOverride"] = reference; target["imageOverrideMetrics"] = metrics; }
             else
             {
                 float bw = J.Num(el, "width", 100), bh = J.Num(el, "height", 100);
-                if (x0 > 0 || y0 > 0 || x1 < paint.W || y1 < paint.H)
+                if (x0 != rg[0] || y0 != rg[1] || x1 != rg[2] || y1 != rg[3])
                 {
-                    float fx = bw / paint.W, fy = bh / paint.H;
-                    float ox = (J.Bool(el, "imageFlipX", false) ? paint.W - x1 : x0) * fx, oy = (J.Bool(el, "imageFlipY", false) ? paint.H - y1 : y0) * fy;
+                    float fx = bw / (rg[2] - rg[0]), fy = bh / (rg[3] - rg[1]);
+                    float ox = (J.Bool(el, "imageFlipX", false) ? rg[2] - x1 : x0 - rg[0]) * fx, oy = (J.Bool(el, "imageFlipY", false) ? rg[3] - y1 : y0 - rg[1]) * fy;
                     float nw = Mathf.Max(1, (x1 - x0) * fx), nh = Mathf.Max(1, (y1 - y0) * fy);
                     if (poses != null && poses.Count > 0)
                     {
@@ -173,7 +245,7 @@ namespace DMNoteKeyViewer
         }
 
         // ── 화면 ──
-        Rect PView { get { return Ui.R(78, 46, WW - 78 - 212, WH - 46 - 30); } }
+        Rect PView { get { return Ui.R(78, 46, WW - 78 - 212 - LayW, WH - 46 - 30); } }
         Vector2 PToImg(Vector2 m) { var v = PView; return new Vector2((m.x - v.center.x) / pz + pvx, (m.y - v.center.y) / pz + pvy); }
         Vector2 PToScr(float x, float y) { var v = PView; return new Vector2((x - pvx) * pz + v.center.x, (y - pvy) * pz + v.center.y); }
 
@@ -195,8 +267,8 @@ namespace DMNoteKeyViewer
             // 선이 삐져나온 곳을 덮어요
             Ui.Fill(Ui.R(1, 1, WW - 2, 45), Ui.PanelBg);
             Ui.Fill(Ui.R(1, 46, 77, WH - 47), Ui.PanelBg);
-            Ui.Fill(Ui.R(WW - 212, 46, 211, WH - 47), Ui.PanelBg);
-            Ui.Fill(Ui.R(78, WH - 30, WW - 290, 29), Ui.PanelBg);
+            Ui.Fill(Ui.R(WW - 212 - LayW, 46, 211 + LayW, WH - 47), Ui.PanelBg);
+            Ui.Fill(Ui.R(78, WH - 30, WW - 290 - LayW, 29), Ui.PanelBg);
 
             // 위: 제목·되돌리기·저장
             Ui.Text(Ui.R(16, 0, 260, 46), paintEl == null ? "그림 그리기" : "이미지 그리기·자르기", 14, Ui.Value, TextAnchor.MiddleLeft, true);
@@ -208,16 +280,17 @@ namespace DMNoteKeyViewer
             // 왼쪽: 도구
             float ty = 54;
             PTool(ref ty, PT.Pen, "펜"); PTool(ref ty, PT.Eraser, "지우개");
-            if (paint.HasOriginal) PTool(ref ty, PT.Restore, "되살리기");
-            PTool(ref ty, PT.Cut, "자르기"); PTool(ref ty, PT.Pick, "색 뽑기");
+            if (paint.Cur.Doc.HasOriginal) PTool(ref ty, PT.Restore, "되살리기");
+            PTool(ref ty, PT.Cut, "자르기"); PTool(ref ty, PT.Move, "옮기기"); PTool(ref ty, PT.Pick, "색 뽑기");
 
             // 아래: 도움말
             string tip = ptool == PT.Cut ? (cutPts == null ? (cutShape == "lasso" ? "원하는 모양을 따라 그려 주세요" : "끌어서 모양을 그려 주세요 (Shift: 가로세로 같게)") : "안쪽을 끌면 옮겨져요. 오른쪽에서 남길지 지울지 골라 주세요")
-                : ptool == PT.Restore ? "지운 곳을 원래대로 되살려요" : ptool == PT.Pick ? "그림에서 색을 눌러 뽑아요" : "휠: 확대 · 오른쪽 버튼 끌기: 옮겨 보기 · [ ]: 굵기";
-            Ui.Text(Ui.R(88, WH - 30, WW - 400, 29), tip, 11, Ui.Dim);
-            Ui.Text(Ui.R(WW - 330, WH - 30, 108, 29), paint.W + "×" + paint.H + " · " + Mathf.RoundToInt(pz * 100) + "%", 11, Ui.Dim, TextAnchor.MiddleRight);
+                : ptool == PT.Move ? "끌면 고른 레이어가 옮겨져요" : ptool == PT.Restore ? "지운 곳을 원래대로 되살려요" : ptool == PT.Pick ? "그림에서 색을 눌러 뽑아요" : "휠: 확대 · 오른쪽 버튼 끌기: 옮겨 보기 · [ ]: 굵기";
+            Ui.Text(Ui.R(88, WH - 30, WW - 400 - LayW, 29), tip, 11, Ui.Dim);
+            Ui.Text(Ui.R(WW - 330 - LayW, WH - 30, 108, 29), paint.W + "×" + paint.H + " · " + Mathf.RoundToInt(pz * 100) + "%", 11, Ui.Dim, TextAnchor.MiddleRight);
 
             PaintPanel(e);
+            PaintLayerPanel(e);
             if (pAsk) { Ui.Blocked = false; DrawPaintAsk(e); }
         }
 
@@ -266,13 +339,22 @@ namespace DMNoteKeyViewer
                 }
                 y += 4 * 34 + 10;
                 bool has = cutPts != null && pDrag != 3;
-                if (PBtn(x, y, w, 32, "안쪽만 남기기", true, has)) { paint.Cut(cutPts, true); cutPts = null; }
+                if (paint.Layers.Count > 1)
+                {
+                    Ui.Text(Ui.R(x, y, 140, 22), "모든 레이어에 적용", 12, Ui.Label);
+                    var tg = Ui.R(x + w - 34, y + 2, 34, 18);
+                    Ui.Toggle(tg, cutAll);
+                    if (Ui.Click(tg)) cutAll = !cutAll;
+                    y += 30;
+                }
+                if (PBtn(x, y, w, 32, "안쪽만 남기기", true, has)) DoCut(true);
                 y += 38;
-                if (PBtn(x, y, w, 32, "안쪽 지우기", false, has)) { paint.Cut(cutPts, false); cutPts = null; }
+                if (PBtn(x, y, w, 32, "안쪽 지우기", false, has)) DoCut(false);
                 y += 38;
                 if (PBtn(x, y, w, 28, "선택 취소", false, has)) cutPts = null;
                 return;
             }
+            if (ptool == PT.Move) return;
             if (ptool == PT.Eraser || ptool == PT.Restore)
             {
                 PSlide(e, "es", "크기", x, ref y, w, ref eraseSize, 1, 400, true, "px");
@@ -319,6 +401,77 @@ namespace DMNoteKeyViewer
             PSlide(e, "ps", "굵기", x, ref y, w, ref penSize, 1, 200, true, "px");
             PSlide(e, "ph", "또렷함", x, ref y, w, ref penHard, 0, 1, false, "%");
             PSlide(e, "po", "불투명도", x, ref y, w, ref penOpacity, 0.05f, 1, false, "%");
+        }
+
+        void DoCut(bool keep)
+        {
+            if (!(cutAll && paint.Layers.Count > 1) && !LayerOn()) return;
+            paint.Cut(cutPts, keep, cutAll && paint.Layers.Count > 1);
+            cutPts = null;
+        }
+
+        /// <summary>꺼진 레이어에는 못 그려요 (안 보이는 채로 바뀌지 않게).</summary>
+        bool LayerOn()
+        {
+            if (paint.Cur.Visible) return true;
+            Toast("꺼진 레이어예요. 눈을 눌러 켜 주세요");
+            return false;
+        }
+
+        // ── 레이어 목록 (맨 위 = 앞) ──
+        const float LayW = 150;
+        int layScroll, layPress = -1, layDrop = -1;
+        bool layMoved;
+
+        void PaintLayerPanel(Event e)
+        {
+            float x = WW - 212 - LayW + 6, w = LayW - 12;
+            int n = paint.Layers.Count;
+            Ui.Fill(Ui.R(WW - 212 - LayW, 46, 1, WH - 47), Ui.Line);
+            Ui.Fill(Ui.R(WW - 212, 46, 1, WH - 47), Ui.Line);
+            Ui.Text(Ui.R(x + 2, 52, 80, 24), "레이어", 12, Ui.Label, TextAnchor.MiddleLeft, true);
+            if (PBtn(x + w - 52, 52, 52, 24, "추가", false, !paint.Busy && n < paint.MaxLayers)) paint.Add(paint.NextName(k => Loc.F("레이어 {0}", k)));
+
+            const float RowH = 30, Top = 82;
+            float foot = WH - 30 - 112; // 아래: 불투명도 + 버튼
+            int vis = Mathf.Max(1, Mathf.FloorToInt((foot - Top) / RowH));
+            n = paint.Layers.Count;
+            layScroll = Mathf.Clamp(layScroll, 0, Mathf.Max(0, n - vis));
+            var box = Ui.R(x, Top, w, vis * RowH);
+            if (!Ui.Blocked && e.type == EventType.ScrollWheel && box.Contains(e.mousePosition)) { layScroll = Mathf.Clamp(layScroll + (e.delta.y > 0 ? 1 : -1), 0, Mathf.Max(0, n - vis)); e.Use(); }
+
+            if (pDrag == 6 && e.type == EventType.MouseDrag)
+            {
+                if (Mathf.Abs(e.mousePosition.y - pStart.y) > 4 * K) layMoved = true;
+                layDrop = Mathf.Clamp(Mathf.RoundToInt((e.mousePosition.y - box.y) / (RowH * K)) + layScroll, 0, n);
+                e.Use();
+            }
+            for (int row = layScroll; row < Mathf.Min(n, layScroll + vis); row++)
+            {
+                int i = n - 1 - row;
+                var L = paint.Layers[i];
+                float y = Top + (row - layScroll) * RowH;
+                var r = Ui.R(x, y, w, RowH - 2);
+                bool on = i == paint.Active;
+                Ui.Box(r, on ? Ui.Hex("#3a2f5c") : !Ui.Blocked && Ui.Hover(r) ? Ui.Hex("#28282b") : Ui.Card, 6);
+                var eye = Ui.R(x + 2, y + 2, 26, RowH - 6);
+                Ui.IconAt(Ui.R(x + 7, y + 6.5f, 15, 15), "eye", L.Visible ? Ui.Icon : Ui.Hex("#5a5a5e"));
+                if (!L.Visible) Ui.Fill(Ui.R(x + 6, y + 13.5f, 17, 1.4f), Ui.Hex("#9a9aa0"));
+                Ui.Text(Ui.R(x + 32, y, w - 68, RowH - 2), L.Name, 12, L.Visible ? Ui.Value : Ui.Dim, TextAnchor.MiddleLeft, on);
+                if (L.Opacity < 1) Ui.Text(Ui.R(x + w - 40, y, 34, RowH - 2), Mathf.RoundToInt(L.Opacity * 100) + "%", 10, Ui.Dim, TextAnchor.MiddleRight);
+                if (Ui.Click(eye)) { paint.SetVisible(i, !L.Visible); return; }
+                if (pDrag == 0 && Ui.Click(r)) { paint.Active = i; if (ptool == PT.Restore && !paint.Cur.Doc.HasOriginal) ptool = PT.Pen; pDrag = 6; pStart = e.mousePosition; layPress = row; layDrop = -1; layMoved = false; }
+            }
+            if (pDrag == 6 && layMoved && layDrop >= 0) Ui.Fill(Ui.R(x, Top + (layDrop - layScroll) * RowH - 2, w, 2), Ui.Accent);
+
+            float fy = foot + 4, op = paint.Cur.Opacity;
+            PSlide(e, "lo", "불투명도", x + 2, ref fy, w - 4, ref op, 0, 1, false, "%");
+            if (op != paint.Cur.Opacity) paint.SetOpacity(op);
+            float hw = (w - 6) / 2;
+            if (PBtn(x, fy, hw, 26, "복제", false, !paint.Busy && n < paint.MaxLayers)) paint.Duplicate(paint.NextName(k => Loc.F("레이어 {0}", k)));
+            if (PBtn(x + hw + 6, fy, hw, 26, "삭제", false, !paint.Busy && n > 1)) paint.Remove();
+            fy += 32;
+            if (PBtn(x, fy, w, 26, "아래와 합치기", false, !paint.Busy && paint.Active > 0)) paint.MergeDown();
         }
 
         void SetPen(Color c)
@@ -381,7 +534,8 @@ namespace DMNoteKeyViewer
             bool ctrl = e.control || e.command;
             if (e.keyCode == KeyCode.Escape || Hotkey.Parse(settings.EditorKey).Matches(e))
             {
-                if (pDrag == 1) { paint.End(); paint.Undo(); pDrag = 0; }
+                if (pDrag == 1) { int was = paint.Cur.Doc.Pushes; paint.End(); if (paint.Cur.Doc.Pushes != was) paint.Undo(); pDrag = 0; }
+                else if (pDrag == 7) { paint.EndMove(false); pDrag = 0; }
                 else if (cutPts != null) { cutPts = null; pDrag = 0; }
                 else AskClosePaint();
             }
@@ -389,8 +543,8 @@ namespace DMNoteKeyViewer
             else if (ctrl && e.keyCode == KeyCode.Z) { if (e.shift) paint.Redo(); else paint.Undo(); }
             else if (ctrl && e.keyCode == KeyCode.Y) paint.Redo();
             else if (ctrl && e.keyCode == KeyCode.S) SavePaint();
-            else if (cutPts != null && (e.keyCode == KeyCode.Return || e.keyCode == KeyCode.KeypadEnter)) { paint.Cut(cutPts, true); cutPts = null; }
-            else if (cutPts != null && e.keyCode == KeyCode.Delete) { paint.Cut(cutPts, false); cutPts = null; }
+            else if (cutPts != null && (e.keyCode == KeyCode.Return || e.keyCode == KeyCode.KeypadEnter)) DoCut(true);
+            else if (cutPts != null && e.keyCode == KeyCode.Delete) DoCut(false);
             else if (e.keyCode == KeyCode.LeftBracket) StepSize(-1);
             else if (e.keyCode == KeyCode.RightBracket) StepSize(1);
             else return;
@@ -413,6 +567,16 @@ namespace DMNoteKeyViewer
                     paint.End();
                     if (ptool == PT.Pen) Palette.Remember("#" + ColorUtility.ToHtmlStringRGB(Color.HSVToRGB(pHue, pSat, pVal)), false);
                 }
+                else if (pDrag == 6)
+                {
+                    if (layMoved && layDrop >= 0)
+                    {
+                        int n0 = paint.Layers.Count, to = layDrop > layPress ? layDrop - 1 : layDrop;
+                        paint.Move(n0 - 1 - layPress, n0 - 1 - to);
+                    }
+                    layPress = layDrop = -1; layMoved = false;
+                }
+                else if (pDrag == 7) paint.EndMove(true);
                 else if (pDrag == 3)
                 {
                     var b = CutBox();
@@ -440,7 +604,8 @@ namespace DMNoteKeyViewer
                     if (ix >= 0 && iy >= 0 && ix < paint.W && iy < paint.H)
                     {
                         int i = (iy * paint.W + ix) * 4;
-                        if (paint.Px[i + 3] > 0) { SetPen(new Color32(paint.Px[i], paint.Px[i + 1], paint.Px[i + 2], 255)); ptool = PT.Pen; }
+                        paint.Compose(); paintUp = true;
+                        if (paint.Flat[i + 3] > 0) { SetPen(new Color32(paint.Flat[i], paint.Flat[i + 1], paint.Flat[i + 2], 255)); ptool = PT.Pen; }
                     }
                 }
                 else if (ptool == PT.Cut)
@@ -448,6 +613,8 @@ namespace DMNoteKeyViewer
                     if (cutPts != null && CutBox().Contains(q)) pDrag = 4;
                     else { cutPts = new List<float> { q.x, q.y }; pDrag = 3; }
                 }
+                else if (!LayerOn()) { }
+                else if (ptool == PT.Move) pDrag = 7;
                 else
                 {
                     var c = Color.HSVToRGB(pHue, pSat, pVal);
@@ -460,9 +627,14 @@ namespace DMNoteKeyViewer
                 e.Use();
                 return;
             }
-            if (e.type != EventType.MouseDrag || pDrag == 0 || pDrag == 5) return;
+            if (e.type != EventType.MouseDrag || pDrag == 0 || pDrag == 5 || pDrag == 6) return;
             var a = PToImg(pLast); var n = PToImg(m);
             if (pDrag == 1) paint.Line(a.x, a.y, n.x, n.y);
+            else if (pDrag == 7)
+            {
+                var s0 = PToImg(pStart);
+                paint.MoveTo(Mathf.RoundToInt(n.x - s0.x), Mathf.RoundToInt(n.y - s0.y));
+            }
             else if (pDrag == 2) { pvx -= n.x - a.x; pvy -= n.y - a.y; }
             else if (pDrag == 4 && cutPts != null) for (int i = 0; i < cutPts.Count; i += 2) { cutPts[i] += n.x - a.x; cutPts[i + 1] += n.y - a.y; }
             else if (pDrag == 3 && cutPts != null)
@@ -499,12 +671,12 @@ namespace DMNoteKeyViewer
         // ── 그리기 ──
         void PaintBlit(Rect view)
         {
-            if (paintTex == null) { paintTex = new Texture2D(paint.W, paint.H, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp }; paint.MarkAll(); }
-            if (paint.Marked)
+            if (paintTex == null) { paintTex = new Texture2D(paint.W, paint.H, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp }; paintUp = true; }
+            if (paint.Compose() || paintUp)
             {
-                paintTex.LoadRawTextureData(paint.Px); // 위쪽 줄부터라 그릴 때 세로를 뒤집어요
+                paintUp = false;
+                paintTex.LoadRawTextureData(paint.Flat); // 위쪽 줄부터라 그릴 때 세로를 뒤집어요
                 paintTex.Apply(false);
-                paint.ClearMark();
             }
             paintTex.filterMode = pz >= 3 ? FilterMode.Point : FilterMode.Bilinear;
             var a = PToScr(0, 0); var b = PToScr(paint.W, paint.H);

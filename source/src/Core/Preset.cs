@@ -486,7 +486,20 @@ namespace DMNoteKeyViewer.Core
             var s = v as string;
             if (s != null) { if (s.StartsWith(ImagePrefix, StringComparison.Ordinal) || s.StartsWith(VideoPrefix, StringComparison.Ordinal)) into.Add(s); return; }
             var d = v as Dictionary<string, object>;
-            if (d != null) { foreach (var x in d.Values) CollectRefs(x, into); return; }
+            if (d != null)
+            {
+                foreach (var kv in d)
+                {
+                    // 이미지를 다른 걸로 바꿨으면 예전 그림판 레이어는 안 쓰는 것
+                    if (kv.Key == "paintLayers")
+                    {
+                        string src = J.Str(kv.Value, "source");
+                        if (src != J.Str(d, "baseImage") && src != J.Str(d, "imageOverride")) continue;
+                    }
+                    CollectRefs(kv.Value, into);
+                }
+                return;
+            }
             var l = v as List<object>;
             if (l != null) foreach (var x in l) CollectRefs(x, into);
         }

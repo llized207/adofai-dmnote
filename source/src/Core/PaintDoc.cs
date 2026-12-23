@@ -16,6 +16,9 @@ namespace DMNoteKeyViewer.Core
         public readonly byte[] Px;
         readonly byte[] orig;
         public bool Dirty { get; private set; }
+        /// <summary>되돌리기에 쌓은 횟수 / 픽셀이 바뀐 횟수.</summary>
+        public int Pushes { get; private set; }
+        public int Version { get; private set; }
 
         // 아직 화면 텍스처에 안 올린 영역 (x1,y1은 바깥)
         public int DX0, DY0, DX1, DY1;
@@ -42,7 +45,7 @@ namespace DMNoteKeyViewer.Core
         // ── 되돌리기: 바뀐 네모만 저장 ──
         sealed class Patch { public int X, Y, W, H; public byte[] Data; }
         readonly List<Patch> undo = new List<Patch>(), redo = new List<Patch>();
-        const long MaxUndoBytes = 160L * 1024 * 1024;
+        const long MaxUndoBytes = 96L * 1024 * 1024;
 
         public bool CanUndo { get { return undo.Count > 0 && !InStroke; } }
         public bool CanRedo { get { return redo.Count > 0 && !InStroke; } }
@@ -59,6 +62,7 @@ namespace DMNoteKeyViewer.Core
         {
             undo.Add(p);
             redo.Clear();
+            Pushes++; Version++;
             long n = 0;
             for (int i = undo.Count - 1; i >= 0; i--)
             {
@@ -71,6 +75,7 @@ namespace DMNoteKeyViewer.Core
         void Swap(List<Patch> from, List<Patch> to)
         {
             if (from.Count == 0 || InStroke) return;
+            Version++;
             var p = from[from.Count - 1]; from.RemoveAt(from.Count - 1);
             to.Add(Grab(Px, p.X, p.Y, p.X + p.W, p.Y + p.H));
             for (int y = 0; y < p.H; y++)
@@ -181,6 +186,40 @@ namespace DMNoteKeyViewer.Core
                 Array.Clear(mask, y * W + sx0, sx1 - sx0);
                 Buffer.BlockCopy(Px, (y * W + sx0) * 4, before, (y * W + sx0) * 4, (sx1 - sx0) * 4);
             }
+        }
+
+        // ── 통째로 옮기기 ── (캔버스 밖으로 나간 부분은 놓을 때 사라져요)
+        byte[] moveSrc;
+        public bool Moving { get { return moveSrc != null; } }
+
+        public void MoveTo(int dx, int dy)
+        {
+            if (InStroke) End();
+            if (moveSrc == null) moveSrc = (byte[])Px.Clone();
+            Array.Clear(Px, 0, Px.Length);
+            int w = W - Math.Abs(dx);
+            if (w > 0)
+                for (int y = Math.Max(0, dy); y < Math.Min(H, H + dy); y++)
+                    Buffer.BlockCopy(moveSrc, ((y - dy) * W + Math.Max(0, -dx)) * 4, Px, (y * W + Math.Max(0, dx)) * 4, w * 4);
+            MarkAll();
+        }
+
+        public void EndMove(bool keep)
+        {
+            if (moveSrc == null) return;
+            var src = moveSrc; moveSrc = null;
+            if (keep) { Push(Grab(src, 0, 0, W, H)); ForgetCopy(); }
+            else { Buffer.BlockCopy(src, 0, Px, 0, Px.Length); MarkAll(); }
+        }
+
+        /// <summary>다른 그림을 이 위에 겹쳐요 (아래와 합치기).</summary>
+        public void Over(byte[] top, float opacity)
+        {
+            if (InStroke) End();
+            Push(Grab(Px, 0, 0, W, H));
+            for (int i = 0; i < Px.Length; i += 4) PaintStack.Mix(Px, i, top, i, opacity);
+            MarkAll();
+            ForgetCopy();
         }
 
         /// <summary>before는 지금 그림의 사본이어야 해요. 붓이 아닌 것으로 바꿨으면 다음 획 때 새로 떠요.</summary>
