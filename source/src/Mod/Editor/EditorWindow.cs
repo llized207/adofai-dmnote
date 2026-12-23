@@ -710,14 +710,14 @@ namespace DMNoteKeyViewer
             if (Ui.Click(gear)) RequestClose(true);
         }
 
-        void SwitchTab(string tab)
+        void SwitchTab(string tab, bool canCancel = true)
         {
             CommitEditIfAny();
             CloseSub();
             fontPage = false;
             selKind = -1;
             viewInit = false;
-            ov.SwitchTab(tab);
+            ov.SwitchTab(tab, canCancel);
         }
 
 

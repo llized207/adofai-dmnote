@@ -196,7 +196,7 @@ namespace DMNoteKeyViewer
                         if (id == Tab)
                         {
                             var rest = CustomTabs();
-                            SwitchTab(rest.Count > 0 ? rest[0].Value : "4key");
+                            SwitchTab(rest.Count > 0 ? rest[0].Value : "4key", false); // 지운 탭으로는 취소해 돌아갈 수 없어요
                         }
                         Toast("탭을 삭제했어요");
                     });

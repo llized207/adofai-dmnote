@@ -31,6 +31,7 @@ namespace DMNoteKeyViewer
             float K = Ui.K;
             try
             {
+                if (ov.LoadingVisible) {
                 // 어둡게 덮기
                 Ui.Fill(new Rect(0, 0, Screen.width, Screen.height), new Color(0, 0, 0, 0.6f));
 
@@ -51,7 +52,7 @@ namespace DMNoteKeyViewer
                     Ui.Box(new Rect(cx + Mathf.Sin(a) * rad - ds / 2, cy - Mathf.Cos(a) * rad - ds / 2, ds, ds), c, 2.1f);
                 }
 
-                Ui.Text(new Rect(card.x + 60 * K, card.y + 22 * K, cw - 76 * K, 20 * K), "프리셋 불러오는 중…", 14, Ui.Value, TextAnchor.MiddleLeft, true);
+                Ui.Text(new Rect(card.x + 60 * K, card.y + 22 * K, cw - 76 * K, 20 * K), ov.LoadingTab ? "키뷰어 바꾸는 중…" : "프리셋 불러오는 중…", 14, Ui.Value, TextAnchor.MiddleLeft, true);
                 Ui.Text(new Rect(card.x + 60 * K, card.y + 43 * K, cw - 76 * K, 18 * K), ov.LoadingName ?? "", 12, Ui.Dim);
 
                 // 진행 막대
@@ -62,11 +63,15 @@ namespace DMNoteKeyViewer
                 Ui.Text(new Rect(card.x + 20 * K, card.y + 92 * K, cw - 110 * K, 24 * K), ov.StatusText ?? "", 11, Ui.Dim);
 
                 // 작은 취소 버튼
+                if (ov.LoadingCancelable)
+                {
                 var cancel = new Rect(card.xMax - 76 * K, card.y + 92 * K, 56 * K, 24 * K);
                 bool hov = cancel.Contains(e.mousePosition);
                 Ui.Box(cancel, hov ? Ui.Hex("#3a3a3e") : Ui.Hex("#2c2c30"), 6);
                 Ui.Text(cancel, "취소", 11.5f, Ui.Value, TextAnchor.MiddleCenter, true);
                 if (e.type == EventType.MouseDown && e.button == 0 && hov) { e.Use(); ov.CancelLoading(); return; }
+                }
+                }
             }
             finally { Ui.K = saveK; }
 

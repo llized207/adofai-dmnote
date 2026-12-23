@@ -167,6 +167,8 @@ namespace DMNoteKeyViewer
             // 불러오는 화면 (취소하면 이 값으로 돌아가요)
             if (!LoadingUi) { prevPresetFile = settings.PresetFile; prevTab = settings.TabId; }
             LoadingUi = true;
+            LoadingTab = false;
+            LoadingCancelable = true;
             LoadingName = Path.GetFileName(presetFile);
             swapped = false;
             InputBlock.SetLoading(true);
@@ -465,11 +467,23 @@ namespace DMNoteKeyViewer
             if (loadedPath != null) StartParse(loadedPath);
         }
 
-        public void SwitchTab(string tabId)
+        public void SwitchTab(string tabId, bool canCancel = true)
         {
+            if (!LoadingUi) { prevPresetFile = settings.PresetFile; prevTab = settings.TabId; swapped = false; }
+            string name = null;
+            var custom = loadedPreset != null ? J.Arr(loadedPreset.Root, "customTabs") : null;
+            if (custom != null) foreach (var t in custom) if (J.Str(t, "id") == tabId) name = J.Str(t, "name");
+            LoadingUi = true;
+            LoadingTab = true;
+            LoadingCancelable = canCancel;
+            LoadingSince = Time.unscaledTime;
+            LoadingName = string.IsNullOrEmpty(name) ? tabId : name;
+            InputBlock.SetLoading(true);
+            rebakeAt = -1; // 바로 아래에서 구우니 예약된 굽기는 필요 없어요
             settings.TabId = tabId;
             Main.SaveSettings();
             Rebake();
+            if (stage == Stage.Idle) EndLoadingUi();
         }
 
         double rebakeAt = -1;
@@ -809,6 +823,12 @@ namespace DMNoteKeyViewer
         // ── 불러오는 화면 ──
         public bool LoadingUi { get; private set; }
         public string LoadingName;
+        /// <summary>같은 프리셋에서 다른 키뷰어(탭)로 넘어가는 중.</summary>
+        public bool LoadingTab { get; private set; }
+        public bool LoadingCancelable { get; private set; }
+        float LoadingSince;
+        /// <summary>화면을 보여줄 때인지: 탭은 0.12초 안에 끝나면 (최근에 본 탭) 번쩍이지 않게 안 보여줘요.</summary>
+        public bool LoadingVisible { get { return LoadingUi && (!LoadingTab || Time.unscaledTime - LoadingSince > 0.12f); } }
         string prevPresetFile, prevTab;
         bool swapped;
         Preset prevPreset; UnityGfx prevGfx; string prevPath; DateTime prevMtime;
@@ -862,6 +882,7 @@ namespace DMNoteKeyViewer
             Main.SaveSettings();
             StatusText = "불러오기를 취소했어요";
             EndLoadingUi();
+            if (LoadingTab) EditRebake(0); // 넘어가기 직전에 고친 게 있으면 그것까지 (안 바뀐 건 캐시라 금방)
         }
 
         void Fail(string msg)
