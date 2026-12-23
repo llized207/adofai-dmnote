@@ -215,6 +215,7 @@ namespace DMNoteKeyViewer
             DrawCanvas(e);
             DrawGradOverlay();
             DrawShadowOverlay();
+            DrawTextPick(e);
             DrawMinimap(e);
             if ((selKind >= 0 || layerPage) && panelOpen) DrawPanel(e);
             else
@@ -254,6 +255,7 @@ namespace DMNoteKeyViewer
                 if (e.keyCode == KeyCode.Escape || e.keyCode == KeyCode.Return || e.keyCode == KeyCode.KeypadEnter) { GUI.FocusControl(null); e.Use(); }
                 return;
             }
+            if (pickEl != null && (e.keyCode == KeyCode.Return || e.keyCode == KeyCode.KeypadEnter)) { SplitPicked(Vector2.zero); e.Use(); return; }
             if (e.control && e.keyCode == KeyCode.S) { Save(); e.Use(); return; }
             if (e.control && e.keyCode == KeyCode.Z) { Undo(e.shift); e.Use(); return; }
             if ((e.control || e.command) && e.keyCode == KeyCode.C) { CopySelected(); e.Use(); return; }
@@ -263,7 +265,8 @@ namespace DMNoteKeyViewer
             if (e.control && e.keyCode == KeyCode.Y) { Undo(true); e.Use(); return; }
             if (e.keyCode == KeyCode.Escape)
             {
-                if (capturing) CancelCapture();
+                if (pickEl != null) { if (pickChars.Count > 0) pickChars.Clear(); else pickEl = null; pickDrag = 0; }
+                else if (capturing) CancelCapture();
                 else if (pop != Pop.None) ClosePop();
                 else if (sub != SubPop.None) CloseSub();
                 else if (fontPage) fontPage = false;
@@ -419,7 +422,8 @@ namespace DMNoteKeyViewer
             bool interactive = !Ui.Blocked && !OverChrome(m) && pop == Pop.None;
 
             // 입력
-            if (e.type == EventType.MouseDown && interactive)
+            if (TextPickInput(e, interactive)) { }
+            else if (e.type == EventType.MouseDown && interactive)
             {
                 CommitEditIfAny();
                 collapseOnUp = -1;

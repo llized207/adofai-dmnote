@@ -21,6 +21,7 @@ namespace DMNoteKeyViewer.Core
         public readonly List<Ch> Chars = new List<Ch>();
         public readonly List<float> Segs = new List<float>(); // x0,y0,x1,y1 선분
         public float W, H, LineH;
+        public float L, T, R, B; // 글자가 실제로 차지하는 네모 (위아래 빈 줄 높이 빼고). 모서리 손잡이가 여기에 붙어요
         public float Embolden;   // 글꼴에 없는 굵기를 채우려고 사방으로 넓힐 px (음수면 얇게)
         public bool Pending; public int Version;
 
@@ -100,32 +101,33 @@ namespace DMNoteKeyViewer.Core
                 l.W = Math.Max(l.W, pen);
             }
             l.W = Math.Max(1, l.W); l.H = Math.Max(1, (line + 1) * l.LineH);
+            l.L = l.T = float.MaxValue; l.R = l.B = float.MinValue;
+            for (int i = 0; i < l.Segs.Count; i += 2)
+            {
+                float x = l.Segs[i], y = l.Segs[i + 1];
+                if (x < l.L) l.L = x; if (x > l.R) l.R = x; if (y < l.T) l.T = y; if (y > l.B) l.B = y;
+            }
+            if (l.Segs.Count == 0) { l.L = l.T = 0; l.R = l.W; l.B = l.H; }
+            float em = Math.Max(0, l.Embolden);
+            l.L -= em; l.T -= em; l.R = Math.Max(l.L + 1, l.R + em); l.B = Math.Max(l.T + 1, l.B + em);
             return l;
         }
     }
 
-    /// <summary>네모 (0,0)-(w,h)를 네 점(왼위, 오위, 오아래, 왼아래)으로 보내는 원근 변환. 직선은 직선으로 남아요.</summary>
+    /// <summary>
+    /// 네모 (l,t)-(r,b)를 네 점(왼위, 오위, 오아래, 왼아래)으로 보내요. 마주 보는 변 사이를 고르게 나누는 방식 (bilinear)이라
+    /// 한 모서리를 끌면 그쪽만 따라 움직이고 반대쪽 변은 제자리예요.
+    /// </summary>
     public struct Warp
     {
-        double a, b, c, d, e, f, g, h; float w0, h0;
+        readonly float l, t, w, h; readonly float[] q;
 
-        public Warp(float w, float hh, float[] q)
-        {
-            w0 = w; h0 = hh;
-            double x0 = q[0], y0 = q[1], x1 = q[2], y1 = q[3], x2 = q[4], y2 = q[5], x3 = q[6], y3 = q[7];
-            double dx1 = x1 - x2, dx2 = x3 - x2, sx = x0 - x1 + x2 - x3, dy1 = y1 - y2, dy2 = y3 - y2, sy = y0 - y1 + y2 - y3;
-            double den = dx1 * dy2 - dx2 * dy1;
-            if (Math.Abs(den) < 1e-9 || Math.Abs(sx) < 1e-6 && Math.Abs(sy) < 1e-6) g = h = 0; // 평행사변형
-            else { g = (sx * dy2 - dx2 * sy) / den; h = (dx1 * sy - sx * dy1) / den; }
-            a = x1 - x0 + g * x1; b = x3 - x0 + h * x3; c = x0;
-            d = y1 - y0 + g * y1; e = y3 - y0 + h * y3; f = y0;
-        }
+        public Warp(float l, float t, float r, float b, float[] q) { this.l = l; this.t = t; w = r - l; h = b - t; this.q = q; }
 
         public void Map(float x, float y, out float ox, out float oy)
         {
-            double u = x / w0, v = y / h0, k = g * u + h * v + 1;
-            if (k < 1e-3) k = 1e-3; // 글자가 상자 밖으로 조금 나간 부분이 뒤집히지 않게
-            ox = (float)((a * u + b * v + c) / k); oy = (float)((d * u + e * v + f) / k);
+            float u = (x - l) / w, v = (y - t) / h, a = (1 - u) * (1 - v), b = u * (1 - v), c = u * v, d = (1 - u) * v;
+            ox = a * q[0] + b * q[2] + c * q[4] + d * q[6]; oy = a * q[1] + b * q[3] + c * q[5] + d * q[7];
         }
 
         /// <summary>찌그러뜨려도 되는 네 점인지 (볼록하고 너무 납작하지 않게).</summary>
@@ -144,7 +146,7 @@ namespace DMNoteKeyViewer.Core
         }
     }
 
-    // 텍스트 도형: 글자 상자 (W×H)의 네 모서리를 끌어 모양을 바꿔요
+    // 텍스트 도형: 글자를 딱 감싸는 상자의 네 모서리를 끌어 모양을 바꿔요
     public sealed partial class PaintShape
     {
         public string Text { get; private set; }          // null이면 텍스트가 아님
@@ -187,9 +189,10 @@ namespace DMNoteKeyViewer.Core
         public float[] Quad()
         {
             Ensure();
-            if (u == null) return new[] { X, Y, X + W, Y, X + W, Y + H, X, Y + H };
+            float l = X + lay.L, t = Y + lay.T, w = lay.R - lay.L, h = lay.B - lay.T;
+            if (u == null) return new[] { l, t, l + w, t, l + w, t + h, l, t + h };
             var q = new float[8];
-            for (int i = 0; i < 4; i++) { q[i * 2] = X + u[i * 2] * W; q[i * 2 + 1] = Y + u[i * 2 + 1] * H; }
+            for (int i = 0; i < 4; i++) { q[i * 2] = l + u[i * 2] * w; q[i * 2 + 1] = t + u[i * 2 + 1] * h; }
             return q;
         }
 
@@ -197,8 +200,10 @@ namespace DMNoteKeyViewer.Core
         {
             var s = Copy(); s.ink = null;
             if (q == null) { s.u = null; return s; }
+            s.Ensure();
             s.u = new float[8];
-            for (int i = 0; i < 4; i++) { s.u[i * 2] = (q[i * 2] - X) / W; s.u[i * 2 + 1] = (q[i * 2 + 1] - Y) / H; }
+            float l = s.X + s.lay.L, t = s.Y + s.lay.T, w = s.lay.R - s.lay.L, h = s.lay.B - s.lay.T;
+            for (int i = 0; i < 4; i++) { s.u[i * 2] = (q[i * 2] - l) / w; s.u[i * 2 + 1] = (q[i * 2 + 1] - t) / h; }
             return s;
         }
         public float[] BendRatio { get { return u; } }
@@ -220,8 +225,22 @@ namespace DMNoteKeyViewer.Core
             Ensure();
             var o = new List<float>(lay.Segs.Count);
             if (u == null) { for (int i = 0; i < lay.Segs.Count; i += 2) { o.Add(lay.Segs[i] + X); o.Add(lay.Segs[i + 1] + Y); } return o; }
-            var w = new Warp(W, H, Quad());
-            for (int i = 0; i < lay.Segs.Count; i += 2) { float x, y; w.Map(lay.Segs[i], lay.Segs[i + 1], out x, out y); o.Add(x); o.Add(y); }
+            // 비스듬한 직선은 휘어질 수 있어서 잘게 나눠 보내요
+            var w = new Warp(lay.L, lay.T, lay.R, lay.B, Quad());
+            float step = Math.Max(1, Size / 16);
+            for (int i = 0; i < lay.Segs.Count; i += 4)
+            {
+                float ax = lay.Segs[i], ay = lay.Segs[i + 1], bx = lay.Segs[i + 2], by = lay.Segs[i + 3], px, py;
+                int n = Math.Max(1, Math.Min(200, (int)Math.Ceiling(Math.Sqrt((bx - ax) * (bx - ax) + (by - ay) * (by - ay)) / step)));
+                w.Map(ax, ay, out px, out py);
+                for (int k = 1; k <= n; k++)
+                {
+                    float x, y, f = (float)k / n;
+                    if (k == n) w.Map(bx, by, out x, out y); else w.Map(ax + (bx - ax) * f, ay + (by - ay) * f, out x, out y);
+                    o.Add(px); o.Add(py); o.Add(x); o.Add(y);
+                    px = x; py = y;
+                }
+            }
             return o;
         }
 
@@ -299,12 +318,12 @@ namespace DMNoteKeyViewer.Core
         {
             Ensure();
             var c = lay.Chars[i];
-            return Sub(c.X0, c.Line * lay.LineH, c.X1, (c.Line + 1) * lay.LineH);
+            return Sub(c.X0, Math.Max(lay.T, c.Line * lay.LineH), c.X1, Math.Min(lay.B, (c.Line + 1) * lay.LineH));
         }
 
         float[] Sub(float x0, float y0, float x1, float y1)
         {
-            var w = new Warp(W, H, Quad());
+            var w = new Warp(lay.L, lay.T, lay.R, lay.B, Quad());
             var q = new float[8];
             w.Map(x0, y0, out q[0], out q[1]); w.Map(x1, y0, out q[2], out q[3]); w.Map(x1, y1, out q[4], out q[5]); w.Map(x0, y1, out q[6], out q[7]);
             return q;
@@ -349,8 +368,9 @@ namespace DMNoteKeyViewer.Core
                 if (u == null) { s.X = X + a.X0; s.Y = Y + y0; }
                 else
                 {
-                    var c = Sub(a.X0, y0, b.X1, y0 + lay.LineH);
-                    s.u = null; s.X = c[0]; s.Y = c[1];
+                    // 떼어 낸 글자를 감싸는 네모가 지금 놓인 자리로
+                    var c = Sub(a.X0 + s.lay.L, y0 + s.lay.T, a.X0 + s.lay.R, y0 + s.lay.B);
+                    s.u = null; s.X = c[0] - s.lay.L; s.Y = c[1] - s.lay.T;
                     s = s.Bend(c);
                 }
                 s.ink = null;
@@ -375,7 +395,7 @@ namespace DMNoteKeyViewer.Core
                     // 떨어져 있던 텍스트 사이에는 빈칸 하나 (분리할 때 빠진 띄어쓰기도 돌아와요)
                     float[] a = o[i - 1].Quad(), b = o[i].Quad();
                     float gap = (b[0] + b[6] - a[2] - a[4]) / 2, em = Math.Min(o[i - 1].Size * o[i - 1].Scale(), o[i].Size * o[i].Scale());
-                    if (gap - Math.Max(0, o[i].Spacing) / 100f * em > 0.12f * em && !char.IsWhiteSpace(sb[sb.Length - 1])) sb.Append(' ');
+                    if (gap - Math.Max(0, o[i].Spacing) / 100f * em > 0.2f * em && !char.IsWhiteSpace(sb[sb.Length - 1])) sb.Append(' ');
                 }
                 sb.Append(o[i].Text);
             }

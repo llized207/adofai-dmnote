@@ -456,7 +456,7 @@ namespace DMNoteKeyViewer
                 for (int i = 0; i < l.Shape.Chars.Count; i++)
                 {
                     var q = l.Shape.CharQuad(i);
-                    if (r.Contains((QuadPt(q, 0) + QuadPt(q, 1) + QuadPt(q, 2) + QuadPt(q, 3)) / 4)) hits.Add(i);
+                    if (TouchChar(r, QuadPt(q, 0), QuadPt(q, 1), QuadPt(q, 2), QuadPt(q, 3))) hits.Add(i);
                 }
                 if (hits.Count == 0) continue;
                 found++; one = l;
@@ -514,14 +514,32 @@ namespace DMNoteKeyViewer
             return true;
         }
 
-        void QuadLine(Rect view, float[] q)
+        void QuadLine(Rect view, float[] q, bool img = true)
         {
             for (int pass = 0; pass < 2; pass++)
             {
                 GL.Color(pass == 0 ? new Color(0, 0, 0, 0.6f) : Ui.Accent);
                 var o = pass == 0 ? Vector2.one : Vector2.zero;
-                for (int i = 0; i < 4; i++) { int j = (i + 1) % 4; PLine(view, PToScr(q[i * 2], q[i * 2 + 1]) + o, PToScr(q[j * 2], q[j * 2 + 1]) + o); }
+                for (int i = 0; i < 4; i++) { int j = (i + 1) % 4; PLine(view, (img ? PToScr(q[i * 2], q[i * 2 + 1]) : QuadPt(q, i)) + o, (img ? PToScr(q[j * 2], q[j * 2 + 1]) : QuadPt(q, j)) + o); }
             }
+        }
+
+        /// <summary>고른 글자: 노란 테두리 + 빗금 (GL.LINES 안에서).</summary>
+        static void HatchQuad(Rect view, Vector2 a, Vector2 b, Vector2 c, Vector2 d)
+        {
+            GL.Color(new Color(1f, 0.85f, 0.3f, 0.9f));
+            PLine(view, a, b); PLine(view, b, c); PLine(view, c, d); PLine(view, d, a);
+            GL.Color(new Color(1f, 0.85f, 0.3f, 0.35f));
+            int n = Mathf.Clamp(Mathf.RoundToInt(Vector2.Distance(a, d) / 2), 2, 400);
+            for (int k = 1; k < n; k++) PLine(view, Vector2.Lerp(a, d, k / (float)n), Vector2.Lerp(b, c, k / (float)n));
+        }
+
+        /// <summary>글자의 가운데 부분에 네모가 닿았는지 (얇게 가로로 끌어도, 옆 글자에 살짝 걸쳐도 잘 골라지게).</summary>
+        static bool TouchChar(Rect r, Vector2 a, Vector2 b, Vector2 c, Vector2 d)
+        {
+            var m = (a + b + c + d) / 4;
+            float hw = Mathf.Max(Mathf.Abs((b + c - a - d).x) / 4, 0.5f) * 0.4f, hh = Mathf.Max(Mathf.Abs((c + d - a - b).y) / 4, 0.5f) * 0.9f;
+            return r.xMax >= m.x - hw && r.xMin <= m.x + hw && r.yMax >= m.y - hh && r.yMin <= m.y + hh;
         }
 
         void TextLines(Rect view)
@@ -532,14 +550,8 @@ namespace DMNoteKeyViewer
                 foreach (int i in charSel)
                 {
                     if (i >= cur.Chars.Count) continue;
-                    // 고른 글자: 빗금으로 채워 보여요
                     var q = cur.CharQuad(i);
-                    GL.Color(new Color(1f, 0.85f, 0.3f, 0.9f));
-                    for (int k = 0; k < 4; k++) { int j = (k + 1) % 4; PLine(view, PToScr(q[k * 2], q[k * 2 + 1]), PToScr(q[j * 2], q[j * 2 + 1])); }
-                    GL.Color(new Color(1f, 0.85f, 0.3f, 0.35f));
-                    Vector2 a = PToScr(q[0], q[1]), b = PToScr(q[2], q[3]), c = PToScr(q[4], q[5]), d = PToScr(q[6], q[7]);
-                    int n = Mathf.Clamp(Mathf.RoundToInt(Vector2.Distance(a, d) / 2), 2, 400);
-                    for (int k = 1; k < n; k++) PLine(view, Vector2.Lerp(a, d, k / (float)n), Vector2.Lerp(b, c, k / (float)n));
+                    HatchQuad(view, PToScr(q[0], q[1]), PToScr(q[2], q[3]), PToScr(q[4], q[5]), PToScr(q[6], q[7]));
                 }
             if (pDrag == 12 && tdMoved)
             {

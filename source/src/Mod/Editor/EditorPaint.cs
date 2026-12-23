@@ -806,16 +806,22 @@ namespace DMNoteKeyViewer
             GUI.DrawTextureWithTexCoords(r, paintTex, new Rect((x0 - a.x) / w, v1, (x1 - x0) / w, v0 - v1));
         }
 
-        void PaintLines(Rect view, Event e)
+        bool LineMat()
         {
             if (lineMat == null)
             {
                 var sh = Shader.Find("Hidden/Internal-Colored");
-                if (sh == null) return;
+                if (sh == null) return false;
                 lineMat = new Material(sh) { hideFlags = HideFlags.HideAndDontSave };
                 lineMat.SetInt("_SrcBlend", 5); lineMat.SetInt("_DstBlend", 10);
                 lineMat.SetInt("_Cull", 0); lineMat.SetInt("_ZWrite", 0); lineMat.SetInt("_ZTest", 8);
             }
+            return true;
+        }
+
+        void PaintLines(Rect view, Event e)
+        {
+            if (!LineMat()) return;
             bool brush = !pAsk && IsBrush(ptool) && (view.Contains(e.mousePosition) || pDrag == 1);
             var shp = ptool == PT.Shape && !pAsk ? CurShape : null;
             bool txt = ptool == PT.Text && !pAsk;

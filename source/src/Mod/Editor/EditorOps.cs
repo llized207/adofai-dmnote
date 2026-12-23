@@ -25,6 +25,7 @@ namespace DMNoteKeyViewer
                 opts.Add(new KeyValuePair<string, string>("그룹으로 묶기", "group"));
                 opts.Add(LockOpt(false));
                 if (SelectionHasGroup()) opts.Add(new KeyValuePair<string, string>("그룹 풀기", "ungroup"));
+                if (PickedTexts().Count > 1) opts.Add(new KeyValuePair<string, string>("텍스트 연결", "textjoin"));
                 opts.Add(new KeyValuePair<string, string>(Loc.F("{0}개 삭제", sel.Count), "del"));
             }
             else if (hit >= 0)
@@ -43,8 +44,9 @@ namespace DMNoteKeyViewer
                 }
                 else
                 {
+                    if (el.Kind == 2 && TextStyle(El()) != null) opts.Add(new KeyValuePair<string, string>("글자 분리", "textpick"));
                     opts.Add(new KeyValuePair<string, string>("복제", "dup"));
-                    opts.Add(new KeyValuePair<string, string>(el.Kind == 1 ? "칸 삭제" : el.Kind == 3 ? (CamRef.IsVideo(El()) ? "영상 삭제" : "캠 삭제") : el.Kind == 4 ? "그래프 삭제" : el.Kind == 5 ? "노브 삭제" : el.Kind == 6 ? "커서 트래커 삭제" : "스프라이트 삭제", "del"));
+                    opts.Add(new KeyValuePair<string, string>(el.Kind == 1 ? "칸 삭제" : el.Kind == 3 ? (CamRef.IsVideo(El()) ? "영상 삭제" : "캠 삭제") : el.Kind == 4 ? "그래프 삭제" : el.Kind == 5 ? "노브 삭제" : el.Kind == 6 ? "커서 트래커 삭제" : TextStyle(El()) != null ? "삭제" : "스프라이트 삭제", "del"));
                 }
             }
             else
@@ -87,6 +89,8 @@ namespace DMNoteKeyViewer
                 case "addstat": AddStat(rx, ry); break;
                 case "addcam": AddCam(rx, ry); break;
                 case "addvideo": AddVideo(rx, ry); break;
+                case "textpick": StartTextPick(El()); break;
+                case "textjoin": JoinPicked(); break;
                 case "addtext": AddTextElement(rx, ry); break;
                 case "adddraw": OpenPaintNew(rx, ry); break;
                 case "addgraph": AddGraph(rx, ry); break;

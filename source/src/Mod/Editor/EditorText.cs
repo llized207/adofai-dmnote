@@ -76,6 +76,11 @@ namespace DMNoteKeyViewer
             a.Rows.Add(new Row { Kind = RK.ColorRow, Label = "글자 색", Overlay = true, Acc = _ => new CAcc(ts, "color", "gradient", RGBA.White, null, null, null) { OnChanged = () => TextChanged(el, "color", "gradient") } });
             cards.Add(a);
 
+            var d = new CardDef();
+            if (Multi) d.Rows.Add(new Row { Kind = RK.Button, Label = "텍스트 연결", Suffix = "연결", Click = JoinPicked });
+            else d.Rows.Add(new Row { Kind = RK.Button, Label = "글자 분리", Suffix = "글자 고르기", Click = () => StartTextPick(el) });
+            cards.Add(d);
+
             Func<string, Dictionary<string, object>> sub = k => { var o = J.Obj(ts, k); if (o == null) { o = new Dictionary<string, object>(); ts[k] = o; } return o; };
             var b = new CardDef();
             b.Rows.Add(new Row { Kind = RK.Number, Id = "tlw", Label = "외곽선 두께", Suffix = "px", GetN = () => J.Num(J.Obj(ts, "line"), "width", 0), SetN = v => { sub("line")["width"] = Round(Mathf.Clamp(v, 0, 100)); if (v <= 0) ts.Remove("noFill"); TextChanged(el, "line", "noFill"); } });
@@ -251,6 +256,245 @@ namespace DMNoteKeyViewer
             paintRegion = new[] { m, m, m + w, m + h };
             ptool = PT.Text; shapeTab = 0;
             return true;
+        }
+
+        // ── 캔버스에서 글자 골라 분리 ── (두 번 누르거나, 오른쪽 클릭 → 글자 분리)
+        Dictionary<string, object> pickEl;              // 글자를 고르는 중인 텍스트
+        readonly HashSet<int> pickChars = new HashSet<int>();
+        int pickDrag;                                   // 1 고르기, 2 고른 글자 옮기기
+        Vector2 pickA, pickB; bool pickMoved;
+        PaintShape pickShape; string pickRef;
+        Rect PickBar { get { float w = 250, cx = (WW - (panelOpen ? PanelW : 0)) / 2; return Ui.R(cx - w / 2, TitleH + 8, w, 34); } }
+
+        void StartTextPick(Dictionary<string, object> el)
+        {
+            if (TextStyle(el) == null) return;
+            CommitEditIfAny();
+            if (textDirty.Remove(el) && Rebake(el)) Changed(false);
+            pickEl = el; pickChars.Clear(); pickDrag = 0; pickRef = null;
+        }
+
+        /// <summary>글자 모양 (크기 1배, 자리 0,0).</summary>
+        PaintShape PickShape()
+        {
+            var ts = TextStyle(pickEl);
+            if (ts == null) return null;
+            string rf = J.Str(ts, "image");
+            if (pickRef != rf) { pickShape = ReadShape(ts).Box(0, 0, 0, 0); pickRef = rf; pickChars.RemoveWhere(i => i >= pickShape.Chars.Count); }
+            return pickShape;
+        }
+
+        /// <summary>텍스트 안의 자리 → 캔버스 자리 (늘린 크기·반전·회전까지).</summary>
+        static Vector2 TextToCanvas(Dictionary<string, object> el, float x, float y)
+        {
+            var ts = J.Obj(el, "textStyle");
+            float k = Mathf.Max(0.01f, J.Num(ts, "k", 1)), w = J.Num(el, "width", 1), h = J.Num(el, "height", 1);
+            float u = (x - J.Num(ts, "imgX", 0) / k) / Mathf.Max(0.01f, J.Num(ts, "boxW", w)), v = (y - J.Num(ts, "imgY", 0) / k) / Mathf.Max(0.01f, J.Num(ts, "boxH", h));
+            if (J.Bool(el, "imageFlipX", false)) u = 1 - u;
+            if (J.Bool(el, "imageFlipY", false)) v = 1 - v;
+            return new Vector2(J.Num(el, "dx", 0) + w / 2, J.Num(el, "dy", 0) + h / 2) + Rot(new Vector2((u - 0.5f) * w, (v - 0.5f) * h), J.Num(el, "rotation", 0));
+        }
+
+        Vector2 CanvasToScr(Vector2 p) { return new Vector2(canvasRect.x + (p.x - viewX) * Z, canvasRect.y + (p.y - viewY) * Z); }
+
+        Vector2[] CharScr(PaintShape s, int i)
+        {
+            var q = s.CharQuad(i); var o = new Vector2[4];
+            for (int j = 0; j < 4; j++) o[j] = CanvasToScr(TextToCanvas(pickEl, q[j * 2], q[j * 2 + 1]));
+            return o;
+        }
+
+        static bool InQuad(Vector2[] q, Vector2 m) { return PaintShape.Inside(new[] { q[0].x, q[0].y, q[1].x, q[1].y, q[2].x, q[2].y, q[3].x, q[3].y }, m.x, m.y); }
+
+        /// <summary>글자를 고르는 중이면 캔버스 입력을 대신 받아요.</summary>
+        bool TextPickInput(Event e, bool interactive)
+        {
+            var m = e.mousePosition;
+            if (pickEl == null)
+            {
+                if (e.type != EventType.MouseDown || e.button != 0 || e.clickCount != 2 || !interactive || e.control || e.shift) return false;
+                int hit = HitElement(m);
+                if (hit < 0 || elems[hit].Kind != 2) return false;
+                var el = ElAt(Enc(2, elems[hit].Index));
+                if (TextStyle(el) == null) return false;
+                SelectSingle(2, elems[hit].Index);
+                StartTextPick(el);
+                e.Use();
+                return true;
+            }
+            var list = ElemList(2);
+            var s = list != null && list.Contains(pickEl) && ReferenceEquals(El(), pickEl) && !Multi ? PickShape() : null;
+            if (s == null) { pickEl = null; pickDrag = 0; return false; }
+            if (e.type == EventType.MouseDown && e.button == 0 && interactive)
+            {
+                if (PickBar.Contains(m)) return true; // 버튼은 DrawTextPick에서
+                CommitEditIfAny();
+                pickA = pickB = m; pickMoved = false;
+                pickDrag = 1;
+                foreach (int i in pickChars) if (InQuad(CharScr(s, i), m)) { pickDrag = 2; break; }
+                e.Use();
+                return true;
+            }
+            if (e.type == EventType.MouseDrag && pickDrag != 0)
+            {
+                pickB = m;
+                if ((m - pickA).magnitude > 3 * K) pickMoved = true;
+                if (pickDrag == 1 && pickMoved)
+                {
+                    var r = Rect.MinMaxRect(Mathf.Min(pickA.x, m.x), Mathf.Min(pickA.y, m.y), Mathf.Max(pickA.x, m.x), Mathf.Max(pickA.y, m.y));
+                    pickChars.Clear();
+                    for (int i = 0; i < s.Chars.Count; i++) { var q = CharScr(s, i); if (TouchChar(r, q[0], q[1], q[2], q[3])) pickChars.Add(i); }
+                }
+                e.Use();
+                return true;
+            }
+            if (e.rawType == EventType.MouseUp && pickDrag != 0)
+            {
+                int was = pickDrag; pickDrag = 0;
+                if (was == 2 && pickMoved) SplitPicked((pickB - pickA) / Z);
+                else if (!pickMoved)
+                {
+                    // 그냥 누른 것: 글자 하나 고르기·빼기, 글자 밖이면 끝내기
+                    int at = -1;
+                    for (int i = 0; i < s.Chars.Count; i++) if (InQuad(CharScr(s, i), pickA)) at = i;
+                    if (at < 0) { if (pickChars.Count > 0) pickChars.Clear(); else pickEl = null; }
+                    else if (!pickChars.Remove(at)) pickChars.Add(at);
+                }
+                if (e.type == EventType.MouseUp) e.Use();
+                return true;
+            }
+            return false; // 휠 확대·오른쪽 끌기는 그대로
+        }
+
+        void DrawTextPick(Event e)
+        {
+            if (pickEl == null) return;
+            var s = TextStyle(pickEl) != null ? PickShape() : null;
+            if (s == null) { pickEl = null; return; }
+            if (e.type == EventType.Repaint && LineMat())
+            {
+                var view = canvasRect; view.height = (BarY - TitleH) * K;
+                if (panelOpen) view.xMax = wx + PanelX * K;
+                var d = pickDrag == 2 && pickMoved ? pickB - pickA : Vector2.zero;
+                GL.PushMatrix();
+                GL.LoadPixelMatrix(0, Screen.width, Screen.height, 0);
+                lineMat.SetPass(0);
+                GL.Begin(GL.LINES);
+                for (int i = 0; i < s.Chars.Count; i++)
+                {
+                    var q = CharScr(s, i);
+                    if (pickChars.Contains(i)) HatchQuad(view, q[0] + d, q[1] + d, q[2] + d, q[3] + d);
+                    else { GL.Color(new Color(1, 1, 1, 0.35f)); for (int j = 0; j < 4; j++) PLine(view, q[j], q[(j + 1) % 4]); }
+                }
+                if (pickDrag == 1 && pickMoved) QuadLine(view, new[] { pickA.x, pickA.y, pickB.x, pickA.y, pickB.x, pickB.y, pickA.x, pickB.y }, false);
+                GL.End();
+                GL.PopMatrix();
+            }
+            // 위쪽 안내 + 버튼
+            var b = PickBar;
+            float bx = (b.x - Ui.Ox) / K, by = (b.y - Ui.Oy) / K;
+            Ui.Box(b, Ui.PanelBg, 9, Ui.PopupBorder, 1);
+            Ui.Text(Ui.R(bx + 11, by, 134, 34), pickChars.Count > 0 ? Loc.F("{0}글자 골랐어요", pickChars.Count) : Loc.T("분리할 글자를 드래그해 주세요"), 11, Ui.Value);
+            bool can = pickChars.Count > 0 && pickChars.Count < s.Chars.Count;
+            if (PBtn(bx + 146, by + 5, 48, 24, "분리", true, can)) SplitPicked(Vector2.zero);
+            else if (PBtn(bx + 198, by + 5, 46, 24, "취소", false, true)) { pickEl = null; pickDrag = 0; }
+        }
+
+        /// <summary>고른 글자를 따로 떼어 내요. move: 떼어 낸 글자를 옮길 거리 (캔버스 px).</summary>
+        void SplitPicked(Vector2 move)
+        {
+            var el = pickEl; var list = ElemList(2);
+            int at = el != null && list != null ? list.IndexOf(el) : -1;
+            var s = at >= 0 && TextStyle(el) != null ? PickShape() : null;
+            if (s == null || pickChars.Count == 0) return;
+            var picked = new List<PaintShape>();
+            var parts = s.Split(pickChars, picked);
+            if (picked.Count == 0) return;
+            if (parts.Count < 2)
+            {
+                // 전부 고른 것: 옮기기만
+                el["dx"] = Round(J.Num(el, "dx", 0) + move.x); el["dy"] = Round(J.Num(el, "dy", 0) + move.y);
+                pickEl = null; Changed(false);
+                return;
+            }
+            var made = new List<object>(); var on = new List<int>();
+            float sx = J.Num(el, "width", 1) / Mathf.Max(0.01f, J.Num(J.Obj(el, "textStyle"), "boxW", 1)), sy = J.Num(el, "height", 1) / Mathf.Max(0.01f, J.Num(J.Obj(el, "textStyle"), "boxH", 1));
+            foreach (var p in parts)
+            {
+                var o = PlaceText(el, p.Text, p.X, p.Y, sx, sy, picked.Contains(p) ? move : Vector2.zero);
+                if (o == null) { Toast("텍스트를 그리지 못했어요"); return; }
+                o.Remove("layerName");
+                if (made.Count > 0) o["id"] = Guid.NewGuid().ToString();
+                if (picked.Contains(p)) on.Add(at + made.Count);
+                made.Add(o);
+            }
+            list.RemoveAt(at);
+            list.InsertRange(at, made);
+            pickEl = null; pickChars.Clear(); pickDrag = 0;
+            SelectSingle(2, on[0]);
+            foreach (int i in on) sel.Add(Enc(2, i));
+            Changed(false);
+            Toast("글자를 분리했어요 (Ctrl+Z로 되돌리기)");
+        }
+
+        /// <summary>el과 같은 모양으로 글자만 바꾼 새 텍스트. (x,y): el의 글자 좌표에서 시작하는 자리.</summary>
+        Dictionary<string, object> PlaceText(Dictionary<string, object> el, string text, float x, float y, float sx, float sy, Vector2 move)
+        {
+            var o = Json.Parse(Json.Write(el)) as Dictionary<string, object>;
+            var ts = J.Obj(o, "textStyle");
+            ts["text"] = text;
+            byte[] png; int w, h; float k;
+            if (!BakeText(ts, sx, sy, out png, out w, out h, out k)) return null;
+            string rf = ov.AddImage(png, "png", true);
+            float bw = w / k, bh = h / k;
+            // 새 그림의 가운데가 원래 텍스트에서 있던 자리로
+            var c = TextToCanvas(el, x + J.Num(ts, "imgX", 0) / k + bw / 2, y + J.Num(ts, "imgY", 0) / k + bh / 2) + move;
+            ts["image"] = rf; ts["boxW"] = Math.Round(bw, 3); ts["boxH"] = Math.Round(bh, 3);
+            o["baseImage"] = rf;
+            o["referenceNaturalSize"] = new Dictionary<string, object> { { "source", rf }, { "width", (double)w }, { "height", (double)h } };
+            o["width"] = Math.Round(bw * sx, 3); o["height"] = Math.Round(bh * sy, 3);
+            o["dx"] = Math.Round(c.x - bw * sx / 2, 2); o["dy"] = Math.Round(c.y - bh * sy / 2, 2);
+            if (textPending) textWait.Add(o);
+            TrackText(o, rf);
+            return o;
+        }
+
+        /// <summary>같이 고른 것 중 텍스트들.</summary>
+        List<Dictionary<string, object>> PickedTexts()
+        {
+            var o = new List<Dictionary<string, object>>();
+            foreach (var e in Selected()) if (KindOf(e) == 2) { var el = ElAt(e); if (TextStyle(el) != null) o.Add(el); }
+            return o;
+        }
+
+        /// <summary>고른 텍스트들을 왼쪽부터 하나로 (모양은 맨 왼쪽 것).</summary>
+        void JoinPicked()
+        {
+            var els = PickedTexts(); var list = ElemList(2);
+            if (els.Count < 2 || list == null) { Toast("텍스트를 두 개 이상 골라 주세요"); return; }
+            var by = new Dictionary<PaintShape, Dictionary<string, object>>(); var sh = new List<PaintShape>();
+            foreach (var el in els)
+            {
+                var ts = TextStyle(el);
+                float k = J.Num(el, "width", 1) / Mathf.Max(0.01f, J.Num(ts, "boxW", 1));
+                var p = TextToCanvas(el, 0, 0);
+                var s = ReadShape(ts).Box(0, 0, 0, 0).Scaled(Mathf.Clamp(k, 0.1f, 20f)).Box(p.x, p.y, 0, 0);
+                sh.Add(s); by[s] = el;
+            }
+            PaintShape first = null;
+            foreach (var s in sh) if (first == null || s.Quad()[0] < first.Quad()[0]) first = s;
+            var keep = by[first];
+            var ks = TextStyle(keep);
+            float sx = J.Num(keep, "width", 1) / Mathf.Max(0.01f, J.Num(ks, "boxW", 1)), sy = J.Num(keep, "height", 1) / Mathf.Max(0.01f, J.Num(ks, "boxH", 1));
+            var o = PlaceText(keep, PaintShape.Join(sh).Text, 0, 0, sx, sy, Vector2.zero);
+            if (o == null) { Toast("텍스트를 그리지 못했어요"); return; }
+            o.Remove("layerName");
+            list[list.IndexOf(keep)] = o;
+            foreach (var el in els) if (el != keep) list.Remove(el);
+            selKind = -1; sel.Clear();
+            SelectSingle(2, list.IndexOf(o));
+            Changed(false);
+            Toast("텍스트를 하나로 연결했어요");
         }
     }
 }

@@ -642,6 +642,14 @@ namespace DMNoteKeyViewer.Core
             new[] { "글자를 비워 둘 수는 없어요", "The text can't be empty", "文字不能为空", "文字は空にできません" },
             new[] { "글자 크기", "Text size", "文字大小", "文字サイズ" },
             new[] { "글자 색", "Text color", "文字颜色", "文字色" },
+            new[] { "글자 분리", "Split letters", "拆分文字", "文字を分離" },
+            new[] { "글자 고르기", "Pick letters", "选择文字", "文字を選ぶ" },
+            new[] { "텍스트 연결", "Join texts", "合并文字", "テキストを連結" },
+            new[] { "{0}글자 골랐어요", "{0} letters picked", "已选 {0} 个字", "{0}文字を選択" },
+            new[] { "분리할 글자를 드래그해 주세요", "Drag over letters to split", "拖动选择要拆分的文字", "分離する文字をドラッグ" },
+            new[] { "글자를 분리했어요 (Ctrl+Z로 되돌리기)", "Letters split (Ctrl+Z to undo)", "已拆分文字（Ctrl+Z 撤销）", "文字を分離しました（Ctrl+Z で元に戻す）" },
+            new[] { "텍스트를 하나로 연결했어요", "Texts joined", "已合并文字", "テキストを連結しました" },
+            new[] { "텍스트를 두 개 이상 골라 주세요", "Select two or more texts", "请选择两个以上文字", "テキストを二つ以上選んでください" },
         };
     }
 }
