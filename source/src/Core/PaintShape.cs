@@ -5,22 +5,24 @@ using System.Collections.Generic;
 
 namespace DMNoteKeyViewer.Core
 {
-    public struct PaintStop { public float P; public byte R, G, B; }
+    /// <summary>T: 투명한 정도 (0 = 불투명). 그림판 도형은 안 쓰고 텍스트만 써요.</summary>
+    public struct PaintStop { public float P; public byte R, G, B, T; }
 
     /// <summary>색 하나 또는 그라데이션. 값은 안 바뀌어요.</summary>
     public sealed class PaintFill
     {
-        public readonly byte R, G, B;
+        public readonly byte R, G, B, T;
         public readonly PaintStop[] Stops; // P 순서대로, 2개 이상. null이면 단색
         public readonly float Angle;       // CSS처럼: 0 위로, 90 오른쪽, 180 아래로
 
-        public PaintFill(byte r, byte g, byte b, PaintStop[] stops = null, float angle = 0)
+        public PaintFill(byte r, byte g, byte b, PaintStop[] stops = null, float angle = 0, byte t = 0)
         {
-            R = r; G = g; B = b; Angle = angle;
+            R = r; G = g; B = b; T = t; Angle = angle;
             Stops = stops != null && stops.Length >= 2 ? stops : null;
         }
         public PaintFill Color(byte r, byte g, byte b) { return new PaintFill(r, g, b, Stops, Angle); }
-        public PaintFill Gradient(PaintStop[] stops, float angle) { return new PaintFill(R, G, B, stops, angle); }
+        public PaintFill Gradient(PaintStop[] stops, float angle) { return new PaintFill(R, G, B, stops, angle, T); }
+        public bool SeeThrough { get { if (Stops == null) return T > 0; foreach (var s in Stops) if (s.T > 0) return true; return false; } }
 
         public static PaintStop At(PaintStop[] st, float t)
         {
@@ -32,6 +34,7 @@ namespace DMNoteKeyViewer.Core
             return new PaintStop
             {
                 P = t, R = (byte)(a.R + (b.R - a.R) * k + 0.5f), G = (byte)(a.G + (b.G - a.G) * k + 0.5f), B = (byte)(a.B + (b.B - a.B) * k + 0.5f),
+                T = (byte)(a.T + (b.T - a.T) * k + 0.5f),
             };
         }
     }

@@ -630,3 +630,9 @@ Ctrl+클릭: 모서리 고르기	Ctrl+click: pick corners	Ctrl+点击：选择�
 빈 곳부터 끌기: 글자 고르기 · Ctrl+클릭: 여러 개 고르기 · 모서리 끌기: 모양 바꾸기	Drag from empty space: pick letters · Ctrl+click: pick several · Drag a corner: reshape	从空白处拖动：选择文字 · Ctrl+点击：多选 · 拖动角：变形	空き部分からドラッグ: 文字を選択 · Ctrl+クリック: 複数選択 · 角をドラッグ: 変形
 텍스트가 그림으로 바뀌었어요. 텍스트로 되돌리려면 Ctrl+Z	The text became a drawing. Press Ctrl+Z to get the text back	文字已变为图画。按 Ctrl+Z 可恢复为文字	テキストが絵に変わりました。Ctrl+Z でテキストに戻せます
 레이어는 하나는 남아 있어야 해요	At least one layer must remain	至少要保留一个图层	レイヤーは最低一つ必要です
+텍스트 추가	Add text	添加文字	テキストを追加
+텍스트를 추가했어요	Text added	已添加文字	テキストを追加しました
+텍스트를 그리지 못했어요	Couldn't draw the text	无法绘制文字	テキストを描けませんでした
+글자를 비워 둘 수는 없어요	The text can't be empty	文字不能为空	文字は空にできません
+글자 크기	Text size	文字大小	文字サイズ
+글자 색	Text color	文字颜色	文字色

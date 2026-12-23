@@ -67,6 +67,7 @@ namespace DMNoteKeyViewer
                 ptool = PT.Pen;
                 return;
             }
+            if (target == null && OpenTextPaint(el)) return;
             if (OpenLayers(J.Obj(target ?? el, "paintLayers"), rf, el, pose)) return;
             var res = ov.CurrentPreset.ResolveImage(rf);
             Img im = null;
@@ -250,6 +251,7 @@ namespace DMNoteKeyViewer
                 }
                 el["baseImage"] = reference;
                 el["referenceNaturalSize"] = metrics;
+                el.Remove("textStyle"); // 이제 그림판 레이어로 고쳐요
             }
             ClosePaint();
             Changed(false);

@@ -17,7 +17,7 @@ namespace DMNoteKeyViewer
     /// </summary>
     public sealed partial class EditorWindow
     {
-        bool fontPage, fontForCounter;
+        bool fontPage, fontForCounter, fontForText;
         string fontSearch = "", fontFilter = "all";
         float fontScroll, fontContentH;
         const string SearchCtl = "dmnk_fsearch";
@@ -27,16 +27,18 @@ namespace DMNoteKeyViewer
 
         Row FontBtn(string label, bool counter)
         {
-            return new Row { Kind = RK.Button, Label = label, Click = () => { CloseSub(); fontPage = true; fontForCounter = counter; fontScroll = 0; fontSearch = ""; } };
+            return new Row { Kind = RK.Button, Label = label, Click = () => { CloseSub(); fontPage = true; fontForCounter = counter; fontForText = false; fontScroll = 0; fontSearch = ""; } };
         }
 
         string CurrentFont(Dictionary<string, object> el)
         {
+            if (fontForText) return J.Str(TextStyle(el), "font");
             return fontForCounter ? J.Str(J.Obj(el, "counter"), "fontFamily") : J.Str(el, "fontFamily");
         }
 
         void SetFont(Dictionary<string, object> el, string name)
         {
+            if (fontForText) { if (TextStyle(el) != null) { TextStyle(el)["font"] = name ?? ""; TextChanged(el, "font"); } return; }
             var target = fontForCounter ? Sub(el, "counter") : el;
             if (string.IsNullOrEmpty(name)) target.Remove("fontFamily");
             else target["fontFamily"] = name;
@@ -47,7 +49,7 @@ namespace DMNoteKeyViewer
         {
             var all = new List<FontLib.Item>();
             if (fontFilter == "os")
-                foreach (var n in FontLib.OsFontNames()) all.Add(new FontLib.Item { Name = n, Display = n, Type = "os" });
+                foreach (var n in fontForText && FontLib.TextFamilies() != null ? FontLib.TextFamilies().ToArray() : FontLib.OsFontNames()) all.Add(new FontLib.Item { Name = n, Display = n, Type = "os" });
             else
                 foreach (var it in FontLib.PresetFonts(ov.CurrentPreset))
                     if (fontFilter == "all" || it.Type == fontFilter) all.Add(it);

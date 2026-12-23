@@ -167,6 +167,7 @@ namespace DMNoteKeyViewer
 
             TrackPrimary();
             UndoTick();
+            TextTick(e);
             FolderTick();
             VideoTick();
             if (selKind < 0) { fontPage = false; if (sub != SubPop.None) sub = SubPop.None; }

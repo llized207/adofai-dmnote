@@ -532,6 +532,7 @@ namespace DMNoteKeyViewer.Core
                 for (int i = 0; i < l.Length; i++) l[i] = Clamp1(s.LineW + 0.5f - d[i]);
             }
             if (s.NoFill) for (int i = 0; i < l.Length; i++) { l[i] *= 1 - f[i]; f[i] = 0; }
+            else if (s.Fill.SeeThrough) for (int i = 0; i < l.Length; i++) l[i] *= 1 - f[i]; // 반투명한 글자 뒤로 외각선이 비치지 않게
             if (shade)
             {
                 var a = new float[f.Length];
@@ -550,6 +551,7 @@ namespace DMNoteKeyViewer.Core
         /// <summary>지금 픽셀 위에 색을 겹쳐요.</summary>
         void OverPx(int i, PaintStop c, float a)
         {
+            if (c.T > 0) { a *= 1 - c.T / 255f; if (a <= 0) return; }
             int sa = Px[i + 3];
             if (sa == 0 || a >= 1) { Px[i] = c.R; Px[i + 1] = c.G; Px[i + 2] = c.B; Px[i + 3] = B(a * 255f); return; }
             float sb = sa / 255f * (1 - a), o = a + sb;
@@ -566,7 +568,7 @@ namespace DMNoteKeyViewer.Core
 
             public FillAt(PaintFill f, PaintShape s, float dx = 0, float dy = 0)
             {
-                one = new PaintStop { R = f.R, G = f.G, B = f.B }; lut = null; gx = gy = g0 = 0;
+                one = new PaintStop { R = f.R, G = f.G, B = f.B, T = f.T }; lut = null; gx = gy = g0 = 0;
                 if (f.Stops == null) return;
                 lut = new PaintStop[Lut + 1];
                 for (int i = 0; i <= Lut; i++) lut[i] = PaintFill.At(f.Stops, i / (float)Lut);
@@ -659,6 +661,7 @@ namespace DMNoteKeyViewer.Core
                     byte v = B(a[m] * mul);
                     if (v == 0) continue;
                     var c = fill.At(x, y);
+                    if (c.T > 0) v = B(v * (1 - c.T / 255f));
                     Px[i] = c.R; Px[i + 1] = c.G; Px[i + 2] = c.B; Px[i + 3] = v;
                 }
         }

@@ -51,23 +51,23 @@ namespace DMNoteKeyViewer
         static PaintFill ReadFill(Dictionary<string, object> o, PaintFill f)
         {
             RGBA c;
-            if (Css.TryParseColor(J.Str(o, "color"), out c)) f = f.Color((byte)Mathf.RoundToInt(c.R * 255), (byte)Mathf.RoundToInt(c.G * 255), (byte)Mathf.RoundToInt(c.B * 255));
+            if (Css.TryParseColor(J.Str(o, "color"), out c)) f = new PaintFill((byte)Mathf.RoundToInt(c.R * 255), (byte)Mathf.RoundToInt(c.G * 255), (byte)Mathf.RoundToInt(c.B * 255), null, 0, (byte)(255 - Mathf.RoundToInt(c.A * 255)));
             var gr = J.Obj(o, "gradient"); var sl = J.Arr(gr, "stops");
             if (sl == null || sl.Count < 2) return f;
             var st = new List<PaintStop>();
             foreach (var q in sl)
                 if (Css.TryParseColor(J.Str(q, "color"), out c))
-                    st.Add(new PaintStop { P = Mathf.Clamp01(J.Num(q, "pos", 0)), R = (byte)Mathf.RoundToInt(c.R * 255), G = (byte)Mathf.RoundToInt(c.G * 255), B = (byte)Mathf.RoundToInt(c.B * 255) });
+                    st.Add(new PaintStop { P = Mathf.Clamp01(J.Num(q, "pos", 0)), R = (byte)Mathf.RoundToInt(c.R * 255), G = (byte)Mathf.RoundToInt(c.G * 255), B = (byte)Mathf.RoundToInt(c.B * 255), T = (byte)(255 - Mathf.RoundToInt(c.A * 255)) });
             for (int i = 1; i < st.Count; i++) if (st[i].P < st[i - 1].P) { var q = st[i]; q.P = st[i - 1].P; st[i] = q; }
             return f.Gradient(st.ToArray(), J.Num(gr, "angle", 90));
         }
 
         static void WriteFill(Dictionary<string, object> o, PaintFill f)
         {
-            o["color"] = Hex(f.R, f.G, f.B);
+            o["color"] = Hex(f.R, f.G, f.B, f.T);
             if (f.Stops == null) return;
             var sl = new List<object>();
-            foreach (var q in f.Stops) sl.Add(new Dictionary<string, object> { { "pos", Math.Round(q.P, 3) }, { "color", Hex(q.R, q.G, q.B) } });
+            foreach (var q in f.Stops) sl.Add(new Dictionary<string, object> { { "pos", Math.Round(q.P, 3) }, { "color", Hex(q.R, q.G, q.B, q.T) } });
             o["gradient"] = new Dictionary<string, object> { { "angle", (double)f.Angle }, { "stops", sl } };
         }
 
@@ -98,7 +98,7 @@ namespace DMNoteKeyViewer
             return o;
         }
 
-        static string Hex(byte r, byte g, byte b) { return "#" + r.ToString("x2") + g.ToString("x2") + b.ToString("x2"); }
+        static string Hex(byte r, byte g, byte b, byte t) { return "#" + r.ToString("x2") + g.ToString("x2") + b.ToString("x2") + (t > 0 ? (255 - t).ToString("x2") : ""); }
 
         // ── 색·스포이트 ──
         static int shapeTab;                // 0 모양 1 색 2 외각선 3 그림자

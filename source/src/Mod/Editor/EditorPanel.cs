@@ -107,6 +107,7 @@ namespace DMNoteKeyViewer
             public Action Extra;
             public Action Click;
             public SubPop SubTarget;
+            public float Wide;                // 텍스트 칸 너비 (0이면 기본)
         }
 
         sealed class CardDef { public readonly List<Row> Rows = new List<Row>(); }
@@ -169,7 +170,7 @@ namespace DMNoteKeyViewer
             if (selKind == 4) return new[] { "그래프" };
             if (selKind == 5) return new[] { "노브" };
             if (selKind == 6) return new[] { "커서 트래커" };
-            return new[] { "스프라이트" };
+            return new[] { TextStyle(El()) != null ? "텍스트" : "스프라이트" };
         }
 
         string SelName()
@@ -188,6 +189,7 @@ namespace DMNoteKeyViewer
             if (selKind == 1) return StatsTracker.Label(J.Str(el, "statType", "kps"));
             string ln = J.Str(el, "layerName");
             if (!string.IsNullOrEmpty(ln)) return ln;
+            if (selKind == 2 && TextStyle(el) != null) return TextName(TextStyle(el));
             return selKind == 3 ? (CamRef.IsVideo(el) ? "영상" : "캠") : selKind == 4 ? "그래프" : selKind == 5 ? "노브" : selKind == 6 ? "커서 트래커" : "스프라이트";
         }
 
@@ -206,7 +208,7 @@ namespace DMNoteKeyViewer
             else if (tab == "노브") BuildKnobCards(built, el);
             else if (tab == "커서 트래커") BuildCursorCards(built, el);
             else BuildSpriteCards(built, el);
-            if (Multi && (tab == "키" || tab == "칸" || tab == "스프라이트" || tab == "캠" || tab == "영상" || tab == "그래프" || tab == "노브" || tab == "커서 트래커"))
+            if (Multi && (tab == "키" || tab == "칸" || tab == "스프라이트" || tab == "텍스트" || tab == "캠" || tab == "영상" || tab == "그래프" || tab == "노브" || tab == "커서 트래커"))
             {
                 // 다중 선택: 매핑·위치 카드 대신 다중 선택 카드 (나머지 모양 설정은 그대로, 모두에 적용)
                 BuildMultiCards(cards, tab == "키");
@@ -611,6 +613,8 @@ namespace DMNoteKeyViewer
         void BuildSpriteCards(List<CardDef> cards, Dictionary<string, object> el)
         {
             BuildTransformCard(cards, el);
+            bool text = TextStyle(el) != null;
+            if (text) BuildTextCards(cards, el);
             var a = new CardDef();
             a.Rows.Add(new Row
             {
@@ -638,6 +642,7 @@ namespace DMNoteKeyViewer
             c.Rows.Add(Tog("좌우 반전", "imageFlipX", false, el));
             c.Rows.Add(Tog("상하 반전", "imageFlipY", false, el));
             cards.Add(c);
+            if (text) return; // 텍스트는 외곽선이 위에 있어요
             // 그림 모양을 따라가는 외곽선
             var o = new CardDef();
             o.Rows.Add(Num("iolw", "외곽선 두께", "imageOutlineWidth", 0, "px", el, 0, 100));
@@ -811,7 +816,8 @@ namespace DMNoteKeyViewer
                     }
                 case RK.TextIn:
                     {
-                        var r = Ui.R(right - 54, y + 5, 54, 22);
+                        float bw = row.Wide > 0 ? row.Wide : 54;
+                        var r = Ui.R(right - bw, y + 5, bw, 22);
                         Ui.Box(r, Ui.Pill, 6);
                         TextField(row.Id, r, row.GetS(), row.SetS, row.Placeholder != null ? row.Placeholder() : null);
                         break;

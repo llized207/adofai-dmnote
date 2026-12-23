@@ -254,6 +254,43 @@ namespace DMNoteKeyViewer.Core
             x = k[0]; y = k[1]; w = Math.Max(1, k[2] - k[0]); h = Math.Max(1, k[3] - k[1]);
         }
 
+        /// <summary>크기를 k배로 (외각선·그림자까지).</summary>
+        public PaintShape Scaled(float k)
+        {
+            var s = Typed(Text, Font, Weight, Size * k, Spacing);
+            s.X = X * k; s.Y = Y * k; s.ink = null;
+            s.LineW = LineW * k; s.ShadowBlur = Math.Min(200, ShadowBlur * k);
+            s.ShadowX = (int)Math.Round(ShadowX * k); s.ShadowY = (int)Math.Round(ShadowY * k);
+            return s;
+        }
+        public bool FontPending { get { Ensure(); return lay != null && lay.Pending; } }
+
+        /// <summary>
+        /// 텍스트만 딱 맞는 크기로 그린 그림. k: 1px을 몇 픽셀로 그릴지 (너무 크면 줄여요).
+        /// l, t: 그림의 왼쪽 위가 텍스트 자리(0,0)에서 떨어진 만큼 (그림 픽셀). 보이는 게 없으면 null.
+        /// </summary>
+        public PaintDoc Bake(ref float k, out int l, out int t)
+        {
+            l = t = 0;
+            for (int pass = 0; ; pass++)
+            {
+                k = Math.Min(k, 1000 / Size);
+                var s = Box(0, 0, 0, 0).Scaled(k);
+                float el, et, er, eb;
+                s.Extent(out el, out et, out er, out eb);
+                float pad = s.ShadowA > 0 ? s.ShadowBlur * 1.6f + 4 : 0;
+                float x0 = Math.Min(el, el + s.ShadowX - pad), y0 = Math.Min(et, et + s.ShadowY - pad), x1 = Math.Max(er, er + s.ShadowX + pad), y1 = Math.Max(eb, eb + s.ShadowY + pad);
+                if (s.ShadowA <= 0) { x0 = el; y0 = et; x1 = er; y1 = eb; }
+                float big = Math.Max(x1 - x0, y1 - y0) + 4;
+                if (big > 2048 && pass < 3) { k *= 2040 / big; continue; }
+                l = (int)Math.Floor(x0) - 1; t = (int)Math.Floor(y0) - 1;
+                var d = new PaintDoc(Math.Max(1, Math.Min(2048, (int)Math.Ceiling(x1) + 1 - l)), Math.Max(1, Math.Min(2048, (int)Math.Ceiling(y1) + 1 - t)), null);
+                d.Render(null, s.Box(-l, -t, 0, 0));
+                int bx, by, bx1, by1;
+                return d.Bounds(out bx, out by, out bx1, out by1) ? d : null;
+            }
+        }
+
         // ── 글자 고르기 ──
         public IList<TextLayout.Ch> Chars { get { Ensure(); return lay.Chars; } }
 

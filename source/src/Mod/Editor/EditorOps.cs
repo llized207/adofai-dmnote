@@ -54,6 +54,7 @@ namespace DMNoteKeyViewer
                 opts.Add(new KeyValuePair<string, string>("그래프 추가", "addgraph"));
                 opts.Add(new KeyValuePair<string, string>("노브 추가", "addknob"));
                 opts.Add(new KeyValuePair<string, string>("커서 트래커 추가", "addcursor"));
+                opts.Add(new KeyValuePair<string, string>("텍스트 추가", "addtext"));
                 opts.Add(new KeyValuePair<string, string>("캠 추가", "addcam"));
                 opts.Add(new KeyValuePair<string, string>("영상 추가 (파일 고르기)", "addvideo"));
                 opts.Add(new KeyValuePair<string, string>("그림 그리기", "adddraw"));
@@ -86,6 +87,7 @@ namespace DMNoteKeyViewer
                 case "addstat": AddStat(rx, ry); break;
                 case "addcam": AddCam(rx, ry); break;
                 case "addvideo": AddVideo(rx, ry); break;
+                case "addtext": AddTextElement(rx, ry); break;
                 case "adddraw": OpenPaintNew(rx, ry); break;
                 case "addgraph": AddGraph(rx, ry); break;
                 case "addknob": AddKnob(rx, ry); break;
