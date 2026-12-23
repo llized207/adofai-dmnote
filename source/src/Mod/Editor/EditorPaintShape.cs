@@ -33,14 +33,35 @@ namespace DMNoteKeyViewer
             for (int i = 0; i < rd.Length; i++) rd[i] = Convert.ToSingle(rl[i]);
             var sh = new PaintShape(J.Str(o, "kind"), J.Num(o, "x", 0), J.Num(o, "y", 0), J.Num(o, "width", 1), J.Num(o, "height", 1), rd,
                 (byte)Mathf.RoundToInt(c.R * 255), (byte)Mathf.RoundToInt(c.G * 255), (byte)Mathf.RoundToInt(c.B * 255), (int)J.Num(o, "sides", 0));
+            sh = sh.With(0, ReadFill(o, sh.Fill));
+            var ln = J.Obj(o, "line"); var sd = J.Obj(o, "shadow");
+            if (ln != null) sh = sh.With(1, ReadFill(ln, sh.Line)).Outline(J.Num(ln, "width", 0), J.Bool(o, "noFill", false));
+            if (sd != null) sh = sh.With(2, ReadFill(sd, sh.Shadow)).Shade(J.Num(sd, "opacity", 0), J.Num(sd, "blur", 0), (int)J.Num(sd, "x", 0), (int)J.Num(sd, "y", 0));
+            return sh;
+        }
+
+        /// <summary>"color" + "gradient".</summary>
+        static PaintFill ReadFill(Dictionary<string, object> o, PaintFill f)
+        {
+            RGBA c;
+            if (Css.TryParseColor(J.Str(o, "color"), out c)) f = f.Color((byte)Mathf.RoundToInt(c.R * 255), (byte)Mathf.RoundToInt(c.G * 255), (byte)Mathf.RoundToInt(c.B * 255));
             var gr = J.Obj(o, "gradient"); var sl = J.Arr(gr, "stops");
-            if (sl == null || sl.Count < 2) return sh;
+            if (sl == null || sl.Count < 2) return f;
             var st = new List<PaintStop>();
             foreach (var q in sl)
                 if (Css.TryParseColor(J.Str(q, "color"), out c))
                     st.Add(new PaintStop { P = Mathf.Clamp01(J.Num(q, "pos", 0)), R = (byte)Mathf.RoundToInt(c.R * 255), G = (byte)Mathf.RoundToInt(c.G * 255), B = (byte)Mathf.RoundToInt(c.B * 255) });
             for (int i = 1; i < st.Count; i++) if (st[i].P < st[i - 1].P) { var q = st[i]; q.P = st[i - 1].P; st[i] = q; }
-            return sh.Gradient(st.ToArray(), J.Num(gr, "angle", 90));
+            return f.Gradient(st.ToArray(), J.Num(gr, "angle", 90));
+        }
+
+        static void WriteFill(Dictionary<string, object> o, PaintFill f)
+        {
+            o["color"] = Hex(f.R, f.G, f.B);
+            if (f.Stops == null) return;
+            var sl = new List<object>();
+            foreach (var q in f.Stops) sl.Add(new Dictionary<string, object> { { "pos", Math.Round(q.P, 3) }, { "color", Hex(q.R, q.G, q.B) } });
+            o["gradient"] = new Dictionary<string, object> { { "angle", (double)f.Angle }, { "stops", sl } };
         }
 
         static Dictionary<string, object> WriteShape(PaintShape s)
@@ -50,13 +71,21 @@ namespace DMNoteKeyViewer
             var o = new Dictionary<string, object>
             {
                 { "kind", s.Kind }, { "sides", (double)s.N }, { "x", (double)s.X }, { "y", (double)s.Y }, { "width", (double)s.W }, { "height", (double)s.H },
-                { "round", rd }, { "color", Hex(s.R, s.G, s.B) },
+                { "round", rd },
             };
-            if (s.Stops != null)
+            WriteFill(o, s.Fill);
+            if (s.LineW > 0)
             {
-                var sl = new List<object>();
-                foreach (var q in s.Stops) sl.Add(new Dictionary<string, object> { { "pos", Math.Round(q.P, 3) }, { "color", Hex(q.R, q.G, q.B) } });
-                o["gradient"] = new Dictionary<string, object> { { "angle", (double)s.Angle }, { "stops", sl } };
+                var ln = new Dictionary<string, object> { { "width", (double)s.LineW } };
+                WriteFill(ln, s.Line);
+                o["line"] = ln;
+                if (s.NoFill) o["noFill"] = true;
+            }
+            if (s.ShadowA > 0)
+            {
+                var sd = new Dictionary<string, object> { { "opacity", Math.Round(s.ShadowA, 3) }, { "blur", (double)s.ShadowBlur }, { "x", (double)s.ShadowX }, { "y", (double)s.ShadowY } };
+                WriteFill(sd, s.Shadow);
+                o["shadow"] = sd;
             }
             return o;
         }
@@ -64,15 +93,18 @@ namespace DMNoteKeyViewer
         static string Hex(byte r, byte g, byte b) { return "#" + r.ToString("x2") + g.ToString("x2") + b.ToString("x2"); }
 
         // ── 색·스포이트 ──
+        static int shapeTab;                // 0 모양 1 색 2 외각선 3 그림자
+        int ShapePart { get { return Mathf.Max(0, shapeTab - 1); } } // 색을 바꾸는 곳: 0 채우기 1 외각선 2 그림자
         int gradSel;                        // 고른 그라데이션 색 (Stops 번호)
         Texture2D gradTex; PaintStop[] gradTexFor;
 
-        /// <summary>지금 고치는 색: 단색이면 도형 색, 그라데이션이면 고른 색.</summary>
+        /// <summary>지금 고치는 색: 단색이면 그 색, 그라데이션이면 고른 점의 색.</summary>
         Color32 ShapeColor(PaintShape s)
         {
-            if (s.Stops == null) return new Color32(s.R, s.G, s.B, 255);
-            gradSel = Mathf.Clamp(gradSel, 0, s.Stops.Length - 1);
-            var q = s.Stops[gradSel];
+            var f = s.Part(ShapePart);
+            if (f.Stops == null) return new Color32(f.R, f.G, f.B, 255);
+            gradSel = Mathf.Clamp(gradSel, 0, f.Stops.Length - 1);
+            var q = f.Stops[gradSel];
             return new Color32(q.R, q.G, q.B, 255);
         }
 
@@ -80,16 +112,19 @@ namespace DMNoteKeyViewer
         {
             var was = ShapeColor(s);
             if (c.r == was.r && c.g == was.g && c.b == was.b) return;
-            if (s.Stops == null) { paint.EditShape(s.Color(c.r, c.g, c.b), "color"); return; }
-            var st = (PaintStop[])s.Stops.Clone();
+            var f = s.Part(ShapePart);
+            if (f.Stops == null) { EditFill(s, f.Color(c.r, c.g, c.b), "color"); return; }
+            var st = (PaintStop[])f.Stops.Clone();
             st[gradSel] = new PaintStop { P = st[gradSel].P, R = c.r, G = c.g, B = c.b };
-            paint.EditShape(s.Gradient(st, s.Angle), "color" + gradSel);
+            EditFill(s, f.Gradient(st, f.Angle), "color" + gradSel);
         }
+
+        void EditFill(PaintShape s, PaintFill f, string key) { paint.EditShape(s.With(ShapePart, f), key + ShapePart); }
 
         /// <summary>단색/그라데이션 + 색 막대 + 각도.</summary>
         void GradRows(Event e, float x, ref float y, float w)
         {
-            var s = paint.Cur.Shape;
+            var sh = paint.Cur.Shape; var s = sh.Part(ShapePart);
             for (int i = 0; i < 2; i++)
             {
                 var r = Ui.R(x + i * (w / 2 + 2), y, w / 2 - 2, 24);
@@ -97,7 +132,7 @@ namespace DMNoteKeyViewer
                 Ui.Box(r, on ? Ui.TabSel : !Ui.Blocked && Ui.Hover(r) ? Ui.PillHover : Ui.Pill, 6, on ? Ui.Accent : (Color?)null, on ? 1 : 0);
                 Ui.Text(r, i == 0 ? "단색" : "그라데이션", 12, on ? Ui.Value : Ui.Label, TextAnchor.MiddleCenter, on);
                 if (on || !Ui.Click(r)) continue;
-                if (i == 0) { var c = ShapeColor(s); s = s.Color(c.r, c.g, c.b).Gradient(null, s.Angle); }
+                if (i == 0) { var c = ShapeColor(sh); s = s.Color(c.r, c.g, c.b).Gradient(null, s.Angle); }
                 else
                 {
                     // 지금 색 → 밝은(이미 밝으면 어두운) 색으로 시작
@@ -109,11 +144,11 @@ namespace DMNoteKeyViewer
                     }, s.Angle > 0 ? s.Angle : 90);
                     gradSel = 0;
                 }
-                paint.EditShape(s, "grad");
+                EditFill(sh, s, "grad");
                 paint.Seal();
             }
             y += 30;
-            s = paint.Cur.Shape;
+            sh = paint.Cur.Shape; s = sh.Part(ShapePart);
             if (s.Stops == null) return;
 
             // 막대: 누르면 색 추가, 점을 끌면 옮기기, 오른쪽 클릭하면 빼기
@@ -125,12 +160,12 @@ namespace DMNoteKeyViewer
                 if (!ReferenceEquals(gradTexFor, s.Stops))
                 {
                     gradTexFor = s.Stops;
-                    for (int i = 0; i < 128; i++) { var q = PaintShape.At(s.Stops, i / 127f); gradTex.SetPixel(i, 0, new Color32(q.R, q.G, q.B, 255)); }
+                    for (int i = 0; i < 128; i++) { var q = PaintFill.At(s.Stops, i / 127f); gradTex.SetPixel(i, 0, new Color32(q.R, q.G, q.B, 255)); }
                     gradTex.Apply(false);
                 }
                 GUI.DrawTexture(bar, gradTex);
             }
-            ShapeColor(s); // gradSel을 범위 안으로
+            ShapeColor(sh); // gradSel을 범위 안으로
             for (int k = 0; k <= s.Stops.Length; k++)
             {
                 int i = k == s.Stops.Length ? gradSel : k; // 고른 점은 맨 위에
@@ -153,7 +188,7 @@ namespace DMNoteKeyViewer
                 {
                     var st = new List<PaintStop>(s.Stops); st.RemoveAt(near);
                     if (gradSel >= near && gradSel > 0) gradSel--;
-                    paint.EditShape(s.Gradient(st.ToArray(), s.Angle), "stop");
+                    EditFill(sh, s.Gradient(st.ToArray(), s.Angle), "stop");
                     paint.Seal();
                 }
                 e.Use();
@@ -167,9 +202,9 @@ namespace DMNoteKeyViewer
                     if (near >= 0) { gradSel = near; return; }
                     var add = new List<PaintStop>(s.Stops);
                     int i = 0; while (i < add.Count && add[i].P <= p) i++;
-                    add.Insert(i, PaintShape.At(s.Stops, p));
+                    add.Insert(i, PaintFill.At(s.Stops, p));
                     gradSel = i;
-                    paint.EditShape(s.Gradient(add.ToArray(), s.Angle), "stop");
+                    EditFill(sh, s.Gradient(add.ToArray(), s.Angle), "stop");
                     return;
                 }
                 // 옆 색을 넘어가지는 않아요
@@ -178,13 +213,13 @@ namespace DMNoteKeyViewer
                 q.P = Mathf.Clamp(p, gradSel > 0 ? st[gradSel - 1].P : 0, gradSel < st.Length - 1 ? st[gradSel + 1].P : 1);
                 if (q.P == st[gradSel].P) return;
                 st[gradSel] = q;
-                paint.EditShape(s.Gradient(st, s.Angle), "stop");
+                EditFill(sh, s.Gradient(st, s.Angle), "stop");
             });
             y += 26;
-            s = paint.Cur.Shape;
+            sh = paint.Cur.Shape; s = sh.Part(ShapePart);
             float a0 = Mathf.Round(s.Angle), a = a0;
             PSlide(e, "ga", "각도", x, ref y, w, ref a, 0, 360, true, "°", true);
-            if (a != a0) paint.EditShape(s.Gradient(s.Stops, a), "angle");
+            if (a != a0) EditFill(sh, s.Gradient(s.Stops, a), "angle");
         }
         Color32 PenColor { get { return Color.HSVToRGB(pHue, pSat, pVal); } }
 
@@ -208,7 +243,9 @@ namespace DMNoteKeyViewer
 
         PaintShape NewShape(string kind, float x, float y, float w, float h)
         {
-            var c = PenColor;
+            // 외각선·그림자 색을 고르던 중이면 새 도형은 지금 도형의 색으로
+            var c = PenColor; var cur = paint.Cur.Shape;
+            if (cur != null && ShapePart > 0) c = new Color32(cur.R, cur.G, cur.B, 255);
             return new PaintShape(kind, x, y, w, h, null, c.r, c.g, c.b, kind == "star" ? starN : polyN);
         }
 
@@ -243,9 +280,21 @@ namespace DMNoteKeyViewer
 
             var s = paint.Cur.Visible ? paint.Cur.Shape : null;
             if (cornerOf != paint.Cur || s == null) { corners.Clear(); cornerOf = paint.Cur; gradSel = 0; }
-            if (s != null || shapeKind == "star" || shapeKind == "poly") { SidesRow(x, y, w, s); y += 32; s = s != null ? paint.Cur.Shape : null; }
-            if (s != null)
+            string[] tabs = { "모양", "색", "외각선", "그림자" };
+            for (int i = 0; i < 4; i++)
             {
+                var r = Ui.R(x + i * 47, y, 47, 24);
+                bool on = shapeTab == i;
+                Ui.Text(r, tabs[i], 12, on ? Ui.Value : !Ui.Blocked && Ui.Hover(r) ? Ui.Label : Ui.Dim, TextAnchor.MiddleCenter, on);
+                Ui.Fill(Ui.R(x + i * 47, y + 24, 47, on ? 2 : 1), on ? Ui.Accent : Ui.Line);
+                if (!on && Ui.Click(r)) { shapeTab = i; gradSel = 0; }
+            }
+            y += 34;
+
+            if (shapeTab == 0)
+            {
+                if (s != null || shapeKind == "star" || shapeKind == "poly") { SidesRow(x, y, w, s); y += 34; s = s != null ? paint.Cur.Shape : null; }
+                if (s == null) return;
                 float v = 0;
                 for (int i = 0; i < s.Round.Length; i++) if (corners.Count == 0 || corners.Contains(i)) v = Mathf.Max(v, s.Round[i]);
                 float v0 = v = Mathf.Round(v * 100);
@@ -253,10 +302,46 @@ namespace DMNoteKeyViewer
                 if (v != v0) paint.EditShape(s.Rounded(v / 100f, corners), "round");
                 Ui.Text(Ui.R(x, y - 4, w - 58, 20), corners.Count == 0 ? Loc.T("Ctrl+클릭: 모서리 고르기") : Loc.F("고른 모서리 {0}개만", corners.Count), 11, corners.Count == 0 ? Ui.Dim : Ui.Value);
                 if (corners.Count > 0 && PBtn(x + w - 52, y - 4, 52, 20, "전체", false, true)) corners.Clear();
-                y += 24;
-                // 다른 도형을 고르거나 되돌렸으면 그 색으로 맞춰요
+                return;
+            }
+            if (s == null && shapeTab >= 2) { Ui.Text(Ui.R(x, y, w, 24), "도형을 먼저 골라 주세요", 12, Ui.Dim); return; }
+
+            if (shapeTab == 1 && s != null && s.LineW > 0)
+            {
+                bool nf = s.NoFill;
+                PSwitch(x, ref y, w, "속 비우기", ref nf);
+                if (nf != s.NoFill) { paint.EditShape(s.Outline(s.LineW, nf), "nofill"); paint.Seal(); }
+                if (nf) return;
+            }
+            if (shapeTab == 2)
+            {
+                float lw = s.LineW;
+                PSlide(e, "lw", "굵기", x, ref y, w, ref lw, s.NoFill ? 1 : 0, 100, true, "px");
+                if (lw != s.LineW) paint.EditShape(s.Outline(lw, s.NoFill), "line");
+                if (paint.Cur.Shape.LineW <= 0) return;
+            }
+            if (shapeTab == 3)
+            {
+                bool on = s.ShadowA > 0;
+                PSwitch(x, ref y, w, "그림자", ref on);
+                if (on != s.ShadowA > 0) { paint.EditShape(on ? s.Shade(0.5f, 16, 0, 8) : s.Shade(0, s.ShadowBlur, s.ShadowX, s.ShadowY), "shade"); paint.Seal(); }
+                s = paint.Cur.Shape;
+                if (s.ShadowA <= 0) return;
+                float hw = w / 2 - 7, x2 = x + w / 2 + 7, y2 = y;
+                float a = Mathf.Round(s.ShadowA * 100), b = s.ShadowBlur, dx = s.ShadowX, dy = s.ShadowY, a0 = a;
+                PSlide(e, "sb", "흐림", x, ref y, hw, ref b, 0, 100, true, "px", true);
+                PSlide(e, "sa", "불투명도", x2, ref y2, hw, ref a, 1, 100, true, "%", true);
+                y2 = y;
+                PSlide(e, "sx", "가로 위치", x, ref y, hw, ref dx, -100, 100, true, "", true);
+                PSlide(e, "sy", "세로 위치", x2, ref y2, hw, ref dy, -100, 100, true, "", true);
+                if (a != a0 || b != s.ShadowBlur || dx != s.ShadowX || dy != s.ShadowY)
+                    paint.EditShape(s.Shade(a != a0 ? a / 100f : s.ShadowA, b, Mathf.RoundToInt(dx), Mathf.RoundToInt(dy)), "sh" + pSlider);
+            }
+            if (s != null)
+            {
                 GradRows(e, x, ref y, w);
                 s = paint.Cur.Shape;
+                // 다른 도형을 고르거나 되돌렸으면 그 색으로 맞춰요
                 var c = PenColor; var sc = ShapeColor(s);
                 if (c.r != sc.r || c.g != sc.g || c.b != sc.b) SetPen(sc);
             }
@@ -267,6 +352,15 @@ namespace DMNoteKeyViewer
                 PaintTheShape(s, PenColor);
                 if (pDrag != 5) paint.Seal(); // 최근 색을 누른 것
             }
+        }
+
+        void PSwitch(float x, ref float y, float w, string label, ref bool on)
+        {
+            Ui.Text(Ui.R(x, y, w - 40, 20), label, 12, Ui.Label);
+            var tg = Ui.R(x + w - 34, y + 1, 34, 18);
+            Ui.Toggle(tg, on);
+            if (Ui.Click(tg)) on = !on;
+            y += 28;
         }
 
         /// <summary>각의 수: 숫자를 적거나 -/+. 적는 동안 바로 바뀌어요.</summary>
@@ -323,7 +417,9 @@ namespace DMNoteKeyViewer
         static bool ShapeHit(PaintStack st, PaintLayer l, Vector2 q)
         {
             int x = Mathf.FloorToInt(q.x), y = Mathf.FloorToInt(q.y);
-            return l.Visible && l.Shape != null && x >= 0 && y >= 0 && x < st.W && y < st.H && l.Doc.Px[(y * st.W + x) * 4 + 3] > 0;
+            return l.Visible && l.Shape != null && x >= 0 && y >= 0 && x < st.W && y < st.H
+                && q.x >= l.Shape.X && q.y >= l.Shape.Y && q.x <= l.Shape.X + l.Shape.W && q.y <= l.Shape.Y + l.Shape.H // 그림자는 빼고
+                && (l.Shape.NoFill || l.Doc.Px[(y * st.W + x) * 4 + 3] > 0);
         }
 
         void ShapeDown(Event e, Vector2 m, Vector2 q)

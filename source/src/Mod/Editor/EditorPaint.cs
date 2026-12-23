@@ -431,6 +431,7 @@ namespace DMNoteKeyViewer
             }
             PDrag(e, "hue", hu, m => pHue = Mathf.Clamp01((m.x - hu.x) / hu.width));
             y += 20;
+            if (room - svH - 26 < 40) return; // 창이 아주 낮으면 여기까지 (스포이트는 왼쪽에도 있어요)
             // 지금 색 + 최근·고정 색
             Ui.Box(Ui.R(x, y, 40, 40), Color.HSVToRGB(pHue, pSat, pVal), 7, Ui.PopupBorder, 1);
             Palette.EnsureLoaded();

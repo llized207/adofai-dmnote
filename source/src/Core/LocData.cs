@@ -616,6 +616,10 @@ namespace DMNoteKeyViewer.Core
             new[] { "몇 각형", "Sides", "边数", "角の数" },
             new[] { "몇 각 별", "Star points", "星角数", "星の角数" },
             new[] { "각도", "Angle", "角度", "角度" },
+            new[] { "색", "Color", "颜色", "色" },
+            new[] { "외각선", "Outline", "描边", "枠線" },
+            new[] { "속 비우기", "No fill", "无填充", "塗りなし" },
+            new[] { "도형을 먼저 골라 주세요", "Select a shape first", "请先选择形状", "先に図形を選んでください" },
         };
     }
 }

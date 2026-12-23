@@ -7,39 +7,20 @@ namespace DMNoteKeyViewer.Core
 {
     public struct PaintStop { public float P; public byte R, G, B; }
 
-    /// <summary>그림판 도형: 네모·세모·별·다각형·N각별 + 모서리마다 라운딩. 값은 안 바뀌고, 고칠 때마다 새로 만들어요.</summary>
-    public sealed class PaintShape
+    /// <summary>색 하나 또는 그라데이션. 값은 안 바뀌어요.</summary>
+    public sealed class PaintFill
     {
-        public readonly string Kind;          // rect, triangle, star, poly (5각형부터)
-        public readonly int N;                // 각의 수 (별은 뾰족한 끝의 수)
-        public const int MinN = 3, MaxN = 50;
-        public readonly float X, Y, W, H;
-        public readonly float[] Round;        // 모서리마다 0~1 (1 = 옆 모서리와의 가운데까지)
         public readonly byte R, G, B;
-        public PaintStop[] Stops { get; private set; } // 그라데이션 (P 순서대로, 2개 이상). null이면 단색
-        public float Angle { get; private set; }       // CSS처럼: 0 위로, 90 오른쪽, 180 아래로
+        public readonly PaintStop[] Stops; // P 순서대로, 2개 이상. null이면 단색
+        public readonly float Angle;       // CSS처럼: 0 위로, 90 오른쪽, 180 아래로
 
-        public PaintShape(string kind, float x, float y, float w, float h, float[] round, byte r, byte g, byte b, int n = 0)
+        public PaintFill(byte r, byte g, byte b, PaintStop[] stops = null, float angle = 0)
         {
-            Kind = kind == "triangle" || kind == "star" || kind == "poly" ? kind : "rect";
-            N = n <= 0 ? 5 : Math.Max(MinN, Math.Min(MaxN, n));
-            if (Kind == "poly" && N < 5) Kind = N == 3 ? "triangle" : "rect";
-            if (Kind == "triangle") N = 3; else if (Kind == "rect") N = 4;
-            X = x; Y = y; W = Math.Max(1, w); H = Math.Max(1, h); R = r; G = g; B = b;
-            Round = new float[Kind == "star" ? N * 2 : N];
-            if (round != null) for (int i = 0; i < Round.Length && i < round.Length; i++) Round[i] = Math.Max(0, Math.Min(1, round[i]));
+            R = r; G = g; B = b; Angle = angle;
+            Stops = stops != null && stops.Length >= 2 ? stops : null;
         }
-
-        PaintShape Same(PaintShape from) { Stops = from.Stops; Angle = from.Angle; return this; }
-
-        /// <summary>그라데이션 넣기 (stops가 null이면 단색으로).</summary>
-        public PaintShape Gradient(PaintStop[] stops, float angle)
-        {
-            var s = (PaintShape)MemberwiseClone();
-            s.Stops = stops != null && stops.Length >= 2 ? stops : null;
-            s.Angle = angle;
-            return s;
-        }
+        public PaintFill Color(byte r, byte g, byte b) { return new PaintFill(r, g, b, Stops, Angle); }
+        public PaintFill Gradient(PaintStop[] stops, float angle) { return new PaintFill(R, G, B, stops, angle); }
 
         public static PaintStop At(PaintStop[] st, float t)
         {
@@ -53,13 +34,84 @@ namespace DMNoteKeyViewer.Core
                 P = t, R = (byte)(a.R + (b.R - a.R) * k + 0.5f), G = (byte)(a.G + (b.G - a.G) * k + 0.5f), B = (byte)(a.B + (b.B - a.B) * k + 0.5f),
             };
         }
+    }
+
+    /// <summary>그림판 도형: 네모·세모·별·다각형·N각별 + 모서리마다 라운딩 + 외각선·그림자. 값은 안 바뀌고, 고칠 때마다 새로 만들어요.</summary>
+    public sealed class PaintShape
+    {
+        public string Kind { get; private set; }          // rect, triangle, star, poly (5각형부터)
+        public int N { get; private set; }                // 각의 수 (별은 뾰족한 끝의 수)
+        public const int MinN = 3, MaxN = 50;
+        public float X { get; private set; }
+        public float Y { get; private set; }
+        public float W { get; private set; }
+        public float H { get; private set; }
+        public float[] Round { get; private set; }        // 모서리마다 0~1 (1 = 옆 모서리와의 가운데까지)
+        public PaintFill Fill { get; private set; }
+        public bool NoFill { get; private set; }          // 속이 빈 도형 (외각선만)
+        // 외각선: 도형 안쪽으로 LineW px (0 = 없음)
+        public PaintFill Line { get; private set; }
+        public float LineW { get; private set; }
+        // 그림자 (ShadowA 0 = 없음)
+        public PaintFill Shadow { get; private set; }
+        public float ShadowA { get; private set; }
+        public float ShadowBlur { get; private set; }
+        public int ShadowX { get; private set; }
+        public int ShadowY { get; private set; }
+
+        public byte R { get { return Fill.R; } }
+        public byte G { get { return Fill.G; } }
+        public byte B { get { return Fill.B; } }
+        public PaintStop[] Stops { get { return Fill.Stops; } }
+        public float Angle { get { return Fill.Angle; } }
+
+        public PaintShape(string kind, float x, float y, float w, float h, float[] round, byte r, byte g, byte b, int n = 0)
+        {
+            Kind = kind == "triangle" || kind == "star" || kind == "poly" ? kind : "rect";
+            N = n <= 0 ? 5 : Math.Max(MinN, Math.Min(MaxN, n));
+            if (Kind == "poly" && N < 5) Kind = N == 3 ? "triangle" : "rect";
+            if (Kind == "triangle") N = 3; else if (Kind == "rect") N = 4;
+            X = x; Y = y; W = Math.Max(1, w); H = Math.Max(1, h);
+            Fill = new PaintFill(r, g, b); Line = new PaintFill(255, 255, 255); Shadow = new PaintFill(0, 0, 0);
+            Round = new float[Kind == "star" ? N * 2 : N];
+            if (round != null) for (int i = 0; i < Round.Length && i < round.Length; i++) Round[i] = Math.Max(0, Math.Min(1, round[i]));
+        }
+
+        PaintShape Copy() { return (PaintShape)MemberwiseClone(); }
+
+        public PaintShape Box(float x, float y, float w, float h) { var s = Copy(); s.X = x; s.Y = y; s.W = Math.Max(1, w); s.H = Math.Max(1, h); return s; }
+        public PaintShape Color(byte r, byte g, byte b) { return With(0, Fill.Color(r, g, b)); }
+        public PaintShape Gradient(PaintStop[] stops, float angle) { return With(0, Fill.Gradient(stops, angle)); }
+
+        /// <summary>칠하는 곳: 0 채우기, 1 외각선, 2 그림자.</summary>
+        public PaintFill Part(int i) { return i == 1 ? Line : i == 2 ? Shadow : Fill; }
+        public PaintShape With(int i, PaintFill f) { var s = Copy(); if (i == 1) s.Line = f; else if (i == 2) s.Shadow = f; else s.Fill = f; return s; }
+        public PaintShape Outline(float w, bool noFill) { var s = Copy(); s.LineW = Math.Max(0, w); s.NoFill = noFill; return s; }
+        public PaintShape Shade(float a, float blur, int x, int y)
+        {
+            var s = Copy();
+            s.ShadowA = Math.Max(0, Math.Min(1, a)); s.ShadowBlur = Math.Max(0, Math.Min(200, blur)); s.ShadowX = x; s.ShadowY = y;
+            return s;
+        }
+
+        /// <summary>고른 모서리만 (비었으면 전부) 라운딩.</summary>
+        public PaintShape Rounded(float v, ICollection<int> only)
+        {
+            var s = Copy();
+            s.Round = (float[])Round.Clone();
+            for (int i = 0; i < s.Round.Length; i++) if (only == null || only.Count == 0 || only.Contains(i)) s.Round[i] = v;
+            return s;
+        }
 
         /// <summary>각의 수 바꾸기. 별은 N각별, 나머지는 N각형. 라운딩은 모두 같았으면 그대로, 따로 줬으면 0부터.</summary>
         public PaintShape Sides(int n)
         {
             float v = Round[0];
             foreach (var q in Round) if (q != v) { v = 0; break; }
-            return new PaintShape(Kind == "star" ? "star" : "poly", X, Y, W, H, null, R, G, B, n).Same(this).Rounded(v, null);
+            var t = new PaintShape(Kind == "star" ? "star" : "poly", X, Y, W, H, null, 0, 0, 0, n);
+            var s = Copy();
+            s.Kind = t.Kind; s.N = t.N; s.Round = t.Round;
+            return s.Rounded(v, null);
         }
 
         List<float> Raw()
@@ -76,16 +128,6 @@ namespace DMNoteKeyViewer.Core
                 p.Add((float)(X + W * (0.5 + 0.5 * r * Math.Cos(a)))); p.Add((float)(Y + H * (0.5 + 0.5 * r * Math.Sin(a))));
             }
             return p;
-        }
-
-        public PaintShape Box(float x, float y, float w, float h) { return new PaintShape(Kind, x, y, w, h, Round, R, G, B, N).Same(this); }
-        public PaintShape Color(byte r, byte g, byte b) { return new PaintShape(Kind, X, Y, W, H, Round, r, g, b, N).Same(this); }
-        /// <summary>고른 모서리만 (비었으면 전부) 라운딩.</summary>
-        public PaintShape Rounded(float v, ICollection<int> only)
-        {
-            var q = (float[])Round.Clone();
-            for (int i = 0; i < q.Length; i++) if (only == null || only.Count == 0 || only.Contains(i)) q[i] = v;
-            return new PaintShape(Kind, X, Y, W, H, q, R, G, B, N).Same(this);
         }
 
         /// <summary>모양의 점들. mids를 주면 모서리마다 (꼭짓점 x,y, 보이는 모서리 가운데 x,y)도 담아요.</summary>

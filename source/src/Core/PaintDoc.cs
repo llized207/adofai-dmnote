@@ -200,14 +200,19 @@ namespace DMNoteKeyViewer.Core
         /// <summary>모자이크 강도 0~100 → 한 칸의 크기 (이미지 px). 1 올릴 때마다 1px씩 커져요.</summary>
         public static int MosaicBlock(float power) { return 1 + (int)Math.Round(Math.Max(0, Math.Min(100, power))); }
 
+        /// <summary>상자 흐림 세 번 = 가우시안 (sigma = 세기 / 2).</summary>
+        static void BoxRadii(float px, int[] r)
+        {
+            double sigma = Math.Max(1, Math.Min(200, px)) / 2.0;
+            int total = Math.Max(1, (int)Math.Round((Math.Sqrt(4 * sigma * sigma + 1) - 1) * 1.5));
+            for (int i = 0; i < 3; i++) r[i] = (total + 2 - i) / 3;
+        }
+
         void BeginSoft(PaintTool t, float px)
         {
             block = t == PaintTool.Mosaic ? MosaicBlock(px) : 0;
             tile = block > 0 ? (127 / block + 1) * block : 128; // 모자이크 칸이 잘리지 않게 칸의 배수로
-            // 상자 흐림 세 번 = 가우시안 (sigma = 세기 / 2)
-            double sigma = Math.Max(1, Math.Min(200, px)) / 2.0;
-            int total = Math.Max(1, (int)Math.Round((Math.Sqrt(4 * sigma * sigma + 1) - 1) * 1.5));
-            for (int i = 0; i < 3; i++) boxR[i] = (total + 2 - i) / 3;
+            BoxRadii(px, boxR);
             softCols = (W + tile - 1) / tile;
             if (soft == null) soft = new byte[Px.Length];
             softDone = new bool[softCols * ((H + tile - 1) / tile)];
@@ -434,38 +439,166 @@ namespace DMNoteKeyViewer.Core
                 Mark(x0, y0, x1, y1);
             }
             if (now == null || !Area(now, out x0, out y0, out x1, out y1)) return;
-            var cov = Cover(now.Points(), x0, y0, x1, y1, 8);
-            // 그라데이션: 상자 가운데를 지나는 각도 선 위의 자리 (CSS linear-gradient와 같은 길이)
-            const int Lut = 2048;
-            PaintStop[] lut = null; double gx = 0, gy = 0, g0 = 0;
-            if (now.Stops != null)
-            {
-                lut = new PaintStop[Lut + 1];
-                for (int i = 0; i <= Lut; i++) lut[i] = PaintShape.At(now.Stops, i / (float)Lut);
-                double rad = now.Angle * Math.PI / 180, sn = Math.Sin(rad), cs = Math.Cos(rad), len = Math.Abs(now.W * sn) + Math.Abs(now.H * cs);
-                gx = sn / len * Lut; gy = -cs / len * Lut;
-                g0 = Lut / 2.0 + 0.5 - (now.X + now.W / 2) * gx - (now.Y + now.H / 2) * gy;
-            }
-            for (int y = y0, m = 0; y < y1; y++)
-                for (int x = x0, i = (y * W + x0) * 4; x < x1; x++, i += 4, m++)
-                {
-                    if (cov[m] <= 0) continue;
-                    if (lut != null)
-                    {
-                        int t = (int)(g0 + (x + 0.5) * gx + (y + 0.5) * gy);
-                        var c = lut[t < 0 ? 0 : t > Lut ? Lut : t];
-                        Px[i] = c.R; Px[i + 1] = c.G; Px[i + 2] = c.B;
-                    }
-                    else { Px[i] = now.R; Px[i + 1] = now.G; Px[i + 2] = now.B; }
-                    Px[i + 3] = B(cov[m] * 255f);
-                }
             Mark(x0, y0, x1, y1);
+
+            // 도형이 덮는 곳. 그림자가 있으면 캔버스 밖 도형의 그림자도 들어올 수 있어서 그만큼 넓게 봐요
+            bool shade = now.ShadowA > 0;
+            int pad = 0;
+            var br = new int[3];
+            if (shade && now.ShadowBlur >= 1) { BoxRadii(now.ShadowBlur, br); pad = br[0] + br[1] + br[2]; }
+            int ox = shade ? pad + Math.Abs(now.ShadowX) : 0, oy = shade ? pad + Math.Abs(now.ShadowY) : 0;
+            int mx0 = Math.Max(-ox, (int)Math.Floor(now.X) - 1), my0 = Math.Max(-oy, (int)Math.Floor(now.Y) - 1);
+            int mx1 = Math.Min(W + ox, (int)Math.Ceiling(now.X + now.W) + 1), my1 = Math.Min(H + oy, (int)Math.Ceiling(now.Y + now.H) + 1);
+            int mw = mx1 - mx0, mh = my1 - my0;
+            if (mw <= 0 || mh <= 0) return;
+            var pts = now.Points();
+            var cov = Cover(pts, mx0, my0, mx1, my1, 8);
+            float[] dist = now.LineW > 0 ? EdgeDistance(pts, cov, mx0, my0, mw, mh, now.LineW + 1) : null;
+            float lw = now.LineW + 0.5f;
+            if (now.NoFill)
+                for (int m = 0; m < cov.Length; m++) if (cov[m] > 0) cov[m] = dist == null ? 0 : Math.Min(cov[m], Clamp1(lw - dist[m]));
+
+            if (shade) DrawShadow(now, cov, mx0, my0, mw, mh, pad, br);
+
+            var fill = new FillAt(now.Fill, now); var line = new FillAt(now.Line, now);
+            for (int y = Math.Max(0, my0); y < Math.Min(H, my1); y++)
+                for (int x = Math.Max(0, mx0), i = (y * W + x) * 4, m = (y - my0) * mw + x - mx0, e = Math.Min(W, mx1); x < e; x++, i += 4, m++)
+                {
+                    float a = cov[m];
+                    if (a <= 0) continue;
+                    float k = now.NoFill ? 1 : dist != null ? Clamp1(lw - dist[m]) : 0;
+                    PaintStop c;
+                    if (k <= 0) c = fill.At(x, y);
+                    else
+                    {
+                        c = line.At(x, y);
+                        if (k < 1) { var f = fill.At(x, y); c.R = B(f.R + (c.R - f.R) * k); c.G = B(f.G + (c.G - f.G) * k); c.B = B(f.B + (c.B - f.B) * k); }
+                    }
+                    int sa = Px[i + 3]; // 밑에 깔린 그림자
+                    if (sa == 0 || a >= 1) { Px[i] = c.R; Px[i + 1] = c.G; Px[i + 2] = c.B; Px[i + 3] = B(a * 255f); continue; }
+                    float sb = sa / 255f * (1 - a), o = a + sb;
+                    Px[i] = B((c.R * a + Px[i] * sb) / o); Px[i + 1] = B((c.G * a + Px[i + 1] * sb) / o); Px[i + 2] = B((c.B * a + Px[i + 2] * sb) / o); Px[i + 3] = B(o * 255f);
+                }
         }
 
+        static float Clamp1(float v) { return v <= 0 ? 0 : v >= 1 ? 1 : v; }
+
+        /// <summary>자리마다의 색. 그라데이션은 상자 가운데를 지나는 각도 선 위의 자리로 (CSS linear-gradient와 같은 길이).</summary>
+        struct FillAt
+        {
+            const int Lut = 2048;
+            PaintStop one; PaintStop[] lut; double gx, gy, g0;
+
+            public FillAt(PaintFill f, PaintShape s, float dx = 0, float dy = 0)
+            {
+                one = new PaintStop { R = f.R, G = f.G, B = f.B }; lut = null; gx = gy = g0 = 0;
+                if (f.Stops == null) return;
+                lut = new PaintStop[Lut + 1];
+                for (int i = 0; i <= Lut; i++) lut[i] = PaintFill.At(f.Stops, i / (float)Lut);
+                double rad = f.Angle * Math.PI / 180, sn = Math.Sin(rad), cs = Math.Cos(rad), len = Math.Abs(s.W * sn) + Math.Abs(s.H * cs);
+                gx = sn / len * Lut; gy = -cs / len * Lut;
+                g0 = Lut / 2.0 + 0.5 - (s.X + dx + s.W / 2) * gx - (s.Y + dy + s.H / 2) * gy;
+            }
+
+            public PaintStop At(int x, int y)
+            {
+                if (lut == null) return one;
+                int t = (int)(g0 + (x + 0.5) * gx + (y + 0.5) * gy);
+                return lut[t < 0 ? 0 : t > Lut ? Lut : t];
+            }
+        }
+
+        /// <summary>도형 안쪽 픽셀에서 테두리까지의 거리 (max보다 멀면 max). 테두리 조각마다 둘레만 봐요.</summary>
+        static float[] EdgeDistance(List<float> p, float[] cov, int x0, int y0, int w, int h, float max)
+        {
+            var d = new float[w * h];
+            float m2 = max * max;
+            for (int i = 0; i < d.Length; i++) d[i] = m2;
+            int n = p.Count / 2;
+            for (int s = 0; s < n; s++)
+            {
+                int q = (s + 1) % n;
+                float ax = p[s * 2] - x0, ay = p[s * 2 + 1] - y0, bx = p[q * 2] - x0, by = p[q * 2 + 1] - y0;
+                float len = (float)Math.Sqrt((bx - ax) * (bx - ax) + (by - ay) * (by - ay));
+                int parts = Math.Max(1, (int)(len / Math.Max(24, max))); // 긴 빗변은 잘라서 (네모 상자가 너무 커지지 않게)
+                for (int k = 0; k < parts; k++)
+                {
+                    float px = ax + (bx - ax) * k / parts, py = ay + (by - ay) * k / parts, vx = (bx - ax) / parts, vy = (by - ay) / parts, l2 = vx * vx + vy * vy;
+                    int c0 = Math.Max(0, (int)(Math.Min(px, px + vx) - max)), c1 = Math.Min(w, (int)(Math.Max(px, px + vx) + max) + 1);
+                    int r0 = Math.Max(0, (int)(Math.Min(py, py + vy) - max)), r1 = Math.Min(h, (int)(Math.Max(py, py + vy) + max) + 1);
+                    for (int y = r0; y < r1; y++)
+                    {
+                        float dy = y + 0.5f - py;
+                        for (int x = c0, m = y * w + c0; x < c1; x++, m++)
+                        {
+                            if (cov[m] <= 0) continue;
+                            float dx = x + 0.5f - px, t = l2 > 0 ? (dx * vx + dy * vy) / l2 : 0;
+                            if (t < 0) t = 0; else if (t > 1) t = 1;
+                            float ex = dx - vx * t, ey = dy - vy * t, e = ex * ex + ey * ey;
+                            if (e < d[m]) d[m] = e;
+                        }
+                    }
+                }
+            }
+            for (int i = 0; i < d.Length; i++) d[i] = cov[i] > 0 && d[i] < m2 ? (float)Math.Sqrt(d[i]) : max;
+            return d;
+        }
+
+        void DrawShadow(PaintShape s, float[] cov, int mx0, int my0, int mw, int mh, int pad, int[] br)
+        {
+            int w = mw + pad * 2, h = mh + pad * 2;
+            var a = new int[w * h];
+            for (int y = 0; y < mh; y++) for (int x = 0; x < mw; x++) a[(y + pad) * w + x + pad] = (int)(cov[y * mw + x] * 65280f);
+            if (pad > 0)
+            {
+                var t = new int[a.Length];
+                for (int k = 0; k < 3; k++)
+                {
+                    if (br[k] == 0) continue;
+                    // 바깥은 비어 있어요 (넉넉히 넓혀 둬서 끝 값이 0)
+                    int r = br[k], n = 2 * r + 1;
+                    for (int y = 0; y < h; y++)
+                    {
+                        int o = y * w, sum = 0;
+                        for (int x = 0; x < Math.Min(r, w); x++) sum += a[o + x];
+                        for (int x = 0; x < w; x++) { if (x + r < w) sum += a[o + x + r]; if (x - r - 1 >= 0) sum -= a[o + x - r - 1]; t[o + x] = sum / n; }
+                    }
+                    var col = new int[w];
+                    for (int y = 0; y < Math.Min(r, h); y++) for (int x = 0; x < w; x++) col[x] += t[y * w + x];
+                    for (int y = 0; y < h; y++)
+                    {
+                        int o = y * w, add = (y + r) * w, rem = (y - r - 1) * w;
+                        bool ad = y + r < h, rm = y - r - 1 >= 0;
+                        for (int x = 0; x < w; x++) { int v = col[x]; if (ad) v += t[add + x]; if (rm) v -= t[rem + x]; col[x] = v; a[o + x] = v / n; }
+                    }
+                }
+            }
+            int sx = mx0 - pad + s.ShadowX, sy = my0 - pad + s.ShadowY;
+            var fill = new FillAt(s.Shadow, s, s.ShadowX, s.ShadowY);
+            float mul = s.ShadowA / 65280f * 255f;
+            for (int y = Math.Max(0, sy); y < Math.Min(H, sy + h); y++)
+                for (int x = Math.Max(0, sx), i = (y * W + x) * 4, m = (y - sy) * w + x - sx, e = Math.Min(W, sx + w); x < e; x++, i += 4, m++)
+                {
+                    byte v = B(a[m] * mul);
+                    if (v == 0) continue;
+                    var c = fill.At(x, y);
+                    Px[i] = c.R; Px[i + 1] = c.G; Px[i + 2] = c.B; Px[i + 3] = v;
+                }
+        }
+
+        /// <summary>도형 + 그림자가 닿는 캔버스 안 네모.</summary>
         bool Area(PaintShape s, out int x0, out int y0, out int x1, out int y1)
         {
-            x0 = Math.Max(0, (int)Math.Floor(s.X) - 1); y0 = Math.Max(0, (int)Math.Floor(s.Y) - 1);
-            x1 = Math.Min(W, (int)Math.Ceiling(s.X + s.W) + 1); y1 = Math.Min(H, (int)Math.Ceiling(s.Y + s.H) + 1);
+            int l = (int)Math.Floor(s.X) - 1, t = (int)Math.Floor(s.Y) - 1, r = (int)Math.Ceiling(s.X + s.W) + 1, b = (int)Math.Ceiling(s.Y + s.H) + 1;
+            x0 = l; y0 = t; x1 = r; y1 = b;
+            if (s.ShadowA > 0)
+            {
+                int pad = 0;
+                if (s.ShadowBlur >= 1) { var br = new int[3]; BoxRadii(s.ShadowBlur, br); pad = br[0] + br[1] + br[2]; }
+                x0 = Math.Min(x0, l + s.ShadowX - pad); y0 = Math.Min(y0, t + s.ShadowY - pad);
+                x1 = Math.Max(x1, r + s.ShadowX + pad); y1 = Math.Max(y1, b + s.ShadowY + pad);
+            }
+            x0 = Math.Max(0, x0); y0 = Math.Max(0, y0); x1 = Math.Min(W, x1); y1 = Math.Min(H, y1);
             return x1 > x0 && y1 > y0;
         }
 
