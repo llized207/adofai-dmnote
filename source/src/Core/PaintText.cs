@@ -169,6 +169,7 @@ namespace DMNoteKeyViewer.Core
 
         public PaintShape Typed(string text, string font, int weight, float size, float spacing)
         {
+            if (parts != null) return TypedParts(text ?? "", font, weight, size, spacing);
             var s = Copy();
             s.Text = text ?? ""; s.Font = font; s.Weight = Math.Max(100, Math.Min(900, weight)); s.Size = Math.Max(4, Math.Min(1000, size)); s.Spacing = Math.Max(-90, Math.Min(500, spacing));
             s.lay = null;
@@ -179,17 +180,22 @@ namespace DMNoteKeyViewer.Core
         /// <summary>글자 배치가 없거나, 받는 중이던 글꼴이 왔으면 다시 배치.</summary>
         public bool Ensure()
         {
+            if (fix != null) return false;
+            if (parts != null) return EnsureParts();
             if (Text == null || lay != null && !(lay.Pending && TextLayout.FontVersion != null && lay.Version != TextLayout.FontVersion())) return false;
             lay = TextLayout.Build(Text, Font, Weight, Size, Spacing);
             W = lay.W; H = lay.H; ink = null;
             return true;
         }
 
+        /// <summary>글자를 딱 감싸는 네모 (X, Y 기준, 찌그러뜨리기 전).</summary>
+        float[] Tight { get { Ensure(); return parts != null ? box : new[] { lay.L, lay.T, lay.R, lay.B }; } }
+
         /// <summary>네 모서리의 자리 (px).</summary>
         public float[] Quad()
         {
             Ensure();
-            float l = X + lay.L, t = Y + lay.T, w = lay.R - lay.L, h = lay.B - lay.T;
+            var k = Tight; float l = X + k[0], t = Y + k[1], w = k[2] - k[0], h = k[3] - k[1];
             if (u == null) return new[] { l, t, l + w, t, l + w, t + h, l, t + h };
             var q = new float[8];
             for (int i = 0; i < 4; i++) { q[i * 2] = l + u[i * 2] * w; q[i * 2 + 1] = t + u[i * 2 + 1] * h; }
@@ -202,7 +208,7 @@ namespace DMNoteKeyViewer.Core
             if (q == null) { s.u = null; return s; }
             s.Ensure();
             s.u = new float[8];
-            float l = s.X + s.lay.L, t = s.Y + s.lay.T, w = s.lay.R - s.lay.L, h = s.lay.B - s.lay.T;
+            var k = s.Tight; float l = s.X + k[0], t = s.Y + k[1], w = k[2] - k[0], h = k[3] - k[1];
             for (int i = 0; i < 4; i++) { s.u[i * 2] = (q[i * 2] - l) / w; s.u[i * 2 + 1] = (q[i * 2 + 1] - t) / h; }
             return s;
         }
@@ -217,20 +223,30 @@ namespace DMNoteKeyViewer.Core
             for (int i = 0; i < 4; i++) { int j = (i + 1) % 4; a += u[i * 2] * u[j * 2 + 1] - u[j * 2] * u[i * 2 + 1]; }
             return (float)Math.Sqrt(Math.Abs(a) / 2);
         }
-        public float EmboldenPx { get { Ensure(); return lay == null ? 0 : lay.Embolden * Scale(); } }
+        public float EmboldenPx { get { if (fix != null) return fixEmb; Ensure(); return lay == null || parts != null ? 0 : lay.Embolden * Scale(); } }
 
         /// <summary>화면에 놓인 글자 윤곽선 (선분).</summary>
         public List<float> Segments()
         {
+            if (fix != null) return fix;
             Ensure();
-            var o = new List<float>(lay.Segs.Count);
-            if (u == null) { for (int i = 0; i < lay.Segs.Count; i += 2) { o.Add(lay.Segs[i] + X); o.Add(lay.Segs[i + 1] + Y); } return o; }
+            if (parts == null) return Out(lay.Segs);
+            var all = new List<float>();
+            foreach (var p in Placed()) all.AddRange(p.fix);
+            return all;
+        }
+
+        /// <summary>이 텍스트 안 좌표의 선분 → 놓인 자리로.</summary>
+        List<float> Out(List<float> segs)
+        {
+            var o = new List<float>(segs.Count);
+            if (u == null) { for (int i = 0; i < segs.Count; i += 2) { o.Add(segs[i] + X); o.Add(segs[i + 1] + Y); } return o; }
             // 비스듬한 직선은 휘어질 수 있어서 잘게 나눠 보내요
-            var w = new Warp(lay.L, lay.T, lay.R, lay.B, Quad());
+            var w = Bender();
             float step = Math.Max(1, Size / 16);
-            for (int i = 0; i < lay.Segs.Count; i += 4)
+            for (int i = 0; i < segs.Count; i += 4)
             {
-                float ax = lay.Segs[i], ay = lay.Segs[i + 1], bx = lay.Segs[i + 2], by = lay.Segs[i + 3], px, py;
+                float ax = segs[i], ay = segs[i + 1], bx = segs[i + 2], by = segs[i + 3], px, py;
                 int n = Math.Max(1, Math.Min(200, (int)Math.Ceiling(Math.Sqrt((bx - ax) * (bx - ax) + (by - ay) * (by - ay)) / step)));
                 w.Map(ax, ay, out px, out py);
                 for (int k = 1; k <= n; k++)
@@ -243,6 +259,8 @@ namespace DMNoteKeyViewer.Core
             }
             return o;
         }
+
+        Warp Bender() { var k = Tight; return new Warp(k[0], k[1], k[2], k[3], Quad()); }
 
         float[] Ink()
         {
@@ -260,6 +278,12 @@ namespace DMNoteKeyViewer.Core
         {
             if (Text == null) { l = X; t = Y; r = X + W; b = Y + H; return; }
             Ensure();
+            if (parts != null)
+            {
+                l = t = float.MaxValue; r = b = float.MinValue;
+                foreach (var c in Placed()) { float cl, ct, cr, cb; c.Extent(out cl, out ct, out cr, out cb); l = Math.Min(l, cl); t = Math.Min(t, ct); r = Math.Max(r, cr); b = Math.Max(b, cb); }
+                return;
+            }
             var k = Ink(); float p = LineW + 1;
             l = k[0] - p; t = k[1] - p; r = k[2] + p; b = k[3] + p;
         }
@@ -273,16 +297,19 @@ namespace DMNoteKeyViewer.Core
             x = k[0]; y = k[1]; w = Math.Max(1, k[2] - k[0]); h = Math.Max(1, k[3] - k[1]);
         }
 
+        float MaxSize() { float m = Size; if (parts != null) foreach (var p in parts) m = Math.Max(m, p.MaxSize()); return m; }
+
         /// <summary>크기를 k배로 (외각선·그림자까지).</summary>
         public PaintShape Scaled(float k)
         {
+            if (parts != null) { var g = Each(p => p.Scaled(k)); g.X = X * k; g.Y = Y * k; g.ink = null; g.placed = null; return g; }
             var s = Typed(Text, Font, Weight, Size * k, Spacing);
             s.X = X * k; s.Y = Y * k; s.ink = null;
             s.LineW = LineW * k; s.ShadowBlur = Math.Min(200, ShadowBlur * k);
             s.ShadowX = (int)Math.Round(ShadowX * k); s.ShadowY = (int)Math.Round(ShadowY * k);
             return s;
         }
-        public bool FontPending { get { Ensure(); return lay != null && lay.Pending; } }
+        public bool FontPending { get { Ensure(); if (parts != null) { foreach (var p in parts) if (p.FontPending) return true; return false; } return lay != null && lay.Pending; } }
 
         /// <summary>
         /// 텍스트만 딱 맞는 크기로 그린 그림. k: 1px을 몇 픽셀로 그릴지 (너무 크면 줄여요).
@@ -293,13 +320,18 @@ namespace DMNoteKeyViewer.Core
             l = t = 0;
             for (int pass = 0; ; pass++)
             {
-                k = Math.Min(k, 1000 / Size);
+                k = Math.Min(k, 1000 / MaxSize());
                 var s = Box(0, 0, 0, 0).Scaled(k);
-                float el, et, er, eb;
-                s.Extent(out el, out et, out er, out eb);
-                float pad = s.ShadowA > 0 ? s.ShadowBlur * 1.6f + 4 : 0;
-                float x0 = Math.Min(el, el + s.ShadowX - pad), y0 = Math.Min(et, et + s.ShadowY - pad), x1 = Math.Max(er, er + s.ShadowX + pad), y1 = Math.Max(eb, eb + s.ShadowY + pad);
-                if (s.ShadowA <= 0) { x0 = el; y0 = et; x1 = er; y1 = eb; }
+                float x0 = float.MaxValue, y0 = float.MaxValue, x1 = float.MinValue, y1 = float.MinValue;
+                foreach (var p in s.Placed())
+                {
+                    float el, et, er, eb;
+                    p.Extent(out el, out et, out er, out eb);
+                    x0 = Math.Min(x0, el); y0 = Math.Min(y0, et); x1 = Math.Max(x1, er); y1 = Math.Max(y1, eb);
+                    if (p.ShadowA <= 0) continue;
+                    float pad = p.ShadowBlur * 1.6f + 4;
+                    x0 = Math.Min(x0, el + p.ShadowX - pad); y0 = Math.Min(y0, et + p.ShadowY - pad); x1 = Math.Max(x1, er + p.ShadowX + pad); y1 = Math.Max(y1, eb + p.ShadowY + pad);
+                }
                 float big = Math.Max(x1 - x0, y1 - y0) + 4;
                 if (big > 2048 && pass < 3) { k *= 2040 / big; continue; }
                 l = (int)Math.Floor(x0) - 1; t = (int)Math.Floor(y0) - 1;
@@ -311,19 +343,24 @@ namespace DMNoteKeyViewer.Core
         }
 
         // ── 글자 고르기 ──
-        public IList<TextLayout.Ch> Chars { get { Ensure(); return lay.Chars; } }
+        public IList<TextLayout.Ch> Chars { get { Ensure(); return parts != null ? chars : lay.Chars; } }
 
         /// <summary>글자 하나의 네 모서리 (px).</summary>
         public float[] CharQuad(int i)
         {
             Ensure();
+            if (parts != null)
+            {
+                int k = 0; while (i >= parts[k].Chars.Count) i -= parts[k++].Chars.Count;
+                return Outer(parts[k].CharQuad(i));
+            }
             var c = lay.Chars[i];
             return Sub(c.X0, Math.Max(lay.T, c.Line * lay.LineH), c.X1, Math.Min(lay.B, (c.Line + 1) * lay.LineH));
         }
 
         float[] Sub(float x0, float y0, float x1, float y1)
         {
-            var w = new Warp(lay.L, lay.T, lay.R, lay.B, Quad());
+            var w = Bender();
             var q = new float[8];
             w.Map(x0, y0, out q[0], out q[1]); w.Map(x1, y0, out q[2], out q[3]); w.Map(x1, y1, out q[4], out q[5]); w.Map(x0, y1, out q[6], out q[7]);
             return q;
@@ -348,6 +385,7 @@ namespace DMNoteKeyViewer.Core
         public List<PaintShape> Split(ICollection<int> sel, List<PaintShape> picked)
         {
             Ensure();
+            if (parts != null) return SplitParts(sel, picked);
             var res = new List<PaintShape>();
             for (int i = 0; i < lay.Chars.Count;)
             {
@@ -380,27 +418,248 @@ namespace DMNoteKeyViewer.Core
             return res;
         }
 
-        /// <summary>왼쪽부터 차례로 이어 붙여 하나로 (떨어져 있으면 띄어쓰기). 모양·색은 맨 왼쪽 것을 따라요.</summary>
+        // ── 연결한 텍스트 ── 조각마다 모양·색·자리를 그대로 가진 채 한 덩어리로 움직여요
+        PaintShape[] parts;      // X, Y 기준 좌표. 조각이 또 연결한 텍스트일 수도 있어요
+        float[] box; List<TextLayout.Ch> chars; int[] start;
+        PaintShape[] placed; float[] placedFor;
+        List<float> fix; float fixEmb; // 놓인 자리로 펼친 조각의 윤곽선
+
+        /// <summary>연결한 텍스트 안에서 그리는 순서 (작을수록 뒤).</summary>
+        public int Rank { get; private set; }
+        public PaintShape Ranked(int r) { var s = Copy(); s.Rank = r; return s; }
+        int[] DrawOrder()
+        {
+            var o = new int[parts.Length];
+            for (int i = 0; i < o.Length; i++) o[i] = i;
+            Array.Sort(o, (a, b) => { int c = parts[a].Rank.CompareTo(parts[b].Rank); return c != 0 ? c : a.CompareTo(b); });
+            return o;
+        }
+
+        public bool Joined { get { return parts != null; } }
+        public IList<PaintShape> Parts { get { return parts; } }
+
+        /// <summary>조각들(X, Y 기준 좌표)로 만들기. 순서대로 읽어요.</summary>
+        public static PaintShape FromParts(List<PaintShape> ls, float x, float y)
+        {
+            var s = ls[0].Copy();
+            s.parts = ls.ToArray(); s.u = null; s.lay = null; s.ink = null; s.box = null; s.placed = null; s.fix = null;
+            s.X = x; s.Y = y; s.Round = new float[0];
+            s.Ensure();
+            return s;
+        }
+
+        bool EnsureParts()
+        {
+            // 조각은 다른 사본과 같이 쓰니까, 내가 계산했을 때와 배치가 같은지로 봐요
+            int now = Stamp();
+            if (box != null && now == stamp) return false;
+            stamp = now;
+            float l = float.MaxValue, t = float.MaxValue, r = float.MinValue, b = float.MinValue;
+            var sb = new System.Text.StringBuilder();
+            chars = new List<TextLayout.Ch>(); start = new int[parts.Length];
+            for (int i = 0; i < parts.Length; i++)
+            {
+                var k = parts[i].Ink();
+                l = Math.Min(l, k[0]); t = Math.Min(t, k[1]); r = Math.Max(r, k[2]); b = Math.Max(b, k[3]);
+                if (i > 0 && Apart(parts[i - 1], parts[i])) sb.Append(' ');
+                start[i] = sb.Length;
+                foreach (var c in parts[i].Chars) { var d = c; d.At += sb.Length; chars.Add(d); }
+                sb.Append(parts[i].Text);
+            }
+            box = new[] { l, t, Math.Max(l + 1, r), Math.Max(t + 1, b) };
+            Text = sb.ToString(); W = box[2] - box[0]; H = box[3] - box[1]; ink = null; placed = null;
+            return true;
+        }
+
+        int stamp;
+        int Stamp()
+        {
+            if (parts == null) { Ensure(); return System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(lay); }
+            int h = 17;
+            foreach (var p in parts) h = h * 31 + p.Stamp();
+            return h;
+        }
+
+        float[] Outer(float[] q)
+        {
+            var o = new float[8]; var w = Bender();
+            for (int i = 0; i < 4; i++) w.Map(q[i * 2], q[i * 2 + 1], out o[i * 2], out o[i * 2 + 1]);
+            return o;
+        }
+
+        /// <summary>그릴 조각들: 놓인 자리까지 다 계산한 것 (연결한 게 아니면 자기 자신).</summary>
+        public PaintShape[] Placed()
+        {
+            if (parts == null) return new[] { this };
+            Ensure();
+            var key = Quad();
+            if (placed != null) { bool same = true; for (int i = 0; i < 8; i++) if (placedFor[i] != key[i]) same = false; if (same) return placed; }
+            var o = new List<PaintShape>(); float sc = Scale();
+            foreach (int di in DrawOrder())
+                foreach (var q in parts[di].Placed())
+                {
+                    var c = q.Copy();
+                    c.fixEmb = q.EmboldenPx * sc; c.fix = Out(q.Segments());
+                    c.X = c.Y = 0; c.u = null; c.ink = null; c.parts = null;
+                    o.Add(c);
+                }
+            placed = o.ToArray(); placedFor = key;
+            return placed;
+        }
+
+        /// <summary>모든 조각을 같이 고치기.</summary>
+        PaintShape Each(Func<PaintShape, PaintShape> fn, bool flow = false)
+        {
+            var ls = new List<PaintShape>(); float shift = 0;
+            foreach (var p in parts)
+            {
+                var n = fn(p);
+                if (shift != 0) n = n.Box(n.X + shift, n.Y, 0, 0);
+                // 글자 폭이 바뀌면 뒤 조각을 그만큼 밀어요
+                if (flow) shift += (n.Quad()[2] - n.Quad()[0]) - (p.Quad()[2] - p.Quad()[0]);
+                ls.Add(n);
+            }
+            var s = FromParts(ls, X, Y);
+            s.u = u; s.ink = null;
+            return s;
+        }
+
+        PaintShape TypedParts(string text, string font, int weight, float size, float spacing)
+        {
+            Ensure();
+            var s = this;
+            if (text != Text) s = s.Retext(text);
+            if (font != Font || weight != Weight || spacing != Spacing)
+                s = s.Each(p => p.Typed(p.Text, font != Font ? font : p.Font, weight != Weight ? weight : p.Weight, p.Size, spacing != Spacing ? spacing : p.Spacing), true);
+            if (size != Size) { float k = Math.Max(4, Math.Min(1000, size)) / Size; s = s.Each(p => p.Scaled(k)); }
+            return s;
+        }
+
+        /// <summary>글자를 고쳤을 때: 바뀐 부분이 있는 조각에만 넣고 나머지는 그대로.</summary>
+        PaintShape Retext(string t)
+        {
+            int a = 0, b = 0, n = Math.Min(t.Length, Text.Length);
+            while (a < n && t[a] == Text[a]) a++;
+            while (b < n - a && t[t.Length - 1 - b] == Text[Text.Length - 1 - b]) b++;
+            string ins = t.Substring(a, t.Length - a - b);
+            int end = Text.Length - b; bool put = ins.Length == 0;
+            var ls = new List<PaintShape>(); float shift = 0;
+            for (int i = 0; i < parts.Length; i++)
+            {
+                var p = parts[i]; int s0 = start[i], s1 = s0 + p.Text.Length;
+                string x = p.Text;
+                int c0 = Math.Max(0, Math.Min(x.Length, a - s0)), c1 = Math.Max(c0, Math.Min(x.Length, end - s0));
+                bool here = !put && (a <= s1 || i == parts.Length - 1);
+                x = x.Substring(0, c0) + (here ? ins : "") + x.Substring(c1);
+                if (here) put = true;
+                if (x.Length == 0 && (ls.Count > 0 || i < parts.Length - 1)) { shift -= p.Quad()[2] - p.Quad()[0]; continue; }
+                var q = x == p.Text ? p : p.Typed(x, p.Font, p.Weight, p.Size, p.Spacing);
+                float dw = (q.Quad()[2] - q.Quad()[0]) - (p.Quad()[2] - p.Quad()[0]);
+                if (shift != 0) q = q.Box(q.X + shift, q.Y, 0, 0);
+                shift += dw;
+                ls.Add(q);
+            }
+            var s = FromParts(ls, X, Y);
+            s.u = u; s.ink = null;
+            return s;
+        }
+
+        /// <summary>고른 글자 덩어리와 나머지 덩어리로. 둘 다 지금 모양 그대로예요.</summary>
+        List<PaintShape> SplitParts(ICollection<int> sel, List<PaintShape> picked)
+        {
+            List<PaintShape> on = new List<PaintShape>(), off = new List<PaintShape>();
+            int at = 0;
+            foreach (var p in parts)
+            {
+                var mine = new HashSet<int>(); int n = p.Chars.Count;
+                foreach (int i in sel) if (i >= at && i < at + n) mine.Add(i - at);
+                at += n;
+                if (mine.Count == 0) off.Add(p);
+                else if (mine.Count == n) on.Add(p);
+                else { var pk = new List<PaintShape>(); foreach (var q in p.Split(mine, pk)) (pk.Contains(q) ? on : off).Add(q); }
+            }
+            var res = new List<PaintShape>();
+            if (off.Count > 0) res.Add(Regroup(off));
+            if (on.Count > 0) { var g = Regroup(on); res.Add(g); if (picked != null) picked.Add(g); }
+            return res;
+        }
+
+        PaintShape Regroup(List<PaintShape> ls)
+        {
+            if (ls.Count == 1 && u == null) return ls[0].Box(ls[0].X + X, ls[0].Y + Y, 0, 0);
+            var g = FromParts(ls, X, Y);
+            if (u == null) return g;
+            var k = g.box;
+            return g.Bend(Sub(k[0], k[1], k[2], k[3]));
+        }
+
+        /// <summary>불투명도를 색에 넣어요 (연결할 때 레이어마다 다르면).</summary>
+        public PaintShape Faded(float o)
+        {
+            if (o >= 1) return this;
+            if (parts != null) return Each(p => p.Faded(o));
+            var s = Copy();
+            s.Fill = Fill.Faded(o); s.Line = Line.Faded(o); s.Shadow = Shadow.Faded(o);
+            return s;
+        }
+
+        /// <summary>두 텍스트 사이가 띄어쓰기만큼 떨어져 있는지.</summary>
+        static bool Apart(PaintShape p, PaintShape q)
+        {
+            if (p.Text.Length == 0 || char.IsWhiteSpace(p.Text[p.Text.Length - 1])) return false;
+            float[] a = p.Quad(), b = q.Quad();
+            float gap = (b[0] + b[6] - a[2] - a[4]) / 2, em = Math.Min(p.Size * p.Scale(), q.Size * q.Scale());
+            return gap - Math.Max(0, q.Spacing) / 100f * em > 0.2f * em;
+        }
+
+        /// <summary>
+        /// 텍스트들을 하나로 연결 (ls는 뒤에 있는 것부터). 지금 보이는 모양·색·자리는 그대로예요.
+        /// 떼어 냈다가 하나도 안 바꾼 거면 처음의 보통 텍스트로 돌아가요.
+        /// </summary>
         public static PaintShape Join(List<PaintShape> ls)
         {
-            var o = new List<PaintShape>(ls);
+            var o = new List<PaintShape>();
+            foreach (var s in ls) o.Add(s.Ranked(o.Count * 1000));
             var key = new Dictionary<PaintShape, float>();
             foreach (var s in o) { var q = s.Quad(); key[s] = q[0] + q[2] + q[4] + q[6]; }
             o.Sort((a, b) => key[a].CompareTo(key[b]));
-            var sb = new System.Text.StringBuilder();
+            var plain = Plain(o);
+            if (plain != null) return plain;
+            float x = float.MaxValue, y = float.MaxValue;
+            foreach (var s in o) { var k = s.Ink(); x = Math.Min(x, k[0]); y = Math.Min(y, k[1]); }
+            x = (float)Math.Floor(x); y = (float)Math.Floor(y);
+            var rel = new List<PaintShape>();
+            foreach (var s in o)
+            {
+                // 이미 연결한 텍스트 (모양을 안 바꾼 것)는 조각으로 풀어서 같이 담아요
+                if (s.parts != null && s.u == null) { var d = s.DrawOrder(); for (int i = 0; i < s.parts.Length; i++) { var p = s.parts[i]; rel.Add(p.Box(p.X + s.X - x, p.Y + s.Y - y, 0, 0).Ranked(s.Rank + Array.IndexOf(d, i))); } }
+                else rel.Add(s.Box(s.X - x, s.Y - y, 0, 0));
+            }
+            return FromParts(rel, x, y);
+        }
+
+        static PaintShape Plain(List<PaintShape> o)
+        {
+            var f = o[0];
+            var sb = new System.Text.StringBuilder(); var at = new int[o.Count];
             for (int i = 0; i < o.Count; i++)
             {
-                if (i > 0 && sb.Length > 0)
-                {
-                    // 떨어져 있던 텍스트 사이에는 빈칸 하나 (분리할 때 빠진 띄어쓰기도 돌아와요)
-                    float[] a = o[i - 1].Quad(), b = o[i].Quad();
-                    float gap = (b[0] + b[6] - a[2] - a[4]) / 2, em = Math.Min(o[i - 1].Size * o[i - 1].Scale(), o[i].Size * o[i].Scale());
-                    if (gap - Math.Max(0, o[i].Spacing) / 100f * em > 0.2f * em && !char.IsWhiteSpace(sb[sb.Length - 1])) sb.Append(' ');
-                }
-                sb.Append(o[i].Text);
+                var s = o[i];
+                if (s.parts != null || s.u != null || s.Font != f.Font || s.Weight != f.Weight || s.Size != f.Size || s.Spacing != f.Spacing || s.LineW != f.LineW || s.NoFill != f.NoFill
+                    || s.ShadowA != f.ShadowA || s.ShadowBlur != f.ShadowBlur || s.ShadowX != f.ShadowX || s.ShadowY != f.ShadowY
+                    || !s.Fill.Same(f.Fill) || !s.Line.Same(f.Line) || !s.Shadow.Same(f.Shadow)) return null;
+                if (i > 0 && Apart(o[i - 1], s)) sb.Append(' ');
+                at[i] = sb.Length; sb.Append(s.Text);
             }
-            var f = o[0];
-            return f.Typed(sb.ToString(), f.Font, f.Weight, f.Size, f.Spacing);
+            var t = f.Typed(sb.ToString(), f.Font, f.Weight, f.Size, f.Spacing);
+            // 이어 쓴 자리와 지금 자리가 같아야 해요
+            for (int i = 1; i < o.Count; i++)
+                for (int k = 0; k < t.Chars.Count; k++)
+                {
+                    if (t.Chars[k].At != at[i]) continue;
+                    if (Math.Abs(t.X + t.Chars[k].X0 - o[i].X - o[i].Chars[0].X0) > 1 || Math.Abs(t.Y + t.Chars[k].Line * t.lay.LineH - o[i].Y) > 1) return null;
+                }
+            return t;
         }
     }
 }

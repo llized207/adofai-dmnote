@@ -54,7 +54,15 @@ namespace DMNoteKeyViewer
         static PaintShape ReadText(Dictionary<string, object> o)
         {
             FontLib.SetupText(); // 글꼴을 찾을 수 있게 먼저
-            var s = PaintShape.NewText(J.Str(o, "text") ?? "", J.Str(o, "font"), (int)J.Num(o, "weight", 400), J.Num(o, "size", 40), J.Num(o, "spacing", 0), J.Num(o, "x", 0), J.Num(o, "y", 0), new PaintFill(255, 255, 255));
+            PaintShape s = null;
+            var ps = J.Arr(o, "parts");
+            if (ps != null && ps.Count > 0)
+            {
+                var ls = new List<PaintShape>();
+                foreach (var p in ps) { var d = p as Dictionary<string, object>; var q = ReadShape(d); if (q != null && q.IsText) ls.Add(q.Ranked((int)J.Num(d, "rank", 0))); }
+                if (ls.Count > 0) s = PaintShape.FromParts(ls, J.Num(o, "x", 0), J.Num(o, "y", 0));
+            }
+            if (s == null) s = PaintShape.NewText(J.Str(o, "text") ?? "", J.Str(o, "font"), (int)J.Num(o, "weight", 400), J.Num(o, "size", 40), J.Num(o, "spacing", 0), J.Num(o, "x", 0), J.Num(o, "y", 0), new PaintFill(255, 255, 255));
             var b = J.Arr(o, "bend");
             if (b == null || b.Count != 8) return s;
             var u = new float[8];
@@ -66,6 +74,12 @@ namespace DMNoteKeyViewer
         {
             o.Remove("round"); o.Remove("sides"); o.Remove("width"); o.Remove("height");
             o["text"] = s.Text; o["font"] = s.Font ?? ""; o["weight"] = (double)s.Weight; o["size"] = (double)s.Size; o["spacing"] = (double)s.Spacing;
+            if (s.Joined)
+            {
+                var ps = new List<object>();
+                foreach (var p in s.Parts) { var d = WriteShape(p); if (p.Rank != 0) d["rank"] = (double)p.Rank; ps.Add(d); }
+                o["parts"] = ps;
+            }
             if (s.BendRatio == null) return;
             var b = new List<object>();
             foreach (var v in s.BendRatio) b.Add(Math.Round(v, 5));
@@ -110,10 +124,13 @@ namespace DMNoteKeyViewer
         {
             var ls = new List<PaintLayer>(SelLayers());
             if (ls.Count < 2) return;
+            ls.Sort((a, b) => paint.Layers.IndexOf(a).CompareTo(paint.Layers.IndexOf(b))); // 뒤에 있는 것부터
             var sh = new List<PaintShape>();
-            foreach (var l in ls) sh.Add(l.Shape);
+            // 불투명도가 서로 다르면 색에 넣어서 보이는 그대로
+            bool even = ls.TrueForAll(l => l.Opacity == ls[0].Opacity);
+            foreach (var l in ls) sh.Add(even ? l.Shape : l.Shape.Faded(l.Opacity));
             var made = new List<PaintLayer>();
-            if (!paint.Replace(ls, new List<PaintShape> { PaintShape.Join(sh) }, new List<string> { ls[0].Name }, made)) return;
+            if (!paint.Replace(ls, new List<PaintShape> { PaintShape.Join(sh) }, new List<string> { ls[0].Name }, made, even ? ls[0].Opacity : 1)) return;
             textSel.Clear(); charSel.Clear();
         }
 

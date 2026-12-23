@@ -22,6 +22,21 @@ namespace DMNoteKeyViewer.Core
         }
         public PaintFill Color(byte r, byte g, byte b) { return new PaintFill(r, g, b, Stops, Angle); }
         public PaintFill Gradient(PaintStop[] stops, float angle) { return new PaintFill(R, G, B, stops, angle, T); }
+        public PaintFill Faded(float o)
+        {
+            Func<byte, byte> f = t => (byte)(255 - (255 - t) * o + 0.5f);
+            PaintStop[] st = null;
+            if (Stops != null) { st = (PaintStop[])Stops.Clone(); for (int i = 0; i < st.Length; i++) st[i].T = f(st[i].T); }
+            return new PaintFill(R, G, B, st, Angle, f(T));
+        }
+        public bool Same(PaintFill o)
+        {
+            if ((Stops == null) != (o.Stops == null)) return false;
+            if (Stops == null) return R == o.R && G == o.G && B == o.B && T == o.T;
+            if (Angle != o.Angle || Stops.Length != o.Stops.Length) return false;
+            for (int i = 0; i < Stops.Length; i++) { var a = Stops[i]; var b = o.Stops[i]; if (a.P != b.P || a.R != b.R || a.G != b.G || a.B != b.B || a.T != b.T) return false; }
+            return true;
+        }
         public bool SeeThrough { get { if (Stops == null) return T > 0; foreach (var s in Stops) if (s.T > 0) return true; return false; } }
 
         public static PaintStop At(PaintStop[] st, float t)
@@ -88,10 +103,11 @@ namespace DMNoteKeyViewer.Core
 
         /// <summary>칠하는 곳: 0 채우기, 1 외각선, 2 그림자.</summary>
         public PaintFill Part(int i) { return i == 1 ? Line : i == 2 ? Shadow : Fill; }
-        public PaintShape With(int i, PaintFill f) { var s = Copy(); if (i == 1) s.Line = f; else if (i == 2) s.Shadow = f; else s.Fill = f; return s; }
-        public PaintShape Outline(float w, bool noFill) { var s = Copy(); s.LineW = Math.Max(0, w); s.NoFill = noFill; return s; }
+        public PaintShape With(int i, PaintFill f) { if (parts != null) return Each(p => p.With(i, f)); var s = Copy(); if (i == 1) s.Line = f; else if (i == 2) s.Shadow = f; else s.Fill = f; return s; }
+        public PaintShape Outline(float w, bool noFill) { if (parts != null) return Each(p => p.Outline(w, noFill)); var s = Copy(); s.LineW = Math.Max(0, w); s.NoFill = noFill; return s; }
         public PaintShape Shade(float a, float blur, int x, int y)
         {
+            if (parts != null) return Each(p => p.Shade(a, blur, x, y));
             var s = Copy();
             s.ShadowA = Math.Max(0, Math.Min(1, a)); s.ShadowBlur = Math.Max(0, Math.Min(200, blur)); s.ShadowX = x; s.ShadowY = y;
             return s;

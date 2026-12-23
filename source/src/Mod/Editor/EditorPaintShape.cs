@@ -26,7 +26,7 @@ namespace DMNoteKeyViewer
         static PaintShape ReadShape(Dictionary<string, object> o)
         {
             if (o == null) return null;
-            if (J.Str(o, "kind") == "text") return ReadStyle(ReadText(o), o);
+            if (J.Str(o, "kind") == "text") { var tx = ReadText(o); return tx.Joined ? tx : ReadStyle(tx, o); } // 연결한 텍스트는 조각마다 색이 있어요
             RGBA c;
             if (!Css.TryParseColor(J.Str(o, "color"), out c)) return null;
             var rl = J.Arr(o, "round");
@@ -82,7 +82,7 @@ namespace DMNoteKeyViewer
             };
             if (s.IsText) WriteText(o, s);
             WriteFill(o, s.Fill);
-            if (s.LineW > 0)
+            if (s.LineW > 0 || s.IsText && !s.Line.Same(new PaintFill(0, 0, 0))) // 두께가 0이어도 고른 색은 남겨요
             {
                 var ln = new Dictionary<string, object> { { "width", (double)s.LineW } };
                 WriteFill(ln, s.Line);

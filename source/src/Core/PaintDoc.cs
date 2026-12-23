@@ -464,7 +464,11 @@ namespace DMNoteKeyViewer.Core
             }
             if (now == null || !Area(now, out x0, out y0, out x1, out y1)) return;
             Mark(x0, y0, x1, y1);
+            foreach (var p in now.Placed()) RenderOne(p); // 연결한 텍스트는 조각마다
+        }
 
+        void RenderOne(PaintShape now)
+        {
             // 도형이 덮는 곳. 그림자가 있으면 캔버스 밖 도형의 그림자도 들어올 수 있어서 그만큼 넓게 봐요
             bool shade = now.ShadowA > 0;
             int pad = 0;
@@ -659,16 +663,19 @@ namespace DMNoteKeyViewer.Core
                 for (int x = Math.Max(0, sx), i = (y * W + x) * 4, m = (y - sy) * w + x - sx, e = Math.Min(W, sx + w); x < e; x++, i += 4, m++)
                 {
                     byte v = B(a[m] * mul);
-                    if (v == 0) continue;
-                    var c = fill.At(x, y);
-                    if (c.T > 0) v = B(v * (1 - c.T / 255f));
-                    Px[i] = c.R; Px[i + 1] = c.G; Px[i + 2] = c.B; Px[i + 3] = v;
+                    if (v != 0) OverPx(i, fill.At(x, y), v / 255f);
                 }
         }
 
         /// <summary>도형 + 그림자가 닿는 캔버스 안 네모.</summary>
         bool Area(PaintShape s, out int x0, out int y0, out int x1, out int y1)
         {
+            if (s.Joined)
+            {
+                x0 = W; y0 = H; x1 = y1 = 0;
+                foreach (var p in s.Placed()) { int a, b1, c, d; if (!Area(p, out a, out b1, out c, out d)) continue; x0 = Math.Min(x0, a); y0 = Math.Min(y0, b1); x1 = Math.Max(x1, c); y1 = Math.Max(y1, d); }
+                return x1 > x0 && y1 > y0;
+            }
             float el, et, er, eb;
             s.Extent(out el, out et, out er, out eb);
             int l = (int)Math.Floor(el) - 1, t = (int)Math.Floor(et) - 1, r = (int)Math.Ceiling(er) + 1, b = (int)Math.Ceiling(eb) + 1;

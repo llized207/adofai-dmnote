@@ -160,7 +160,7 @@ namespace DMNoteKeyViewer.Core
         }
 
         /// <summary>레이어 몇 개를 빼고 그 자리에 다른 레이어를 넣어요 (텍스트 분리·연결·여러 개 지우기). 한 단계.</summary>
-        public bool Replace(List<PaintLayer> outs, List<PaintShape> ins, List<string> names, List<PaintLayer> made)
+        public bool Replace(List<PaintLayer> outs, List<PaintShape> ins, List<string> names, List<PaintLayer> made, float opacity = -1)
         {
             int n = Layers.Count - outs.Count + ins.Count;
             if (Busy || n < 1 || n > MaxLayers && n > Layers.Count) return false;
@@ -173,7 +173,7 @@ namespace DMNoteKeyViewer.Core
             at = Math.Max(0, Math.Min(after.Count, at));
             for (int i = 0; i < ins.Count; i++)
             {
-                var l = new PaintLayer { Doc = new PaintDoc(W, H, null), Name = names[i], Visible = true, Opacity = outs.Count > 0 ? model.Opacity : 1 };
+                var l = new PaintLayer { Doc = new PaintDoc(W, H, null), Name = names[i], Visible = true, Opacity = opacity >= 0 ? opacity : outs.Count > 0 ? model.Opacity : 1 };
                 Set(l, ins[i]);
                 after.Insert(at + i, l);
                 if (made != null) made.Add(l);

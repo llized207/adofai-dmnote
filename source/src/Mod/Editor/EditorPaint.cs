@@ -227,8 +227,10 @@ namespace DMNoteKeyViewer
             var rg = paintRegion; // 지금 상자가 차지하는 자리
             if (!trim) { x0 = rg[0]; y0 = rg[1]; x1 = rg[2]; y1 = rg[3]; }
             string reference = ov.AddImage(flat.Encode(x0, y0, x1, y1), "png", true);
+            // 캔버스 텍스트를 열어서 텍스트 하나로만 고쳤으면 계속 텍스트로 (폰트·글자·연결을 이어서 쓸 수 있게)
+            var keepText = target == null && TextStyle(el) != null && paint.Layers.Count == 1 && paint.Cur.Visible && paint.Cur.Opacity >= 1 && paint.Cur.Shape != null && paint.Cur.Shape.IsText ? paint.Cur.Shape : null;
             var metrics = new Dictionary<string, object> { { "source", reference }, { "width", Math.Round((double)(x1 - x0) * paintNat) }, { "height", Math.Round((double)(y1 - y0) * paintNat) } };
-            var layers = SaveLayers(reference, x0, y0, x1, y1);
+            var layers = keepText != null ? null : SaveLayers(reference, x0, y0, x1, y1);
             var owner = target ?? el;
             if (layers != null) owner["paintLayers"] = layers; else owner.Remove("paintLayers");
             if (target != null) { target["imageOverride"] = reference; target["imageOverrideMetrics"] = metrics; }
@@ -251,7 +253,15 @@ namespace DMNoteKeyViewer
                 }
                 el["baseImage"] = reference;
                 el["referenceNaturalSize"] = metrics;
-                el.Remove("textStyle"); // 이제 그림판 레이어로 고쳐요
+                if (keepText != null)
+                {
+                    var ts = J.Obj(el, "textStyle"); float k = Mathf.Max(0.01f, J.Num(ts, "k", 1));
+                    PutShape(ts, keepText.Box(0, 0, 0, 0).Scaled(1 / k));
+                    ts["image"] = reference;
+                    ts["imgX"] = (double)(x0 - keepText.X); ts["imgY"] = (double)(y0 - keepText.Y);
+                    ts["boxW"] = Math.Round((x1 - x0) / k, 3); ts["boxH"] = Math.Round((y1 - y0) / k, 3);
+                }
+                else el.Remove("textStyle"); // 이제 그림판 레이어로 고쳐요
             }
             ClosePaint();
             Changed(false);

@@ -53,7 +53,8 @@ namespace DMNoteKeyViewer
             if (ts == null) return;
             if (string.IsNullOrEmpty(v) || v.Trim().Length == 0) { Toast("글자를 비워 둘 수는 없어요"); return; }
             if (v == J.Str(ts, "text")) return;
-            ts["text"] = v;
+            if (J.Arr(ts, "parts") != null) { var sh = ReadShape(ts); PutShape(ts, sh.Typed(v, sh.Font, sh.Weight, sh.Size, sh.Spacing)); }
+            else ts["text"] = v;
             textDirty.Add(el);
         }
 
@@ -136,18 +137,59 @@ namespace DMNoteKeyViewer
         // 되돌리기에 아직 안 들어간 그림은 새로 구울 때 버려요 (끄는 동안 프리셋에 쌓이지 않게)
         readonly Dictionary<Dictionary<string, object>, KeyValuePair<string, string>> textFresh = new Dictionary<Dictionary<string, object>, KeyValuePair<string, string>>();
 
+        /// <summary>텍스트 모양을 설정에 쓰기 (구운 그림 정보는 그대로).</summary>
+        static void PutShape(Dictionary<string, object> ts, PaintShape s)
+        {
+            foreach (var k in new[] { "text", "font", "weight", "size", "spacing", "bend", "parts", "color", "gradient", "line", "noFill", "shadow", "x", "y" }) ts.Remove(k);
+            foreach (var kv in WriteShape(s.Box(0, 0, 0, 0))) ts[kv.Key] = kv.Value;
+        }
+
+        /// <summary>연결한 텍스트: 바꾼 설정만 모든 조각에 넣어요.</summary>
+        static void ApplyToParts(Dictionary<string, object> ts, string[] keys)
+        {
+            if (J.Arr(ts, "parts") == null) return;
+            var s = ReadShape(ts);
+            foreach (var k in keys)
+            {
+                if (k == "font") s = s.Typed(s.Text, J.Str(ts, "font"), s.Weight, s.Size, s.Spacing);
+                else if (k == "weight") s = s.Typed(s.Text, s.Font, (int)J.Num(ts, k, s.Weight), s.Size, s.Spacing);
+                else if (k == "size") s = s.Typed(s.Text, s.Font, s.Weight, J.Num(ts, k, s.Size), s.Spacing);
+                else if (k == "spacing") s = s.Typed(s.Text, s.Font, s.Weight, s.Size, J.Num(ts, k, s.Spacing));
+                else if (k == "color") s = s.With(0, ReadFill(ts, s.Fill));
+                else if (k == "line")
+                {
+                    var o = J.Obj(ts, "line"); if (o == null) continue;
+                    float w = J.Num(o, "width", 0);
+                    if (w != s.LineW) s = s.Outline(w, J.Bool(ts, "noFill", false)); else s = s.With(1, ReadFill(o, s.Line));
+                }
+                else if (k == "noFill") s = s.Outline(s.LineW, J.Bool(ts, "noFill", false));
+                else if (k == "shadow")
+                {
+                    var o = J.Obj(ts, "shadow"); if (o == null) continue;
+                    float a = J.Num(o, "opacity", 0), b = J.Num(o, "blur", 0); int x = (int)J.Num(o, "x", 0), y = (int)J.Num(o, "y", 0);
+                    if (a != s.ShadowA || b != s.ShadowBlur || x != s.ShadowX || y != s.ShadowY) { bool was = s.ShadowA > 0; s = s.Shade(a, b, x, y); if (!was) s = s.With(2, ReadFill(o, s.Shadow)); }
+                    else s = s.With(2, ReadFill(o, s.Shadow));
+                }
+            }
+            PutShape(ts, s);
+        }
+
         /// <summary>설정을 바꿨을 때: 같이 고른 텍스트에도 넣고 다시 굽기.</summary>
         void TextChanged(Dictionary<string, object> el, params string[] keys)
         {
             textDirty.Add(el);
-            if (!Multi || !ReferenceEquals(el, El())) return;
             var ts = TextStyle(el);
+            var copy = ts != null ? Json.Parse(Json.Write(ts)) as Dictionary<string, object> : null;
+            if (ts != null) ApplyToParts(ts, keys);
+            if (!Multi || !ReferenceEquals(el, El())) return;
+            ts = copy;
             foreach (var e in sel)
             {
                 if (KindOf(e) != 2 || IndexOf(e) == selIndex) continue;
                 var o = ElAt(e); var t = TextStyle(o);
                 if (t == null || ts == null) continue;
                 foreach (var k in keys) { if (ts.ContainsKey(k)) t[k] = Json.Parse(Json.Write(ts[k])); else t.Remove(k); }
+                ApplyToParts(t, keys);
                 textDirty.Add(o);
             }
         }
@@ -421,7 +463,7 @@ namespace DMNoteKeyViewer
             float sx = J.Num(el, "width", 1) / Mathf.Max(0.01f, J.Num(J.Obj(el, "textStyle"), "boxW", 1)), sy = J.Num(el, "height", 1) / Mathf.Max(0.01f, J.Num(J.Obj(el, "textStyle"), "boxH", 1));
             foreach (var p in parts)
             {
-                var o = PlaceText(el, p.Text, p.X, p.Y, sx, sy, picked.Contains(p) ? move : Vector2.zero);
+                var o = PlaceText(el, el, p, sx, sy, picked.Contains(p) ? move : Vector2.zero);
                 if (o == null) { Toast("텍스트를 그리지 못했어요"); return; }
                 o.Remove("layerName");
                 if (made.Count > 0) o["id"] = Guid.NewGuid().ToString();
@@ -437,18 +479,20 @@ namespace DMNoteKeyViewer
             Toast("글자를 분리했어요 (Ctrl+Z로 되돌리기)");
         }
 
-        /// <summary>el과 같은 모양으로 글자만 바꾼 새 텍스트. (x,y): el의 글자 좌표에서 시작하는 자리.</summary>
-        Dictionary<string, object> PlaceText(Dictionary<string, object> el, string text, float x, float y, float sx, float sy, Vector2 move)
+        /// <summary>like를 본떠 만든 새 텍스트. p의 자리(X, Y)는 at의 글자 좌표예요.</summary>
+        Dictionary<string, object> PlaceText(Dictionary<string, object> like, Dictionary<string, object> at, PaintShape p, float sx, float sy, Vector2 move)
         {
-            var o = Json.Parse(Json.Write(el)) as Dictionary<string, object>;
+            var o = Json.Parse(Json.Write(like)) as Dictionary<string, object>;
             var ts = J.Obj(o, "textStyle");
-            ts["text"] = text;
+            PutShape(ts, p);
             byte[] png; int w, h; float k;
             if (!BakeText(ts, sx, sy, out png, out w, out h, out k)) return null;
             string rf = ov.AddImage(png, "png", true);
             float bw = w / k, bh = h / k;
             // 새 그림의 가운데가 원래 텍스트에서 있던 자리로
-            var c = TextToCanvas(el, x + J.Num(ts, "imgX", 0) / k + bw / 2, y + J.Num(ts, "imgY", 0) / k + bh / 2) + move;
+            var c = new Vector2(p.X + J.Num(ts, "imgX", 0) / k + bw / 2, p.Y + J.Num(ts, "imgY", 0) / k + bh / 2);
+            if (at != null) c = TextToCanvas(at, c.x, c.y);
+            c += move;
             ts["image"] = rf; ts["boxW"] = Math.Round(bw, 3); ts["boxH"] = Math.Round(bh, 3);
             o["baseImage"] = rf;
             o["referenceNaturalSize"] = new Dictionary<string, object> { { "source", rf }, { "width", (double)w }, { "height", (double)h } };
@@ -472,21 +516,38 @@ namespace DMNoteKeyViewer
         {
             var els = PickedTexts(); var list = ElemList(2);
             if (els.Count < 2 || list == null) { Toast("텍스트를 두 개 이상 골라 주세요"); return; }
-            var by = new Dictionary<PaintShape, Dictionary<string, object>>(); var sh = new List<PaintShape>();
+            // 뒤에 있는 것부터 (앞뒤 순서가 그대로 남게)
+            els.Sort((a, b) => { int c = J.Num(a, "zIndex", 0).CompareTo(J.Num(b, "zIndex", 0)); return c != 0 ? c : list.IndexOf(a).CompareTo(list.IndexOf(b)); });
+            var sh = new List<PaintShape>();
             foreach (var el in els)
             {
+                if (textDirty.Remove(el)) Rebake(el);
                 var ts = TextStyle(el);
-                float k = J.Num(el, "width", 1) / Mathf.Max(0.01f, J.Num(ts, "boxW", 1));
+                var s = ReadShape(ts).Box(0, 0, 0, 0);
+                float kx = J.Num(el, "width", 1) / Mathf.Max(0.01f, J.Num(ts, "boxW", 1)), ky = J.Num(el, "height", 1) / Mathf.Max(0.01f, J.Num(ts, "boxH", 1));
+                bool plain = Mathf.Abs(kx - ky) < 0.01f * kx && J.Num(el, "rotation", 0) % 360 == 0 && !J.Bool(el, "imageFlipX", false) && !J.Bool(el, "imageFlipY", false);
+                float k = plain ? (kx + ky) / 2 : Mathf.Sqrt(Mathf.Max(0.0001f, kx * ky));
+                if (Mathf.Abs(k - 1) < 0.005f) k = 1;
+                var q = s.Quad();
                 var p = TextToCanvas(el, 0, 0);
-                var s = ReadShape(ts).Box(0, 0, 0, 0).Scaled(Mathf.Clamp(k, 0.1f, 20f)).Box(p.x, p.y, 0, 0);
-                sh.Add(s); by[s] = el;
+                if (k != 1) s = s.Scaled(Mathf.Clamp(k, 0.1f, 20f));
+                s = s.Box(p.x, p.y, 0, 0);
+                if (!plain)
+                {
+                    // 돌리거나 늘리거나 뒤집은 텍스트: 네 모서리를 지금 보이는 자리로
+                    var c = new float[8];
+                    for (int i = 0; i < 4; i++) { var v = TextToCanvas(el, q[i * 2], q[i * 2 + 1]); c[i * 2] = v.x; c[i * 2 + 1] = v.y; }
+                    s = s.Bend(c);
+                }
+                sh.Add(s.Faded(Mathf.Clamp01(J.Num(el, "imageOpacity", 100) / 100f)));
             }
-            PaintShape first = null;
-            foreach (var s in sh) if (first == null || s.Quad()[0] < first.Quad()[0]) first = s;
-            var keep = by[first];
-            var ks = TextStyle(keep);
-            float sx = J.Num(keep, "width", 1) / Mathf.Max(0.01f, J.Num(ks, "boxW", 1)), sy = J.Num(keep, "height", 1) / Mathf.Max(0.01f, J.Num(ks, "boxH", 1));
-            var o = PlaceText(keep, PaintShape.Join(sh).Text, 0, 0, sx, sy, Vector2.zero);
+            var keep = els[0];
+            foreach (var el in els) if (J.Num(el, "dx", 0) < J.Num(keep, "dx", 0)) keep = el;
+            // 돌리기·뒤집기·불투명도는 조각에 들어갔으니 요소에서는 빼요
+            var like = Json.Parse(Json.Write(keep)) as Dictionary<string, object>;
+            like["rotation"] = 0.0; like.Remove("imageFlipX"); like.Remove("imageFlipY"); like.Remove("imageOpacity");
+            like["zIndex"] = els[els.Count - 1]["zIndex"];
+            var o = PlaceText(like, null, PaintShape.Join(sh), 1, 1, Vector2.zero);
             if (o == null) { Toast("텍스트를 그리지 못했어요"); return; }
             o.Remove("layerName");
             list[list.IndexOf(keep)] = o;
