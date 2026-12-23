@@ -96,7 +96,7 @@ namespace DMNoteKeyViewer.Core
         List<PaintLayer> One() { return new List<PaintLayer> { Cur }; }
 
         // ── 그리기 ──
-        public void Begin(PaintTool t, float size, float hard, float op, RGBA c) { if (!Busy) Cur.Doc.Begin(t, size, hard, op, c); }
+        public void Begin(PaintTool t, float size, float hard, float op, RGBA c, float blur = 0) { if (!Busy) Cur.Doc.Begin(t, size, hard, op, c, blur); }
         public void Line(float x0, float y0, float x1, float y1) { Cur.Doc.Line(x0, y0, x1, y1); }
         public void End() { if (Cur.Doc.InStroke) Pixels(One(), d => d.End()); }
         public void Cut(List<float> pts, bool keep, bool everyLayer) { if (!Busy) Pixels(everyLayer ? new List<PaintLayer>(Layers) : One(), d => d.Cut(pts, keep)); }

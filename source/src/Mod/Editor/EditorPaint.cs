@@ -21,10 +21,16 @@ namespace DMNoteKeyViewer
         const int PaintMax = 2048;
         const float PaintNewScale = 0.5f;   // 새 그림: 캔버스 2px = 키뷰어 1px (또렷하게)
 
-        enum PT { Pen, Eraser, Restore, Cut, Pick, Move }
+        enum PT { Pen, Eraser, Restore, Cut, Pick, Move, Blur }
         PT ptool = PT.Pen;
         // 도구 설정은 다음에 열 때도 그대로
         static float penSize = 12, eraseSize = 40, penHard = 1, eraseHard = 0.8f, penOpacity = 1;
+        static float restoreSize = 40, restoreHard = 0.8f, blurSize = 60, blurHard = 0.5f, blurPower = 12;
+        const float MaxBrush = 400;
+
+        static bool IsBrush(PT t) { return t == PT.Pen || t == PT.Eraser || t == PT.Restore || t == PT.Blur; }
+        /// <summary>붓마다 굵기를 따로 기억해요.</summary>
+        float BrushSize { get { return ptool == PT.Pen ? penSize : ptool == PT.Eraser ? eraseSize : ptool == PT.Restore ? restoreSize : blurSize; } }
         static float pHue, pSat, pVal = 1;
         static string cutShape = "rect";
         static bool cutAll;
@@ -281,11 +287,12 @@ namespace DMNoteKeyViewer
             float ty = 54;
             PTool(ref ty, PT.Pen, "펜"); PTool(ref ty, PT.Eraser, "지우개");
             if (paint.Cur.Doc.HasOriginal) PTool(ref ty, PT.Restore, "되살리기");
+            PTool(ref ty, PT.Blur, "흐림");
             PTool(ref ty, PT.Cut, "자르기"); PTool(ref ty, PT.Move, "옮기기"); PTool(ref ty, PT.Pick, "색 뽑기");
 
             // 아래: 도움말
             string tip = ptool == PT.Cut ? (cutPts == null ? (cutShape == "lasso" ? "원하는 모양을 따라 그려 주세요" : "끌어서 모양을 그려 주세요 (Shift: 가로세로 같게)") : "안쪽을 끌면 옮겨져요. 오른쪽에서 남길지 지울지 골라 주세요")
-                : ptool == PT.Move ? "끌면 고른 레이어가 옮겨져요" : ptool == PT.Restore ? "지운 곳을 원래대로 되살려요" : ptool == PT.Pick ? "그림에서 색을 눌러 뽑아요" : "휠: 확대 · 오른쪽 버튼 끌기: 옮겨 보기 · [ ]: 굵기";
+                : ptool == PT.Move ? "끌면 고른 레이어가 옮겨져요" : ptool == PT.Blur ? "칠한 곳만 흐려져요 · 다시 칠하면 더 흐려져요 · [ ]: 굵기" : ptool == PT.Restore ? "지운 곳을 원래대로 되살려요" : ptool == PT.Pick ? "그림에서 색을 눌러 뽑아요" : "휠: 확대 · 오른쪽 버튼 끌기: 옮겨 보기 · [ ]: 굵기";
             Ui.Text(Ui.R(88, WH - 30, WW - 400 - LayW, 29), tip, 11, Ui.Dim);
             Ui.Text(Ui.R(WW - 330 - LayW, WH - 30, 108, 29), paint.W + "×" + paint.H + " · " + Mathf.RoundToInt(pz * 100) + "%", 11, Ui.Dim, TextAnchor.MiddleRight);
 
@@ -355,9 +362,22 @@ namespace DMNoteKeyViewer
                 return;
             }
             if (ptool == PT.Move) return;
-            if (ptool == PT.Eraser || ptool == PT.Restore)
+            if (ptool == PT.Restore)
             {
-                PSlide(e, "es", "크기", x, ref y, w, ref eraseSize, 1, 400, true, "px");
+                PSlide(e, "rs", "굵기", x, ref y, w, ref restoreSize, 1, MaxBrush, true, "px");
+                PSlide(e, "rh", "또렷함", x, ref y, w, ref restoreHard, 0, 1, false, "%");
+                return;
+            }
+            if (ptool == PT.Blur)
+            {
+                PSlide(e, "bs", "굵기", x, ref y, w, ref blurSize, 1, MaxBrush, true, "px");
+                PSlide(e, "bp", "흐림 세기", x, ref y, w, ref blurPower, 1, 100, true, "px");
+                PSlide(e, "bh", "또렷함", x, ref y, w, ref blurHard, 0, 1, false, "%");
+                return;
+            }
+            if (ptool == PT.Eraser)
+            {
+                PSlide(e, "es", "굵기", x, ref y, w, ref eraseSize, 1, MaxBrush, true, "px");
                 PSlide(e, "eh", "또렷함", x, ref y, w, ref eraseHard, 0, 1, false, "%");
                 return;
             }
@@ -398,7 +418,7 @@ namespace DMNoteKeyViewer
                     n++;
                 }
             y += 50;
-            PSlide(e, "ps", "굵기", x, ref y, w, ref penSize, 1, 200, true, "px");
+            PSlide(e, "ps", "굵기", x, ref y, w, ref penSize, 1, MaxBrush, true, "px");
             PSlide(e, "ph", "또렷함", x, ref y, w, ref penHard, 0, 1, false, "%");
             PSlide(e, "po", "불투명도", x, ref y, w, ref penOpacity, 0.05f, 1, false, "%");
         }
@@ -553,8 +573,10 @@ namespace DMNoteKeyViewer
 
         void StepSize(int d)
         {
-            if (ptool == PT.Pen) penSize = Mathf.Clamp(penSize + d * Mathf.Max(1, Mathf.Round(penSize * 0.15f)), 1, 200);
-            else eraseSize = Mathf.Clamp(eraseSize + d * Mathf.Max(1, Mathf.Round(eraseSize * 0.15f)), 1, 400);
+            if (!IsBrush(ptool)) return;
+            float s = BrushSize;
+            s = Mathf.Clamp(s + d * Mathf.Max(1, Mathf.Round(s * 0.15f)), 1, MaxBrush);
+            if (ptool == PT.Pen) penSize = s; else if (ptool == PT.Eraser) eraseSize = s; else if (ptool == PT.Restore) restoreSize = s; else blurSize = s;
         }
 
         void PaintInput(Event e, Rect view)
@@ -619,8 +641,8 @@ namespace DMNoteKeyViewer
                 {
                     var c = Color.HSVToRGB(pHue, pSat, pVal);
                     bool pen = ptool == PT.Pen;
-                    paint.Begin(pen ? PaintTool.Pen : ptool == PT.Eraser ? PaintTool.Eraser : PaintTool.Restore,
-                        pen ? penSize : eraseSize, pen ? penHard : eraseHard, pen ? penOpacity : 1, new RGBA(c.r, c.g, c.b, 1));
+                    paint.Begin(pen ? PaintTool.Pen : ptool == PT.Eraser ? PaintTool.Eraser : ptool == PT.Blur ? PaintTool.Blur : PaintTool.Restore,
+                        BrushSize, pen ? penHard : ptool == PT.Eraser ? eraseHard : ptool == PT.Blur ? blurHard : restoreHard, pen ? penOpacity : 1, new RGBA(c.r, c.g, c.b, 1), blurPower);
                     paint.Line(q.x, q.y, q.x, q.y);
                     pDrag = 1;
                 }
@@ -700,7 +722,7 @@ namespace DMNoteKeyViewer
                 lineMat.SetInt("_SrcBlend", 5); lineMat.SetInt("_DstBlend", 10);
                 lineMat.SetInt("_Cull", 0); lineMat.SetInt("_ZWrite", 0); lineMat.SetInt("_ZTest", 8);
             }
-            bool brush = !pAsk && (ptool == PT.Pen || ptool == PT.Eraser || ptool == PT.Restore) && (view.Contains(e.mousePosition) || pDrag == 1);
+            bool brush = !pAsk && IsBrush(ptool) && (view.Contains(e.mousePosition) || pDrag == 1);
             if (!brush && cutPts == null) return;
             GL.PushMatrix();
             GL.LoadPixelMatrix(0, Screen.width, Screen.height, 0);
@@ -720,7 +742,7 @@ namespace DMNoteKeyViewer
                 }
             if (brush)
             {
-                float rad = Mathf.Max(1.5f, (ptool == PT.Pen ? penSize : eraseSize) * pz / 2f);
+                float rad = Mathf.Max(1.5f, BrushSize * pz / 2f);
                 var c = e.mousePosition;
                 for (int pass = 0; pass < 2; pass++)
                 {

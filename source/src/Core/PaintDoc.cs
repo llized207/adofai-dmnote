@@ -7,7 +7,7 @@ using System.IO.Compression;
 
 namespace DMNoteKeyViewer.Core
 {
-    public enum PaintTool { Pen, Eraser, Restore }
+    public enum PaintTool { Pen, Eraser, Restore, Blur }
 
     /// <summary>그림판 문서: 이미지 한 장 (straight RGBA, 위쪽 줄부터) + 붓·지우개·모양 자르기 + 되돌리기.</summary>
     public sealed class PaintDoc
@@ -95,13 +95,15 @@ namespace DMNoteKeyViewer.Core
         PaintTool tool; float radius, hard, opacity, cr, cg, cb;
         public bool InStroke { get; private set; }
 
-        public void Begin(PaintTool t, float size, float hardness, float op, RGBA color)
+        /// <summary>blur: 흐림 붓의 세기 (이미지 px).</summary>
+        public void Begin(PaintTool t, float size, float hardness, float op, RGBA color, float blur = 0)
         {
             if (InStroke) End();
             tool = t; radius = Math.Max(0.5f, size / 2f); hard = Math.Max(0, Math.Min(1, hardness));
             opacity = Math.Max(0, Math.Min(1, op)); cr = color.R * 255f; cg = color.G * 255f; cb = color.B * 255f;
             if (before == null) { before = new byte[Px.Length]; mask = new byte[W * H]; Buffer.BlockCopy(Px, 0, before, 0, Px.Length); }
             sx0 = W; sy0 = H; sx1 = sy1 = 0;
+            if (t == PaintTool.Blur) BeginBlur(blur);
             InStroke = true;
         }
 
@@ -113,11 +115,12 @@ namespace DMNoteKeyViewer.Core
             int bx0 = Math.Max(0, (int)Math.Floor(Math.Min(x0, x1) - ext)), by0 = Math.Max(0, (int)Math.Floor(Math.Min(y0, y1) - ext));
             int bx1 = Math.Min(W, (int)Math.Ceiling(Math.Max(x0, x1) + ext)), by1 = Math.Min(H, (int)Math.Ceiling(Math.Max(y0, y1) + ext));
             if (bx1 <= bx0 || by1 <= by0) return;
+            if (tool == PaintTool.Blur) NeedBlur(bx0, by0, bx1, by1);
             float vx = x1 - x0, vy = y1 - y0, len2 = vx * vx + vy * vy;
-            float soft = Math.Max(1f, radius * (1 - hard)); // 가장자리에서 옅어지는 폭 (최소 1px = 매끈하게)
-            float inner = radius + 0.5f - soft, outer = radius + 0.5f, outer2 = outer * outer;
+            float edge = Math.Max(1f, radius * (1 - hard)); // 가장자리에서 옅어지는 폭 (최소 1px = 매끈하게)
+            float inner = radius + 0.5f - edge, outer = radius + 0.5f, outer2 = outer * outer;
             float solid2 = inner > 0 ? inner * inner : -1;
-            bool curve = soft > 1.01f;
+            bool curve = edge > 1.01f;
             for (int y = by0; y < by1; y++)
             {
                 float py = y + 0.5f - y0;
@@ -133,7 +136,7 @@ namespace DMNoteKeyViewer.Core
                     if (d2 <= solid2) c = 1;
                     else
                     {
-                        c = (outer - (float)Math.Sqrt(d2)) / soft;
+                        c = (outer - (float)Math.Sqrt(d2)) / edge;
                         if (c > 1) c = 1; else if (c < 0) c = 0;
                         if (curve) c = c * c * (3 - 2 * c);
                     }
@@ -163,12 +166,13 @@ namespace DMNoteKeyViewer.Core
             }
             else
             {
-                if (orig == null) return;
-                float ao = orig[i + 3] / 255f;
+                var to = tool == PaintTool.Blur ? soft : orig; // 이 그림 쪽으로 섞어요
+                if (to == null) return;
+                float ao = to[i + 3] / 255f;
                 a = ab + (ao - ab) * k;
                 float w0 = ab * (1 - k), w1 = ao * k;
-                if (a <= 0) { r = orig[i]; g = orig[i + 1]; b = orig[i + 2]; }
-                else { r = (before[i] * w0 + orig[i] * w1) / a; g = (before[i + 1] * w0 + orig[i + 1] * w1) / a; b = (before[i + 2] * w0 + orig[i + 2] * w1) / a; }
+                if (a <= 0) { r = to[i]; g = to[i + 1]; b = to[i + 2]; }
+                else { r = (before[i] * w0 + to[i] * w1) / a; g = (before[i + 1] * w0 + to[i + 1] * w1) / a; b = (before[i + 2] * w0 + to[i + 2] * w1) / a; }
             }
             Px[i] = B(r); Px[i + 1] = B(g); Px[i + 2] = B(b); Px[i + 3] = B(a * 255f);
         }
@@ -185,6 +189,104 @@ namespace DMNoteKeyViewer.Core
             {
                 Array.Clear(mask, y * W + sx0, sx1 - sx0);
                 Buffer.BlockCopy(Px, (y * W + sx0) * 4, before, (y * W + sx0) * 4, (sx1 - sx0) * 4);
+            }
+        }
+
+        // ── 흐림 붓 ── 획 시작 때 그림을 흐리게 한 것을 붓이 닿는 칸만 만들어 두고, 덮임만큼 그쪽으로 섞어요
+        const int Tile = 128;
+        byte[] soft; bool[] softDone; int softCols;
+        readonly int[] boxR = new int[3];
+
+        void BeginBlur(float px)
+        {
+            // 상자 흐림 세 번 = 가우시안 (sigma = 세기 / 2)
+            double sigma = Math.Max(1, Math.Min(200, px)) / 2.0;
+            int total = Math.Max(1, (int)Math.Round((Math.Sqrt(4 * sigma * sigma + 1) - 1) * 1.5));
+            for (int i = 0; i < 3; i++) boxR[i] = (total + 2 - i) / 3;
+            softCols = (W + Tile - 1) / Tile;
+            if (soft == null) { soft = new byte[Px.Length]; softDone = new bool[softCols * ((H + Tile - 1) / Tile)]; }
+            else Array.Clear(softDone, 0, softDone.Length);
+        }
+
+        void NeedBlur(int x0, int y0, int x1, int y1)
+        {
+            List<Action> jobs = null;
+            for (int ty = y0 / Tile; ty <= (y1 - 1) / Tile; ty++)
+            {
+                // 같은 줄에서 이어진 칸은 한 번에 (겹치는 둘레 계산을 아껴요)
+                for (int tx = x0 / Tile; tx <= (x1 - 1) / Tile; tx++)
+                {
+                    if (softDone[ty * softCols + tx]) continue;
+                    int a = tx, b = tx;
+                    softDone[ty * softCols + tx] = true;
+                    while (b + 1 <= (x1 - 1) / Tile && b - a < 3 && !softDone[ty * softCols + b + 1]) softDone[ty * softCols + ++b] = true;
+                    int ax = a * Tile, bx = Math.Min(W, (b + 1) * Tile), ay = ty * Tile, by = Math.Min(H, ay + Tile);
+                    if (jobs == null) jobs = new List<Action>();
+                    jobs.Add(() => BlurTile(ax, ay, bx, by));
+                    tx = b;
+                }
+            }
+            if (jobs == null) return;
+            if (jobs.Count == 1) jobs[0](); else Work.Run(jobs);
+        }
+
+        /// <summary>before의 네모 하나를 흐리게 해서 soft에. 정수로만 계산해서 어떤 칸으로 나눠도 이음매가 없어요.</summary>
+        void BlurTile(int x0, int y0, int x1, int y1)
+        {
+            int pad = boxR[0] + boxR[1] + boxR[2];
+            int px0 = Math.Max(0, x0 - pad), py0 = Math.Max(0, y0 - pad), px1 = Math.Min(W, x1 + pad), py1 = Math.Min(H, y1 + pad);
+            int w = px1 - px0, h = py1 - py0;
+            var a = new int[w * h * 4]; var t = new int[a.Length];
+            // 투명한 곳의 색이 번지지 않게 색 × 불투명도로
+            for (int y = 0, d = 0; y < h; y++)
+                for (int x = 0, i = ((py0 + y) * W + px0) * 4; x < w; x++, i += 4, d += 4)
+                {
+                    int al = before[i + 3];
+                    if (al == 0) continue;
+                    a[d] = before[i] * al; a[d + 1] = before[i + 1] * al; a[d + 2] = before[i + 2] * al; a[d + 3] = 255 * al;
+                }
+            // 가로 세 번 → 세로 세 번. 캔버스 끝에서는 끝 픽셀이 이어진 것으로 봐요 (가장자리가 투명해지지 않게)
+            for (int k = 0; k < 3; k++)
+                if (boxR[k] > 0) { for (int y = 0; y < h; y++) BoxRow(a, t, y * w * 4, w, boxR[k]); var s = a; a = t; t = s; }
+            for (int k = 0; k < 3; k++)
+                if (boxR[k] > 0) { BoxCols(a, t, w, h, boxR[k]); var s = a; a = t; t = s; }
+            for (int y = y0; y < y1; y++)
+                for (int x = x0, i = (y * W + x0) * 4, d = ((y - py0) * w + x0 - px0) * 4; x < x1; x++, i += 4, d += 4)
+                {
+                    int al = a[d + 3];
+                    if (al < 128) { soft[i] = before[i]; soft[i + 1] = before[i + 1]; soft[i + 2] = before[i + 2]; soft[i + 3] = 0; continue; }
+                    for (int c = 0; c < 3; c++) soft[i + c] = (byte)Math.Min(255, (a[d + c] * 255L + al / 2) / al);
+                    soft[i + 3] = (byte)((al + 127) / 255);
+                }
+        }
+
+        static void BoxRow(int[] s, int[] d, int at, int w, int r)
+        {
+            int n = 2 * r + 1, half = n / 2, last = (w - 1) * 4;
+            for (int c = 0; c < 4; c++)
+            {
+                int o = at + c;
+                int sum = s[o] * (r + 1) + half;
+                for (int k = 1; k <= r; k++) sum += s[o + Math.Min(k * 4, last)];
+                for (int x = 0; x < w; x++)
+                {
+                    d[o + x * 4] = sum / n;
+                    int add = x + r + 1, sub = x - r;
+                    sum += s[o + (add < w ? add * 4 : last)] - s[o + (sub > 0 ? sub * 4 : 0)];
+                }
+            }
+        }
+
+        static void BoxCols(int[] s, int[] d, int w, int h, int r)
+        {
+            int n = 2 * r + 1, half = n / 2, stride = w * 4;
+            var sum = new int[stride];
+            for (int i = 0; i < stride; i++) sum[i] = s[i] * (r + 1) + half;
+            for (int k = 1; k <= r; k++) { int o = Math.Min(k, h - 1) * stride; for (int i = 0; i < stride; i++) sum[i] += s[o + i]; }
+            for (int y = 0; y < h; y++)
+            {
+                int o = y * stride, add = Math.Min(y + r + 1, h - 1) * stride, sub = Math.Max(y - r, 0) * stride;
+                for (int i = 0; i < stride; i++) { d[o + i] = sum[i] / n; sum[i] += s[add + i] - s[sub + i]; }
             }
         }
 
@@ -223,7 +325,7 @@ namespace DMNoteKeyViewer.Core
         }
 
         /// <summary>before는 지금 그림의 사본이어야 해요. 붓이 아닌 것으로 바꿨으면 다음 획 때 새로 떠요.</summary>
-        void ForgetCopy() { before = null; mask = null; }
+        void ForgetCopy() { before = null; mask = null; soft = null; }
 
         // ── 모양 자르기 ──
         /// <summary>다각형 안쪽만 남기거나 (keep) 안쪽을 지워요. 가장자리는 매끈하게.</summary>
