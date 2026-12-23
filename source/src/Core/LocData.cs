@@ -524,6 +524,7 @@ namespace DMNoteKeyViewer.Core
             new[] { "이 영상은 재생할 수 없어요\nmp4 (H.264) 로 바꿔 보세요", "This video can't be played\nTry converting it to mp4 (H.264)", "无法播放此视频\n请尝试转换为 mp4 (H.264)", "この動画は再生できません\nmp4（H.264）に変換してみてください" },
             new[] { "영상 파일을 골라 주세요", "Pick a video file", "请选择视频文件", "動画ファイルを選んでください" },
             new[] { "영상 여는 중…", "Opening video…", "正在打开视频…", "動画を開いています…" },
+            new[] { "영상이 {0}MB보다 커서 프리셋에 못 넣고 파일 위치만 저장해요", "The video is over {0}MB, so only its file location is saved, not the video itself", "视频超过 {0}MB，无法存入预设，仅保存文件位置", "動画が{0}MBを超えているため、プリセットには入れずファイルの場所だけを保存します" },
         };
     }
 }

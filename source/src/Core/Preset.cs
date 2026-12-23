@@ -188,6 +188,9 @@ namespace DMNoteKeyViewer.Core
 
         public const string ImagePrefix = "dmnote-local-image://";
         public const string SoundPrefix = "dmnote-local-sound://";
+        /// <summary>프리셋 안 영상 (이 모드 전용: embeddedLocalVideos). 메모리를 아끼려고 dataBase64 자리에 글 대신 byte[]를 들고 있어요 (저장할 때 base64로).</summary>
+        public const string VideoPrefix = "dmnote-local-video://";
+        public readonly Dictionary<string, EmbeddedResource> Videos = new Dictionary<string, EmbeddedResource>();
 
         public static Preset Load(string json)
         {
@@ -199,6 +202,7 @@ namespace DMNoteKeyViewer.Core
         {
             ReadEmbedded(J.Arr(Root, "embeddedLocalImages"), "imageId", Images, true);
             ReadEmbedded(J.Arr(Root, "embeddedLocalSounds"), "soundId", Sounds, true);
+            ReadVideos();
         }
 
         public static Preset FromRoot(Dictionary<string, object> root)
@@ -216,6 +220,7 @@ namespace DMNoteKeyViewer.Core
 
             ReadEmbedded(J.Arr(root, "embeddedLocalImages"), "imageId", p.Images);
             ReadEmbedded(J.Arr(root, "embeddedLocalSounds"), "soundId", p.Sounds);
+            p.ReadVideos();
 
             p.RefreshTabs();
             return p;
@@ -322,6 +327,72 @@ namespace DMNoteKeyViewer.Core
             if (string.IsNullOrEmpty(reference) || !reference.StartsWith(ImagePrefix)) return null;
             EmbeddedResource r;
             return Images.TryGetValue(reference.Substring(ImagePrefix.Length), out r) ? r : null;
+        }
+
+        void ReadVideos()
+        {
+            var list = J.Arr(Root, "embeddedLocalVideos");
+            if (list == null) return;
+            foreach (var o in list)
+            {
+                var d = o as Dictionary<string, object>;
+                string id = J.Str(d, "videoId");
+                if (id == null || Videos.ContainsKey(id)) continue;
+                var bytes = J.Raw(d, "dataBase64") as byte[];
+                if (bytes == null)
+                {
+                    string b64 = J.Str(d, "dataBase64");
+                    if (b64 == null) continue;
+                    try { bytes = Convert.FromBase64String(b64); } catch (FormatException) { continue; }
+                    d["dataBase64"] = bytes;
+                }
+                Videos[id] = new EmbeddedResource { Id = id, Extension = (J.Str(d, "extension") ?? "mp4").TrimStart('.').ToLowerInvariant(), Data = bytes };
+            }
+        }
+
+        /// <summary>영상을 프리셋에 넣고 참조를 돌려줘요. 같은 영상이 이미 있으면 그걸 써요.</summary>
+        public string AddVideo(byte[] data, string ext)
+        {
+            foreach (var kv in Videos)
+            {
+                var h = kv.Value.Data;
+                if (h == null || h.Length != data.Length) continue;
+                int i = 0;
+                while (i < h.Length && h[i] == data[i]) i++;
+                if (i == h.Length) return VideoPrefix + kv.Key;
+            }
+            string id = "video-" + Guid.NewGuid().ToString("N");
+            var list = J.Arr(Root, "embeddedLocalVideos");
+            if (list == null) { list = new List<object>(); Root["embeddedLocalVideos"] = list; }
+            list.Add(new Dictionary<string, object> { { "videoId", id }, { "extension", ext }, { "dataBase64", data } });
+            Videos[id] = new EmbeddedResource { Id = id, Extension = ext, Data = data };
+            return VideoPrefix + id;
+        }
+
+        public EmbeddedResource ResolveVideo(string reference)
+        {
+            if (string.IsNullOrEmpty(reference) || !reference.StartsWith(VideoPrefix, StringComparison.Ordinal)) return null;
+            EmbeddedResource r;
+            return Videos.TryGetValue(reference.Substring(VideoPrefix.Length), out r) ? r : null;
+        }
+
+        /// <summary>파일로 쓸 내용: 아무 요소도 안 쓰는 영상은 빼요 (메모리에는 남겨서 되돌리기가 돼요).</summary>
+        public static Dictionary<string, object> ForSave(Dictionary<string, object> root)
+        {
+            var vids = J.Arr(root, "embeddedLocalVideos");
+            if (vids == null) return root;
+            var used = new HashSet<string>();
+            var cams = J.Obj(root, "camPositions");
+            if (cams != null)
+                foreach (var v in cams.Values)
+                {
+                    var l = v as List<object>;
+                    if (l != null) foreach (var o in l) { var s = J.Str(o, "videoPath"); if (s != null) used.Add(s); }
+                }
+            var keep = vids.FindAll(o => used.Contains(VideoPrefix + J.Str(o, "videoId")));
+            var copy = new Dictionary<string, object>(root);
+            if (keep.Count > 0) copy["embeddedLocalVideos"] = keep; else copy.Remove("embeddedLocalVideos");
+            return copy;
         }
 
         public EmbeddedResource ResolveSound(string reference)

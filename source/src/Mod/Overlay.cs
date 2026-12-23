@@ -375,7 +375,8 @@ namespace DMNoteKeyViewer
                 }
                 string tmp = loadedPath + ".tmp";
                 CursorTree.Export(loadedPreset.Root); // 커서 트래커는 DM Note 트리에도 써요
-                File.WriteAllText(tmp, Json.Write(loadedPreset.Root), new System.Text.UTF8Encoding(false));
+                EmbedLooseVideos();
+                using (var w = new StreamWriter(tmp, false, new System.Text.UTF8Encoding(false), 1 << 16)) Json.WriteTo(w, Preset.ForSave(loadedPreset.Root));
                 if (File.Exists(loadedPath)) File.Delete(loadedPath);
                 File.Move(tmp, loadedPath);
                 loadedMtime = File.GetLastWriteTimeUtc(loadedPath); // 내 저장으로 다시 읽지 않게
@@ -384,6 +385,42 @@ namespace DMNoteKeyViewer
                 return true;
             }
             catch (Exception e) { error = e.Message; return false; }
+        }
+
+        public const int MaxVideoMB = 100;
+
+        /// <summary>영상 파일을 프리셋 안에 넣어요. 너무 크거나 못 읽으면 null (파일 위치로만 써요).</summary>
+        public string EmbedVideo(string path)
+        {
+            if (loadedPreset == null) return null;
+            try
+            {
+                if (new FileInfo(path).Length > MaxVideoMB * 1024L * 1024L) return null;
+                return loadedPreset.AddVideo(File.ReadAllBytes(path), Path.GetExtension(path).TrimStart('.').ToLowerInvariant());
+            }
+            catch (Exception e) { Main.Log("영상을 프리셋에 넣지 못했어요: " + e.Message); return null; }
+        }
+
+        /// <summary>파일 위치로만 저장돼 있던 영상(2.2.0)도 저장할 때 프리셋 안에 넣어요.</summary>
+        void EmbedLooseVideos()
+        {
+            var cams = J.Obj(loadedPreset.Root, "camPositions");
+            if (cams == null) return;
+            foreach (var v in cams.Values)
+            {
+                var l = v as List<object>;
+                if (l == null) continue;
+                foreach (var o in l)
+                {
+                    string p = J.Str(o, "videoPath");
+                    if (!CamRef.IsVideo(o) || string.IsNullOrEmpty(p) || p.StartsWith(Preset.VideoPrefix, StringComparison.Ordinal)) continue;
+                    string file = VideoManager.Find(p), r = file != null ? EmbedVideo(file) : null;
+                    if (r == null) continue;
+                    var d = (Dictionary<string, object>)o;
+                    d["videoName"] = Path.GetFileName(file);
+                    d["videoPath"] = r;
+                }
+            }
         }
 
         /// <summary>파일에서 다시 읽기 (편집 취소).</summary>

@@ -137,7 +137,7 @@ namespace DMNoteKeyViewer
         void WriteAsync(string path, Dictionary<string, object> root, string what)
         {
             string text;
-            try { CursorTree.Export(root); text = Json.Write(root); } // 글로 바꾸는 건 지금 (편집과 겹치지 않게)
+            try { CursorTree.Export(root); text = Json.Write(Preset.ForSave(root)); } // 글로 바꾸는 건 지금 (편집과 겹치지 않게)
             catch (Exception ex) { Toast(Loc.F("내보내지 못했어요: {0}", ex.Message)); return; }
             Toast(Loc.F("{0} 내보내는 중…", Loc.T(what)));
             new Thread(() =>
@@ -186,6 +186,7 @@ namespace DMNoteKeyViewer
         {
             CopyEmbedded(src, dst, "embeddedLocalImages", "imageId", id => usedText.Contains(Preset.ImagePrefix + id));
             CopyEmbedded(src, dst, "embeddedLocalSounds", "soundId", id => usedText.Contains(Preset.SoundPrefix + id));
+            CopyEmbedded(src, dst, "embeddedLocalVideos", "videoId", id => usedText.Contains(Preset.VideoPrefix + id));
             // 폰트: fontFamily 이름이 쓰였으면 그 사용자 폰트와 파일
             var fonts = J.Arr(J.Obj(src, "fontSettings"), "customFonts");
             if (fonts == null) return;

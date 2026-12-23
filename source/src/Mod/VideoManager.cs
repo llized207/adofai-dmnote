@@ -20,10 +20,53 @@ namespace DMNoteKeyViewer
             public GameObject Go;
             public VideoPlayer P;
             public string Path, Error;
+            public Unpack Job;
             public bool Started, Paused;
             public int UsedFrame;
             public float Volume = -1, Speed = -1, RetryAt;
             public bool Loop;
+        }
+
+        sealed class Unpack { public volatile bool Done; public volatile string File; }
+
+        static bool cleaned;
+
+        static Unpack Extract(string reference)
+        {
+            var ov = Overlay.Instance;
+            var res = ov != null && ov.CurrentPreset != null ? ov.CurrentPreset.ResolveVideo(reference) : null;
+            if (res == null) return null;
+            // 파일 이름은 글자·숫자만 (남이 준 프리셋이 엉뚱한 곳에 쓰지 못하게)
+            var sb = new System.Text.StringBuilder();
+            foreach (char c in res.Id) if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-') sb.Append(c);
+            string ext = Array.IndexOf(new[] { "mp4", "webm", "mov", "m4v", "avi", "wmv" }, res.Extension) >= 0 ? res.Extension : "mp4";
+            string dir = System.IO.Path.Combine(Application.temporaryCachePath, "KeyViewerVideo");
+            var data = res.Data;
+            string file = System.IO.Path.Combine(dir, sb + "-" + data.Length + "." + ext);
+            var job = new Unpack();
+            bool clean = !cleaned; cleaned = true;
+            new System.Threading.Thread(() =>
+            {
+                try
+                {
+                    Directory.CreateDirectory(dir);
+                    if (clean)
+                        foreach (var f in Directory.GetFiles(dir)) // 한 달 넘게 안 쓴 것은 지워요
+                            try { if (f != file && DateTime.UtcNow - File.GetLastWriteTimeUtc(f) > TimeSpan.FromDays(30)) File.Delete(f); } catch (Exception) { }
+                    if (File.Exists(file) && new FileInfo(file).Length == data.Length) { try { File.SetLastWriteTimeUtc(file, DateTime.UtcNow); } catch (Exception) { } }
+                    else
+                    {
+                        string tmp = file + "." + Guid.NewGuid().ToString("N") + ".tmp";
+                        File.WriteAllBytes(tmp, data);
+                        if (File.Exists(file)) File.Delete(file);
+                        File.Move(tmp, file);
+                    }
+                    job.File = file;
+                }
+                catch (Exception e) { if (File.Exists(file)) job.File = file; Main.Log("영상을 임시 폴더에 풀지 못했어요: " + e.Message); }
+                job.Done = true;
+            }) { IsBackground = true, Name = "DMNoteKeyViewer.Video" }.Start();
+            return job;
         }
 
         static readonly Dictionary<string, Vid> live = new Dictionary<string, Vid>();
@@ -32,7 +75,7 @@ namespace DMNoteKeyViewer
         static string KeyOf(CamRef r) { return r.Id + "|" + r.Path; }
 
         /// <summary>저장된 경로에 없으면 프리셋 파일 옆·Presets 폴더에서 같은 이름을 찾아요 (프리셋을 옮겼을 때).</summary>
-        static string Find(string path)
+        public static string Find(string path)
         {
             try
             {
@@ -55,7 +98,16 @@ namespace DMNoteKeyViewer
         {
             v.Error = null;
             v.RetryAt = Time.unscaledTime + 3f;
-            string file = Find(v.Path);
+            string file;
+            if (v.Path.StartsWith(Preset.VideoPrefix, StringComparison.Ordinal))
+            {
+                // 프리셋 안 영상: 재생기는 파일만 읽어서 임시 폴더에 풀어 둬요 (다른 스레드에서)
+                if (v.Job == null) { v.Job = Extract(v.Path); if (v.Job == null) { v.Error = "영상 파일을 찾을 수 없어요"; return; } }
+                if (!v.Job.Done) { v.RetryAt = 0; return; }
+                file = v.Job.File;
+                v.Job = null;
+            }
+            else file = Find(v.Path);
             if (file == null) { v.Error = "영상 파일을 찾을 수 없어요"; return; }
             try
             {

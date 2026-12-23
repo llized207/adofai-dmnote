@@ -16,7 +16,8 @@ namespace DMNoteKeyViewer
 
         static string VideoName(Dictionary<string, object> el)
         {
-            string p = J.Str(el, "videoPath", "") ?? "";
+            string p = J.Str(el, "videoName") ?? J.Str(el, "videoPath", "") ?? "";
+            if (p.StartsWith(Preset.VideoPrefix, StringComparison.Ordinal)) return "";
             p = p.Substring(p.LastIndexOfAny(new[] { '/', '\\' }) + 1);
             int dot = p.LastIndexOf('.');
             return dot > 0 ? p.Substring(0, dot) : p;
@@ -39,11 +40,20 @@ namespace DMNoteKeyViewer
             });
         }
 
+        /// <summary>프리셋 안에 넣고 참조를, 너무 크면 파일 위치를 그대로 돌려줘요.</summary>
+        string VideoRef(string path)
+        {
+            string r = ov.EmbedVideo(path);
+            if (r == null) Toast(Loc.F("영상이 {0}MB보다 커서 프리셋에 못 넣고 파일 위치만 저장해요", Overlay.MaxVideoMB));
+            return r ?? path;
+        }
+
         void AddVideo(float cx, float cy)
         {
             PickVideo(path =>
             {
                 if (!IsOpen || ov == null || ov.CurrentPreset == null) return;
+                string reference = VideoRef(path);
                 var list = EnsureArr("camPositions");
                 float w = 320, h = 180, maxZ = 0;
                 foreach (var L in Layers()) maxZ = Mathf.Max(maxZ, L.Z);
@@ -52,7 +62,7 @@ namespace DMNoteKeyViewer
                     { "id", Guid.NewGuid().ToString() },
                     { "dx", Round(cx - w / 2) }, { "dy", Round(cy - h / 2) }, { "width", (double)w }, { "height", (double)h },
                     { "rotation", 0.0 }, { "hidden", false }, { "zIndex", (double)(maxZ + 1) },
-                    { "media", "video" }, { "videoPath", path }, { "videoLoop", true }, { "videoVolume", 0.0 }, { "videoSpeed", 100.0 },
+                    { "media", "video" }, { "videoPath", reference }, { "videoName", Path.GetFileName(path) }, { "videoLoop", true }, { "videoVolume", 0.0 }, { "videoSpeed", 100.0 },
                     { "cropLeft", 0.0 }, { "cropRight", 0.0 }, { "cropTop", 0.0 }, { "cropBottom", 0.0 },
                     { "flipX", false }, { "flipY", false },
                 };
@@ -61,7 +71,7 @@ namespace DMNoteKeyViewer
                 SelectSingle(3, list.Count - 1);
                 panelOpen = true; layerPage = false;
                 Changed(false);
-                Toast("영상을 추가했어요");
+                if (reference != path) Toast("영상을 추가했어요");
             });
         }
 
@@ -91,7 +101,8 @@ namespace DMNoteKeyViewer
                     {
                         var t = El();
                         if (t == null || selKind != kind || selIndex != index || !CamRef.IsVideo(t)) return;
-                        t["videoPath"] = path;
+                        t["videoPath"] = VideoRef(path);
+                        t["videoName"] = Path.GetFileName(path);
                         Changed();
                     });
                 },

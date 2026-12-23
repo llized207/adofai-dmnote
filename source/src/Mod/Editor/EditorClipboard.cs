@@ -22,6 +22,7 @@ namespace DMNoteKeyViewer
 
         static readonly List<ClipItem> clip = new List<ClipItem>();
         static readonly List<string> clipImages = new List<string>(), clipSounds = new List<string>(), clipFonts = new List<string>(), clipLocalFonts = new List<string>();
+        static readonly List<object> clipVideos = new List<object>(); // 큰 자료라 글로 안 바꾸고 그대로 같이 써요
         static string clipSource;   // 복사한 프리셋·탭 (같은 곳에 붙이면 조금 옮겨요)
         static int clipPasteCount;
 
@@ -33,7 +34,7 @@ namespace DMNoteKeyViewer
             var items = new List<int>(Selected());
             if (items.Count == 0) return;
             var root = ov.CurrentPreset.Root;
-            clip.Clear(); clipImages.Clear(); clipSounds.Clear(); clipFonts.Clear(); clipLocalFonts.Clear();
+            clip.Clear(); clipImages.Clear(); clipSounds.Clear(); clipFonts.Clear(); clipLocalFonts.Clear(); clipVideos.Clear();
             var keys = J.Arr(J.Obj(root, "keys"), Tab);
             var imgIds = new HashSet<string>(); var sndIds = new HashSet<string>(); var fontNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var enc in items)
@@ -54,6 +55,9 @@ namespace DMNoteKeyViewer
                 if (imgIds.Contains(J.Str(o, "imageId") ?? "")) clipImages.Add(Json.Write(o));
             foreach (var o in J.Arr(root, "embeddedLocalSounds") ?? new List<object>())
                 if (sndIds.Contains(J.Str(o, "soundId") ?? "")) clipSounds.Add(Json.Write(o));
+            foreach (var o in J.Arr(root, "embeddedLocalVideos") ?? new List<object>())
+                foreach (var it in clip)
+                    if (it.Json.Contains(Preset.VideoPrefix + J.Str(o, "videoId"))) { clipVideos.Add(o); break; }
             var localIds = new HashSet<string>();
             foreach (var o in J.Arr(J.Obj(root, "fontSettings"), "customFonts") ?? new List<object>())
             {
@@ -84,6 +88,13 @@ namespace DMNoteKeyViewer
             added += MergeList(root, "embeddedLocalImages", "imageId", clipImages);
             added += MergeList(root, "embeddedLocalSounds", "soundId", clipSounds);
             added += MergeList(root, "embeddedLocalFonts", "fontId", clipLocalFonts);
+            if (clipVideos.Count > 0)
+            {
+                var vl = J.Arr(root, "embeddedLocalVideos");
+                if (vl == null) { vl = new List<object>(); root["embeddedLocalVideos"] = vl; }
+                foreach (var o in clipVideos)
+                    if (!vl.Exists(x => J.Str(x, "videoId") == J.Str(o, "videoId"))) { vl.Add(o); added++; }
+            }
             if (clipFonts.Count > 0)
             {
                 var fs = J.Obj(root, "fontSettings");

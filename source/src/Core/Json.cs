@@ -176,72 +176,89 @@ namespace DMNoteKeyViewer.Core
         // ── 쓰기 (설정 저장 등 작은 용도) ──
         public static string Write(object v)
         {
-            var b = new StringBuilder();
+            var b = new System.IO.StringWriter(CultureInfo.InvariantCulture);
             WriteValue(b, v);
             return b.ToString();
         }
 
-        private static void WriteValue(StringBuilder b, object v)
+        /// <summary>파일로 바로 써요 (영상·이미지가 든 큰 프리셋도 글 전체를 메모리에 안 만들어요).</summary>
+        public static void WriteTo(System.IO.TextWriter w, object v) { WriteValue(w, v); }
+
+        /// <summary>byte[] (프리셋 안 영상) → base64 글, 조각씩.</summary>
+        private static void WriteBytes(System.IO.TextWriter b, byte[] d)
         {
-            if (v == null) { b.Append("null"); return; }
+            const int N = 3 * 16384;
+            b.Write('"');
+            for (int i = 0; i < d.Length; i += N) b.Write(Convert.ToBase64String(d, i, Math.Min(N, d.Length - i)));
+            b.Write('"');
+        }
+
+        private static void WriteValue(System.IO.TextWriter b, object v)
+        {
+            if (v == null) { b.Write("null"); return; }
             var str = v as string;
             if (str != null) { WriteString(b, str); return; }
-            if (v is bool) { b.Append((bool)v ? "true" : "false"); return; }
+            var raw = v as byte[];
+            if (raw != null) { WriteBytes(b, raw); return; }
+            if (v is bool) { b.Write((bool)v ? "true" : "false"); return; }
             if (v is double || v is float || v is int || v is long)
             {
-                b.Append(Convert.ToDouble(v).ToString("R", CultureInfo.InvariantCulture));
+                b.Write(Convert.ToDouble(v).ToString("R", CultureInfo.InvariantCulture));
                 return;
             }
             var dict = v as IDictionary<string, object>;
             if (dict != null)
             {
-                b.Append('{');
+                b.Write('{');
                 bool first = true;
                 foreach (var kv in dict)
                 {
-                    if (!first) b.Append(',');
+                    if (!first) b.Write(',');
                     first = false;
                     WriteString(b, kv.Key);
-                    b.Append(':');
+                    b.Write(':');
                     WriteValue(b, kv.Value);
                 }
-                b.Append('}');
+                b.Write('}');
                 return;
             }
             var list = v as IList<object>;
             if (list != null)
             {
-                b.Append('[');
+                b.Write('[');
                 for (int i = 0; i < list.Count; i++)
                 {
-                    if (i > 0) b.Append(',');
+                    if (i > 0) b.Write(',');
                     WriteValue(b, list[i]);
                 }
-                b.Append(']');
+                b.Write(']');
                 return;
             }
             WriteString(b, v.ToString());
         }
 
-        private static void WriteString(StringBuilder b, string s)
+        private static void WriteString(System.IO.TextWriter b, string s)
         {
-            b.Append('"');
+            b.Write('"');
+            bool plain = true;
+            foreach (char c in s) if (c < 0x20 || c == '"' || c == '\\') { plain = false; break; }
+            if (plain) { b.Write(s); b.Write('"'); return; } // 대부분 (base64 이미지 등)은 통째로
             foreach (char c in s)
             {
                 switch (c)
                 {
-                    case '"': b.Append("\\\""); break;
-                    case '\\': b.Append("\\\\"); break;
-                    case '\n': b.Append("\\n"); break;
-                    case '\r': b.Append("\\r"); break;
-                    case '\t': b.Append("\\t"); break;
+                    case '"': b.Write("\\\""); break;
+                    case '\\': b.Write("\\\\"); break;
+                    case '\n': b.Write("\\n"); break;
+                    case '\r': b.Write("\\r"); break;
+                    case '\t': b.Write("\\t"); break;
                     default:
-                        if (c < 0x20) b.Append("\\u").Append(((int)c).ToString("x4"));
-                        else b.Append(c);
+                        if (c < 0x20) b.Write("\\u" + ((int)c).ToString("x4"));
+                        else b.Write(c);
                         break;
                 }
             }
-            b.Append('"');
+            b.Write('"');
         }
     }
 
