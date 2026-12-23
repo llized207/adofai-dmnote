@@ -1040,6 +1040,7 @@ namespace DMNoteKeyViewer
         void OnDestroy()
         {
             CamManager.StopAll();
+            VideoShrink.Cancel();
             SaveCounts(false);
             generation++;
             if (scene != null) scene.Dispose();

@@ -523,3 +523,19 @@ HID 장치 (얼불춤에선 못 읽어요)	HID device (not readable in ADOFAI)	H
 크기 배율	Scale	缩放	拡大率
 시작 지점	Start at	起点	開始位置
 끝 지점 (0=끝까지)	End at (0=full)	终点（0=到结尾）	終了位置（0=最後まで）
+화질	Quality	画质	画質
+줄이기	Reduce	降低	下げる
+윈도우 변환기를 찾을 수 없어요	Windows converter not found	找不到 Windows 转换器	Windowsの変換機能が見つかりません
+화질 줄이기를 취소했어요	Quality reduction cancelled	已取消降低画质	画質の変換をキャンセルしました
+화질을 줄이지 못했어요: {0}	Couldn't reduce the quality: {0}	无法降低画质：{0}	画質を下げられませんでした: {0}
+줄인 영상도 {0}MB보다 커요. 더 낮은 화질로 해 보세요	Still over {0}MB. Try a lower quality	仍超过 {0}MB，请尝试更低的画质	まだ{0}MBを超えています。さらに低い画質をお試しください
+화질을 줄였어요: {0} → {1} (Ctrl+Z로 되돌리기)	Quality reduced: {0} → {1} (Ctrl+Z to undo)	已降低画质：{0} → {1}（Ctrl+Z 撤销）	画質を下げました: {0} → {1}（Ctrl+Zで元に戻す）
+다른 영상을 줄이는 중이에요	Another video is being reduced	正在处理其他视频	別の動画を変換中です
+영상이 커서 렉이 걸릴 수 있어요	This video is large and may cause lag	视频较大，可能会造成卡顿	動画が大きいため、ラグが発生することがあります
+{0}×{1} · {2}. 화질을 줄일까요?	{0}×{1} · {2}. Reduce the quality?	{0}×{1} · {2}。要降低画质吗？	{0}×{1} · {2}。画質を下げますか？
+원본 파일은 그대로 둬요. 투명한 영상은 배경이 검게 돼요	The original file is kept. Transparent videos get a black background	原文件保持不变。透明视频的背景会变黑	元のファイルはそのままです。透過動画は背景が黒くなります
+{0}p (추천)	{0}p (best)	{0}p（推荐）	{0}p（おすすめ）
+그대로 쓰기	Keep as is	保持原样	そのまま使う
+영상 화질 줄이는 중… {0}초	Reducing video quality… {0}s	正在降低视频画质… {0}秒	動画の画質を変換中… {0}秒
+이미 충분히 작은 영상이에요	This video is already small enough	视频已经足够小	すでに十分小さい動画です
+지금 영상: {0}×{1} · {2}	Current video: {0}×{1} · {2}	当前视频：{0}×{1} · {2}	現在の動画: {0}×{1} · {2}

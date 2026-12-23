@@ -69,7 +69,7 @@ namespace DMNoteKeyViewer
         bool focusPending;
 
         // 팝업
-        enum Pop { None, Dropdown, Color, Folder, Tabs, NoteSettings, CloseConfirm }
+        enum Pop { None, Dropdown, Color, Folder, Tabs, NoteSettings, CloseConfirm, BigVideo }
         Pop pop;
         Rect popRect;
         List<KeyValuePair<string, string>> popOptions;
@@ -174,13 +174,14 @@ namespace DMNoteKeyViewer
             HandleKeys(e);
             PreEdit(e);
             Ui.Blocked = false;
+            ShrinkChipInput(e);
             GradOverlayInput(e);
             ShadowOverlayInput(e);
             bool clickish = e.type == EventType.MouseDown || e.type == EventType.ScrollWheel;
             bool forPop = false;
             if (pop != Pop.None && clickish)
             {
-                if (pop == Pop.CloseConfirm || popRect.Contains(e.mousePosition)) { Ui.Blocked = true; forPop = true; }
+                if (pop == Pop.CloseConfirm || pop == Pop.BigVideo || popRect.Contains(e.mousePosition)) { Ui.Blocked = true; forPop = true; }
                 else if (pop == Pop.Dropdown && tabsUnder && tabsRect.Contains(e.mousePosition))
                 {
                     // 탭 메뉴 밖, 탭 목록 안: 메뉴만 닫고 그 클릭은 목록이 받아요
@@ -217,6 +218,7 @@ namespace DMNoteKeyViewer
             Ui.Blocked = forPop;
             DrawSub(e);
             Ui.Blocked = false;
+            DrawShrinkChip();
             DrawPopup(e);
             DrawToast();
 
@@ -797,6 +799,7 @@ namespace DMNoteKeyViewer
                 case Pop.Tabs: DrawTabsPopup(e); break;
                 case Pop.Folder: DrawFolderPopup(e); break;
                 case Pop.CloseConfirm: DrawCloseConfirm(e); break;
+                case Pop.BigVideo: DrawBigVideo(e); break;
             }
         }
 

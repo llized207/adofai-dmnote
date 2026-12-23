@@ -19,7 +19,7 @@ namespace DMNoteKeyViewer
         {
             public GameObject Go;
             public VideoPlayer P;
-            public string Path, Error;
+            public string Path, Error, File;
             public Unpack Job;
             public bool Started, Paused;
             public int UsedFrame;
@@ -44,7 +44,7 @@ namespace DMNoteKeyViewer
             var sb = new System.Text.StringBuilder();
             foreach (char c in res.Id) if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-') sb.Append(c);
             string ext = Array.IndexOf(new[] { "mp4", "webm", "mov", "m4v", "avi", "wmv" }, res.Extension) >= 0 ? res.Extension : "mp4";
-            string dir = System.IO.Path.Combine(Application.temporaryCachePath, "KeyViewerVideo");
+            string dir = TempDir;
             var data = res.Data;
             string file = System.IO.Path.Combine(dir, sb + "-" + data.Length + "." + ext);
             var job = new Unpack();
@@ -135,6 +135,7 @@ namespace DMNoteKeyViewer
                 catch (Exception) { }
                 p.errorReceived += (s, msg) => { v.Error = "이 영상은 재생할 수 없어요\nmp4 (H.264) 로 바꿔 보세요"; Main.Log("영상 오류: " + msg); };
                 p.url = file;
+                v.File = file;
                 p.Prepare();
                 Main.Log("영상 여는 중: " + file);
             }
@@ -332,6 +333,21 @@ namespace DMNoteKeyViewer
             if (live.TryGetValue(KeyOf(r), out v) && v.Error != null) return v.Error;
             return "영상 여는 중…";
         }
+
+        /// <summary>열린 영상의 원본 정보. 아직 안 열렸으면 false.</summary>
+        public static bool Info(CamRef r, out int w, out int h, out long bytes, out double seconds, out string file)
+        {
+            w = h = 0; bytes = 0; seconds = 0; file = null;
+            Vid v;
+            if (r == null || !live.TryGetValue(KeyOf(r), out v) || v.P == null || !v.P.isPrepared) return false;
+            var t = v.P.texture;
+            if (t == null || t.width <= 16 || v.File == null) return false;
+            w = t.width; h = t.height; seconds = v.P.length; file = v.File;
+            try { bytes = new FileInfo(file).Length; } catch (Exception) { }
+            return true;
+        }
+
+        public static string TempDir { get { return System.IO.Path.Combine(Application.temporaryCachePath, "KeyViewerVideo"); } }
 
         /// <summary>장면이 바뀌면: 안 쓰는 영상은 닫아요.</summary>
         public static void Keep(IList<CamRef> refs)
