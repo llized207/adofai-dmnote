@@ -7,7 +7,7 @@ using System.IO.Compression;
 
 namespace DMNoteKeyViewer.Core
 {
-    public enum PaintTool { Pen, Eraser, Restore, Blur }
+    public enum PaintTool { Pen, Eraser, Restore, Blur, Mosaic }
 
     /// <summary>그림판 문서: 이미지 한 장 (straight RGBA, 위쪽 줄부터) + 붓·지우개·모양 자르기 + 되돌리기.</summary>
     public sealed class PaintDoc
@@ -95,15 +95,15 @@ namespace DMNoteKeyViewer.Core
         PaintTool tool; float radius, hard, opacity, cr, cg, cb;
         public bool InStroke { get; private set; }
 
-        /// <summary>blur: 흐림 붓의 세기 (이미지 px).</summary>
-        public void Begin(PaintTool t, float size, float hardness, float op, RGBA color, float blur = 0)
+        /// <summary>power: 흐림 붓의 세기 (이미지 px) / 모자이크 강도 (0~100).</summary>
+        public void Begin(PaintTool t, float size, float hardness, float op, RGBA color, float power = 0)
         {
             if (InStroke) End();
             tool = t; radius = Math.Max(0.5f, size / 2f); hard = Math.Max(0, Math.Min(1, hardness));
             opacity = Math.Max(0, Math.Min(1, op)); cr = color.R * 255f; cg = color.G * 255f; cb = color.B * 255f;
             if (before == null) { before = new byte[Px.Length]; mask = new byte[W * H]; Buffer.BlockCopy(Px, 0, before, 0, Px.Length); }
             sx0 = W; sy0 = H; sx1 = sy1 = 0;
-            if (t == PaintTool.Blur) BeginBlur(blur);
+            if (t == PaintTool.Blur || t == PaintTool.Mosaic) BeginSoft(t, power);
             InStroke = true;
         }
 
@@ -115,7 +115,7 @@ namespace DMNoteKeyViewer.Core
             int bx0 = Math.Max(0, (int)Math.Floor(Math.Min(x0, x1) - ext)), by0 = Math.Max(0, (int)Math.Floor(Math.Min(y0, y1) - ext));
             int bx1 = Math.Min(W, (int)Math.Ceiling(Math.Max(x0, x1) + ext)), by1 = Math.Min(H, (int)Math.Ceiling(Math.Max(y0, y1) + ext));
             if (bx1 <= bx0 || by1 <= by0) return;
-            if (tool == PaintTool.Blur) NeedBlur(bx0, by0, bx1, by1);
+            if (tool == PaintTool.Blur || tool == PaintTool.Mosaic) NeedSoft(bx0, by0, bx1, by1);
             float vx = x1 - x0, vy = y1 - y0, len2 = vx * vx + vy * vy;
             float edge = Math.Max(1f, radius * (1 - hard)); // 가장자리에서 옅어지는 폭 (최소 1px = 매끈하게)
             float inner = radius + 0.5f - edge, outer = radius + 0.5f, outer2 = outer * outer;
@@ -166,7 +166,7 @@ namespace DMNoteKeyViewer.Core
             }
             else
             {
-                var to = tool == PaintTool.Blur ? soft : orig; // 이 그림 쪽으로 섞어요
+                var to = tool == PaintTool.Blur || tool == PaintTool.Mosaic ? soft : orig; // 이 그림 쪽으로 섞어요
                 if (to == null) return;
                 float ao = to[i + 3] / 255f;
                 a = ab + (ao - ab) * k;
@@ -192,37 +192,42 @@ namespace DMNoteKeyViewer.Core
             }
         }
 
-        // ── 흐림 붓 ── 획 시작 때 그림을 흐리게 한 것을 붓이 닿는 칸만 만들어 두고, 덮임만큼 그쪽으로 섞어요
-        const int Tile = 128;
+        // ── 흐림·모자이크 붓 ── 획 시작 때 그림을 흐리게(픽셀화) 한 것을 붓이 닿는 칸만 만들어 두고, 덮임만큼 그쪽으로 섞어요
+        int tile = 128, block; // block: 모자이크 한 칸 (0이면 흐림)
         byte[] soft; bool[] softDone; int softCols;
         readonly int[] boxR = new int[3];
 
-        void BeginBlur(float px)
+        /// <summary>모자이크 강도 0~100 → 한 칸의 크기 (이미지 px). 1 올릴 때마다 1px씩 커져요.</summary>
+        public static int MosaicBlock(float power) { return 1 + (int)Math.Round(Math.Max(0, Math.Min(100, power))); }
+
+        void BeginSoft(PaintTool t, float px)
         {
+            block = t == PaintTool.Mosaic ? MosaicBlock(px) : 0;
+            tile = block > 0 ? (127 / block + 1) * block : 128; // 모자이크 칸이 잘리지 않게 칸의 배수로
             // 상자 흐림 세 번 = 가우시안 (sigma = 세기 / 2)
             double sigma = Math.Max(1, Math.Min(200, px)) / 2.0;
             int total = Math.Max(1, (int)Math.Round((Math.Sqrt(4 * sigma * sigma + 1) - 1) * 1.5));
             for (int i = 0; i < 3; i++) boxR[i] = (total + 2 - i) / 3;
-            softCols = (W + Tile - 1) / Tile;
-            if (soft == null) { soft = new byte[Px.Length]; softDone = new bool[softCols * ((H + Tile - 1) / Tile)]; }
-            else Array.Clear(softDone, 0, softDone.Length);
+            softCols = (W + tile - 1) / tile;
+            if (soft == null) soft = new byte[Px.Length];
+            softDone = new bool[softCols * ((H + tile - 1) / tile)];
         }
 
-        void NeedBlur(int x0, int y0, int x1, int y1)
+        void NeedSoft(int x0, int y0, int x1, int y1)
         {
             List<Action> jobs = null;
-            for (int ty = y0 / Tile; ty <= (y1 - 1) / Tile; ty++)
+            for (int ty = y0 / tile; ty <= (y1 - 1) / tile; ty++)
             {
                 // 같은 줄에서 이어진 칸은 한 번에 (겹치는 둘레 계산을 아껴요)
-                for (int tx = x0 / Tile; tx <= (x1 - 1) / Tile; tx++)
+                for (int tx = x0 / tile; tx <= (x1 - 1) / tile; tx++)
                 {
                     if (softDone[ty * softCols + tx]) continue;
                     int a = tx, b = tx;
                     softDone[ty * softCols + tx] = true;
-                    while (b + 1 <= (x1 - 1) / Tile && b - a < 3 && !softDone[ty * softCols + b + 1]) softDone[ty * softCols + ++b] = true;
-                    int ax = a * Tile, bx = Math.Min(W, (b + 1) * Tile), ay = ty * Tile, by = Math.Min(H, ay + Tile);
+                    while (b + 1 <= (x1 - 1) / tile && b - a < 3 && !softDone[ty * softCols + b + 1]) softDone[ty * softCols + ++b] = true;
+                    int ax = a * tile, bx = Math.Min(W, (b + 1) * tile), ay = ty * tile, by = Math.Min(H, ay + tile);
                     if (jobs == null) jobs = new List<Action>();
-                    jobs.Add(() => BlurTile(ax, ay, bx, by));
+                    if (block > 0) jobs.Add(() => MosaicTile(ax, ay, bx, by)); else jobs.Add(() => BlurTile(ax, ay, bx, by));
                     tx = b;
                 }
             }
@@ -257,6 +262,27 @@ namespace DMNoteKeyViewer.Core
                     if (al < 128) { soft[i] = before[i]; soft[i + 1] = before[i + 1]; soft[i + 2] = before[i + 2]; soft[i + 3] = 0; continue; }
                     for (int c = 0; c < 3; c++) soft[i + c] = (byte)Math.Min(255, (a[d + c] * 255L + al / 2) / al);
                     soft[i + 3] = (byte)((al + 127) / 255);
+                }
+        }
+
+        /// <summary>한 칸(block × block)을 평균 색 하나로. 칸은 캔버스 왼쪽 위에 맞춰서 여러 번 칠해도 어긋나지 않아요.</summary>
+        void MosaicTile(int x0, int y0, int x1, int y1)
+        {
+            for (int by = y0; by < y1; by += block)
+                for (int bx = x0; bx < x1; bx += block)
+                {
+                    int ex = Math.Min(x1, bx + block), ey = Math.Min(y1, by + block), n = (ex - bx) * (ey - by);
+                    long r = 0, g = 0, b = 0, a = 0;
+                    for (int y = by; y < ey; y++)
+                        for (int x = bx, i = (y * W + bx) * 4; x < ex; x++, i += 4)
+                        {
+                            int al = before[i + 3];
+                            r += before[i] * al; g += before[i + 1] * al; b += before[i + 2] * al; a += al;
+                        }
+                    byte vr = 0, vg = 0, vb = 0, va = 0;
+                    if (a > 0) { vr = (byte)((r + a / 2) / a); vg = (byte)((g + a / 2) / a); vb = (byte)((b + a / 2) / a); va = (byte)((a + n / 2) / n); }
+                    for (int y = by; y < ey; y++)
+                        for (int x = bx, i = (y * W + bx) * 4; x < ex; x++, i += 4) { soft[i] = vr; soft[i + 1] = vg; soft[i + 2] = vb; soft[i + 3] = va; }
                 }
         }
 

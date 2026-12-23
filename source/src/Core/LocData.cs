@@ -600,6 +600,10 @@ namespace DMNoteKeyViewer.Core
             new[] { "아래와 합치기", "Merge down", "向下合并", "下と結合" },
             new[] { "흐림 세기", "Blur strength", "模糊强度", "ぼかしの強さ" },
             new[] { "칠한 곳만 흐려져요 · 다시 칠하면 더 흐려져요 · [ ]: 굵기", "Blurs only where you paint · paint again to blur more · [ ]: thickness", "只模糊涂抹的地方 · 再涂一次更模糊 · [ ]: 粗细", "塗った所だけぼけます · もう一度塗るとさらにぼけます · [ ]: 太さ" },
+            new[] { "모자이크", "Mosaic", "马赛克", "モザイク" },
+            new[] { "강도", "Strength", "强度", "強さ" },
+            new[] { "칠한 곳만 픽셀로 바뀌어요 · 강도가 셀수록 픽셀이 커져요 · [ ]: 굵기", "Pixelates only where you paint · higher strength, bigger pixels · [ ]: thickness", "只将涂抹的地方像素化 · 强度越高像素越大 · [ ]: 粗细", "塗った所だけピクセル化します · 強いほどピクセルが大きくなります · [ ]: 太さ" },
+            new[] { "강도가 0이면 바뀌지 않아요. 강도를 올려 주세요", "Strength 0 changes nothing. Raise the strength", "强度为 0 时不会有变化，请调高强度", "強さ0では変わりません。強さを上げてください" },
         };
     }
 }
