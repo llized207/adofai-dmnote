@@ -35,7 +35,7 @@ namespace DMNoteKeyViewer
         public static string ReadyVersion { get { return readyVersion; } }
 
         // 업데이트로 덮어쓰지 않는 사용자 파일
-        static readonly HashSet<string> UserFiles = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "Settings.xml", "counters.json", "palette.json" };
+        static readonly HashSet<string> UserFiles = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "Settings.xml", "Settings.xml.bak", "counters.json", "palette.json" };
 
         public static void CleanupOld()
         {
@@ -369,18 +369,26 @@ namespace DMNoteKeyViewer
 
         /// <summary>
         /// 게임 재시작. 저장 안 한 레벨이 있어도 강제로 (게임이 종료를 막으면 프로세스를 끝내요).
-        /// 도우미 PowerShell: 게임이 3초 안에 안 꺼지면 강제 종료 → 꺼지면 Steam으로 다시 켜기.
+        /// 도우미 PowerShell: 게임이 꺼지길 기다렸다가 (20초 넘게 안 꺼지면 강제 종료) Steam으로 다시 켜기.
+        /// 기다리는 시간이 짧으면 안 돼요: 꺼지는 동안 UMM이 모든 모드의 설정을 저장하는데, 그 도중에 끊으면 설정 파일이 깨져요.
+        /// DOORSTOP_* 환경 변수는 지우고 띄워요: UMM을 켜 주는 doorstop이 "자식 프로세스에선 켜지 마"라고 남기는 값이라,
+        /// 새로 켜진 게임까지 따라가면 UMM과 모드가 통째로 안 켜져요.
         /// </summary>
         public static void Restart()
         {
             int pid = Process.GetCurrentProcess().Id;
             try
             {
-                string cmd = "$p = Get-Process -Id " + pid + " -ErrorAction SilentlyContinue; " +
-                             "if ($p) { if (-not $p.WaitForExit(3000)) { Stop-Process -Id " + pid + " -Force -ErrorAction SilentlyContinue; $p.WaitForExit(5000) | Out-Null } }; " +
+                string cmd = "Get-ChildItem Env: | Where-Object { $_.Name -like 'DOORSTOP*' } | ForEach-Object { Remove-Item ('Env:' + $_.Name) }; " +
+                             "$p = Get-Process -Id " + pid + " -ErrorAction SilentlyContinue; " +
+                             "if ($p) { if (-not $p.WaitForExit(20000)) { Stop-Process -Id " + pid + " -Force -ErrorAction SilentlyContinue; $p.WaitForExit(5000) | Out-Null } }; " +
                              "Start-Sleep -Milliseconds 500; Start-Process 'steam://rungameid/977950'";
                 var psi = new ProcessStartInfo("powershell.exe", "-NoProfile -WindowStyle Hidden -Command \"" + cmd + "\"")
                 { UseShellExecute = false, CreateNoWindow = true };
+                var drop = new List<string>();
+                foreach (System.Collections.DictionaryEntry kv in psi.EnvironmentVariables)
+                    if (((string)kv.Key).StartsWith("DOORSTOP", StringComparison.OrdinalIgnoreCase)) drop.Add((string)kv.Key);
+                foreach (var k in drop) psi.EnvironmentVariables.Remove(k);
                 Process.Start(psi);
             }
             catch (Exception e) { Main.Log("Restart helper failed: " + e.Message); }

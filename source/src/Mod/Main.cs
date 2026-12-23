@@ -56,6 +56,29 @@ namespace DMNoteKeyViewer
         public override void Save(UnityModManager.ModEntry modEntry)
         {
             Save(this, modEntry);
+            // 온전히 저장됐으면 여벌을 남겨요 (저장 도중 게임이 강제로 꺼져 파일이 깨졌을 때 되돌리려고)
+            try
+            {
+                string p = Path.Combine(modEntry.Path, "Settings.xml");
+                if (Whole(p)) File.Copy(p, p + ".bak", true);
+            }
+            catch (Exception) { }
+        }
+
+        static bool Whole(string p)
+        {
+            return File.Exists(p) && File.ReadAllText(p).TrimEnd().EndsWith("</Settings>", StringComparison.Ordinal);
+        }
+
+        /// <summary>설정 파일이 깨졌으면 여벌로 되돌려요. (불러오기 전에)</summary>
+        public static void Repair(string dir)
+        {
+            try
+            {
+                string p = Path.Combine(dir, "Settings.xml");
+                if (File.Exists(p) && !Whole(p) && Whole(p + ".bak")) { File.Copy(p + ".bak", p, true); Main.Log("깨진 설정 파일을 여벌로 되돌렸어요"); }
+            }
+            catch (Exception) { }
         }
     }
 
@@ -120,6 +143,7 @@ namespace DMNoteKeyViewer
         public static bool Load(UnityModManager.ModEntry modEntry)
         {
             Mod = modEntry;
+            Settings.Repair(modEntry.Path);
             bool hadSettings = File.Exists(Path.Combine(modEntry.Path, "Settings.xml"));
             Settings = UnityModManager.ModSettings.Load<Settings>(modEntry);
             // 언어: 처음이면 컴퓨터 언어로, 예전부터 쓰던 사람은 한국어 그대로 (설정 화면의 Language 버튼으로 바꿔요)
