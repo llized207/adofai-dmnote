@@ -19,6 +19,7 @@ namespace DMNoteKeyViewer.Core
         readonly Dictionary<string, int> tables = new Dictionary<string, int>();
         readonly Dictionary<string, int> tableLen = new Dictionary<string, int>();
         public int UnitsPerEm = 1000, Ascender, Descender, LineGap, NumGlyphs;
+        public int WeightClass = 400; // OS/2 usWeightClass (100~900)
         int numHMetrics, locFormat, hmtx, glyf, loca;
         int cmapSub = -1, cmapFmt;
         // CFF
@@ -28,12 +29,16 @@ namespace DMNoteKeyViewer.Core
 
         OutlineFont(byte[] data) { d = data; }
 
-        public static OutlineFont Parse(byte[] data)
+        public static OutlineFont Parse(byte[] data) { return Parse(data, 0); }
+
+        /// <summary>index: .ttc 묶음 안의 몇 번째 글꼴인지.</summary>
+        public static OutlineFont Parse(byte[] data, int index)
         {
             try
             {
                 var f = new OutlineFont(data);
-                return f.Init() ? f : null;
+                int at = data[0] == 't' && data[1] == 't' && data[2] == 'c' && data[3] == 'f' ? f.U32(12 + index * 4) : 0;
+                return f.Init(at) ? f : null;
             }
             catch (Exception) { return null; }
         }
@@ -43,12 +48,12 @@ namespace DMNoteKeyViewer.Core
         int S16(int o) { return (short)((d[o] << 8) | d[o + 1]); }
         int U32(int o) { return (d[o] << 24) | (d[o + 1] << 16) | (d[o + 2] << 8) | d[o + 3]; }
 
-        bool Init()
+        bool Init(int at)
         {
-            int n = U16(4);
+            int n = U16(at + 4);
             for (int i = 0; i < n; i++)
             {
-                int r = 12 + i * 16;
+                int r = at + 12 + i * 16;
                 string tag = Encoding.ASCII.GetString(d, r, 4);
                 tables[tag] = U32(r + 8);
                 tableLen[tag] = U32(r + 12);
@@ -68,6 +73,7 @@ namespace DMNoteKeyViewer.Core
                 int wa = U16(os2 + 74), wd = U16(os2 + 76);
                 if (wa > 0 && Ascender <= 0) { Ascender = wa; Descender = -wd; }
             }
+            if (os2 > 0) { int wc = U16(os2 + 4); if (wc >= 100 && wc <= 1000) WeightClass = Math.Min(900, wc); }
             if (Ascender <= 0) { Ascender = UnitsPerEm * 8 / 10; Descender = -UnitsPerEm / 5; }
             if (!InitCmap()) return false;
             if (tables.TryGetValue("glyf", out glyf) && tables.TryGetValue("loca", out loca)) return true;

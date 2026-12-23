@@ -621,6 +621,21 @@ namespace DMNoteKeyViewer.Core
             new[] { "속 비우기", "No fill", "无填充", "塗りなし" },
             new[] { "도형을 먼저 골라 주세요", "Select a shape first", "请先选择形状", "先に図形を選んでください" },
             new[] { "비어 있는 곳이에요. 색이 있는 곳을 눌러 주세요", "Nothing here. Click a spot that has color", "这里是空的，请点击有颜色的地方", "何もない所です。色のある所をクリックしてください" },
+            new[] { "분리", "Split", "拆分", "分離" },
+            new[] { "연결", "Join", "合并", "連結" },
+            new[] { "글자", "Text", "文字", "文字" },
+            new[] { "두께", "Weight", "粗细", "太さ" },
+            new[] { "글자 간격", "Letter spacing", "字间距", "文字間隔" },
+            new[] { "추가", "Add", "添加", "追加" },
+            new[] { "모양 되돌리기", "Reset shape", "还原形状", "形を元に戻す" },
+            new[] { "폰트를 읽는 중이에요…", "Reading fonts…", "正在读取字体…", "フォントを読み込み中…" },
+            new[] { "텍스트를 먼저 골라 주세요", "Select a text first", "请先选择文字", "先にテキストを選んでください" },
+            new[] { "[추가]를 누르거나 캔버스의 텍스트를 눌러 주세요", "Press [Add] or click a text on the canvas", "按[添加]或点击画布上的文字", "[追加]を押すか、キャンバスのテキストをクリックしてください" },
+            new[] { "고른 글자를 끌면 떼어져요 · Esc: 고르기 취소", "Drag the picked letters to split them off · Esc: cancel", "拖动所选文字即可拆分 · Esc：取消选择", "選んだ文字をドラッグすると分離します · Esc: 選択解除" },
+            new[] { "끌면 같이 옮겨져요 · [연결]을 누르면 하나로 이어져요", "Drag to move together · [Join] makes them one", "拖动可一起移动 · 按[合并]合为一个", "ドラッグで一緒に移動 · [連結]で一つになります" },
+            new[] { "빈 곳부터 끌기: 글자 고르기 · Ctrl+클릭: 여러 개 고르기 · 모서리 끌기: 모양 바꾸기", "Drag from empty space: pick letters · Ctrl+click: pick several · Drag a corner: reshape", "从空白处拖动：选择文字 · Ctrl+点击：多选 · 拖动角：变形", "空き部分からドラッグ: 文字を選択 · Ctrl+クリック: 複数選択 · 角をドラッグ: 変形" },
+            new[] { "텍스트가 그림으로 바뀌었어요. 텍스트로 되돌리려면 Ctrl+Z", "The text became a drawing. Press Ctrl+Z to get the text back", "文字已变为图画。按 Ctrl+Z 可恢复为文字", "テキストが絵に変わりました。Ctrl+Z でテキストに戻せます" },
+            new[] { "레이어는 하나는 남아 있어야 해요", "At least one layer must remain", "至少要保留一个图层", "レイヤーは最低一つ必要です" },
         };
     }
 }

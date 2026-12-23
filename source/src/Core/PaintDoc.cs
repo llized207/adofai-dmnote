@@ -391,30 +391,51 @@ namespace DMNoteKeyViewer.Core
         /// <summary>픽셀마다 다각형이 덮는 비율 (세로 Sub줄 × 가로는 정확히). 겹쳐 그린 부분도 안쪽이에요 (nonzero).</summary>
         static float[] Cover(List<float> p, int x0, int y0, int x1, int y1, int Sub)
         {
-            int W = x1 - x0, H = y1 - y0;
+            var g = new List<float>(p.Count * 2);
+            for (int i = 0, n = p.Count / 2; i < n; i++) { int j = (i + 1) % n; g.Add(p[i * 2]); g.Add(p[i * 2 + 1]); g.Add(p[j * 2]); g.Add(p[j * 2 + 1]); }
+            return CoverSegs(g, x0, y0, x1, y1, Sub);
+        }
+
+        /// <summary>선분들(x0,y0,x1,y1)로 된 모양. 여러 덩어리·구멍도 돼요.</summary>
+        static float[] CoverSegs(List<float> p, int x0, int y0, int x1, int y1, int Sub)
+        {
+            int W = x1 - x0, H = y1 - y0, rows = H * Sub;
             var cov = new float[W * H];
-            int n = p.Count / 2;
-            var xs = new List<KeyValuePair<float, int>>();
-            for (int sy = 0; sy < H * Sub; sy++)
+            // 줄마다 만나는 점을 먼저 세고 → 한 배열에 줄별로 모아요
+            var head = new int[rows + 1];
+            float[] xs = null; int[] wd = null; int[] fill = null;
+            for (int pass = 0; pass < 2; pass++)
             {
-                float y = y0 + (sy + 0.5f) / Sub;
-                xs.Clear();
-                for (int i = 0; i < n; i++)
+                for (int i = 0; i < p.Count; i += 4)
                 {
-                    int j = (i + 1) % n;
-                    float ya = p[i * 2 + 1], yb = p[j * 2 + 1];
-                    if ((ya <= y) == (yb <= y)) continue;
-                    float xa = p[i * 2], xb = p[j * 2];
-                    xs.Add(new KeyValuePair<float, int>(xa - x0 + (xb - xa) * (y - ya) / (yb - ya), yb > ya ? 1 : -1));
+                    float ya = p[i + 1], yb = p[i + 3];
+                    if (ya == yb) continue;
+                    float lo = Math.Min(ya, yb), hi = Math.Max(ya, yb);
+                    int s0 = Math.Max(0, (int)Math.Max(-1f, (lo - y0) * Sub - 0.5f) - 1), s1 = (int)Math.Min(rows, Math.Max(0f, (hi - y0) * Sub + 2));
+                    for (int sy = s0; sy < s1; sy++)
+                    {
+                        float y = y0 + (sy + 0.5f) / Sub;
+                        if ((ya <= y) == (yb <= y)) continue;
+                        if (pass == 0) { head[sy + 1]++; continue; }
+                        float x = p[i] - x0 + (p[i + 2] - p[i]) * (y - ya) / (yb - ya);
+                        int k = fill[sy]++;
+                        while (k > head[sy] && xs[k - 1] > x) { xs[k] = xs[k - 1]; wd[k] = wd[k - 1]; k--; }
+                        xs[k] = x; wd[k] = yb > ya ? 1 : -1;
+                    }
                 }
-                if (xs.Count < 2) continue;
-                xs.Sort((a, b) => a.Key.CompareTo(b.Key));
+                if (pass == 1) break;
+                for (int i = 0; i < rows; i++) head[i + 1] += head[i];
+                xs = new float[head[rows]]; wd = new int[head[rows]]; fill = new int[rows];
+                Array.Copy(head, fill, rows);
+            }
+            for (int sy = 0; sy < rows; sy++)
+            {
                 int wind = 0, row = sy / Sub * W;
-                for (int i = 0; i + 1 < xs.Count; i++)
+                for (int i = head[sy]; i + 1 < head[sy + 1]; i++)
                 {
-                    wind += xs[i].Value;
+                    wind += wd[i];
                     if (wind == 0) continue;
-                    float a = Math.Max(0, xs[i].Key), b = Math.Min(W, xs[i + 1].Key);
+                    float a = Math.Max(0, xs[i]), b = Math.Min(W, xs[i + 1]);
                     if (b <= a) continue;
                     int ia = (int)a, ib = Math.Min(W - 1, (int)b);
                     if (ia == ib) { cov[row + ia] += (b - a) / Sub; continue; }
@@ -426,6 +447,9 @@ namespace DMNoteKeyViewer.Core
             for (int i = 0; i < cov.Length; i++) if (cov[i] > 0.999f) cov[i] = 1;
             return cov;
         }
+
+        /// <summary>받는 중이던 글꼴이 와서 같은 텍스트를 처음부터 다시 그릴 때.</summary>
+        public void Redraw(PaintShape s) { Array.Clear(Px, 0, Px.Length); MarkAll(); Render(null, s); }
 
         /// <summary>도형 레이어 다시 그리기: 전에 그린 자리를 비우고 새로 (되돌리기는 PaintStack이 맡아요).</summary>
         public void Render(PaintShape old, PaintShape now)
@@ -446,11 +470,15 @@ namespace DMNoteKeyViewer.Core
             int pad = 0;
             var br = new int[3];
             if (shade && now.ShadowBlur >= 1) { BoxRadii(now.ShadowBlur, br); pad = br[0] + br[1] + br[2]; }
+            float el, et, er, eb;
+            now.Extent(out el, out et, out er, out eb);
             int ox = shade ? pad + Math.Abs(now.ShadowX) : 0, oy = shade ? pad + Math.Abs(now.ShadowY) : 0;
-            int mx0 = Math.Max(-ox, (int)Math.Floor(now.X) - 1), my0 = Math.Max(-oy, (int)Math.Floor(now.Y) - 1);
-            int mx1 = Math.Min(W + ox, (int)Math.Ceiling(now.X + now.W) + 1), my1 = Math.Min(H + oy, (int)Math.Ceiling(now.Y + now.H) + 1);
+            if (now.IsText) { int m = (int)Math.Ceiling(now.LineW + Math.Abs(now.EmboldenPx)) + 2; ox += m; oy += m; } // 캔버스 밖 글자의 외각선도
+            int mx0 = Math.Max(-ox, (int)Math.Floor(el) - 1), my0 = Math.Max(-oy, (int)Math.Floor(et) - 1);
+            int mx1 = Math.Min(W + ox, (int)Math.Ceiling(er) + 1), my1 = Math.Min(H + oy, (int)Math.Ceiling(eb) + 1);
             int mw = mx1 - mx0, mh = my1 - my0;
             if (mw <= 0 || mh <= 0) return;
+            if (now.IsText) { RenderText(now, mx0, my0, mw, mh, shade, pad, br); return; }
             var pts = now.Points();
             var cov = Cover(pts, mx0, my0, mx1, my1, 8);
             float[] dist = now.LineW > 0 ? EdgeDistance(pts, cov, mx0, my0, mw, mh, now.LineW + 1) : null;
@@ -481,6 +509,53 @@ namespace DMNoteKeyViewer.Core
                 }
         }
 
+        /// <summary>글자: 굵기만큼 넓히거나 줄이고, 외각선은 바깥으로 (글자가 얇아지지 않게).</summary>
+        void RenderText(PaintShape s, int mx0, int my0, int mw, int mh, bool shade, int pad, int[] br)
+        {
+            var f = CoverSegs(s.Segments(), mx0, my0, mx0 + mw, my0 + mh, 8);
+            float t = s.EmboldenPx;
+            if (t > 0.05f)
+            {
+                var d = DistanceField.Outside(f, mw, mh, 1, t + 1);
+                for (int i = 0; i < f.Length; i++) f[i] = Clamp1(t + 0.5f - d[i]);
+            }
+            else if (t < -0.05f)
+            {
+                for (int i = 0; i < f.Length; i++) f[i] = 1 - f[i];
+                var d = DistanceField.Outside(f, mw, mh, 1, -t + 1);
+                for (int i = 0; i < f.Length; i++) f[i] = 1 - Clamp1(-t + 0.5f - d[i]);
+            }
+            var l = new float[f.Length]; // 글자 밑에 깔리는 외각선
+            if (s.LineW > 0)
+            {
+                var d = DistanceField.Outside(f, mw, mh, 1, s.LineW + 1);
+                for (int i = 0; i < l.Length; i++) l[i] = Clamp1(s.LineW + 0.5f - d[i]);
+            }
+            if (s.NoFill) for (int i = 0; i < l.Length; i++) { l[i] *= 1 - f[i]; f[i] = 0; }
+            if (shade)
+            {
+                var a = new float[f.Length];
+                for (int i = 0; i < a.Length; i++) a[i] = f[i] + l[i] * (1 - f[i]);
+                DrawShadow(s, a, mx0, my0, mw, mh, pad, br);
+            }
+            var fill = new FillAt(s.Fill, s); var line = new FillAt(s.Line, s);
+            for (int y = Math.Max(0, my0); y < Math.Min(H, my0 + mh); y++)
+                for (int x = Math.Max(0, mx0), i = (y * W + x) * 4, m = (y - my0) * mw + x - mx0, e = Math.Min(W, mx0 + mw); x < e; x++, i += 4, m++)
+                {
+                    if (l[m] > 0) OverPx(i, line.At(x, y), l[m]);
+                    if (f[m] > 0) OverPx(i, fill.At(x, y), f[m]);
+                }
+        }
+
+        /// <summary>지금 픽셀 위에 색을 겹쳐요.</summary>
+        void OverPx(int i, PaintStop c, float a)
+        {
+            int sa = Px[i + 3];
+            if (sa == 0 || a >= 1) { Px[i] = c.R; Px[i + 1] = c.G; Px[i + 2] = c.B; Px[i + 3] = B(a * 255f); return; }
+            float sb = sa / 255f * (1 - a), o = a + sb;
+            Px[i] = B((c.R * a + Px[i] * sb) / o); Px[i + 1] = B((c.G * a + Px[i + 1] * sb) / o); Px[i + 2] = B((c.B * a + Px[i + 2] * sb) / o); Px[i + 3] = B(o * 255f);
+        }
+
         static float Clamp1(float v) { return v <= 0 ? 0 : v >= 1 ? 1 : v; }
 
         /// <summary>자리마다의 색. 그라데이션은 상자 가운데를 지나는 각도 선 위의 자리로 (CSS linear-gradient와 같은 길이).</summary>
@@ -495,9 +570,11 @@ namespace DMNoteKeyViewer.Core
                 if (f.Stops == null) return;
                 lut = new PaintStop[Lut + 1];
                 for (int i = 0; i <= Lut; i++) lut[i] = PaintFill.At(f.Stops, i / (float)Lut);
-                double rad = f.Angle * Math.PI / 180, sn = Math.Sin(rad), cs = Math.Cos(rad), len = Math.Abs(s.W * sn) + Math.Abs(s.H * cs);
+                double rad = f.Angle * Math.PI / 180, sn = Math.Sin(rad), cs = Math.Cos(rad), len;
+                float bx, by, bw, bh; s.GradBox(out bx, out by, out bw, out bh);
+                len = Math.Abs(bw * sn) + Math.Abs(bh * cs);
                 gx = sn / len * Lut; gy = -cs / len * Lut;
-                g0 = Lut / 2.0 + 0.5 - (s.X + dx + s.W / 2) * gx - (s.Y + dy + s.H / 2) * gy;
+                g0 = Lut / 2.0 + 0.5 - (bx + dx + bw / 2) * gx - (by + dy + bh / 2) * gy;
             }
 
             public PaintStop At(int x, int y)
@@ -589,7 +666,9 @@ namespace DMNoteKeyViewer.Core
         /// <summary>도형 + 그림자가 닿는 캔버스 안 네모.</summary>
         bool Area(PaintShape s, out int x0, out int y0, out int x1, out int y1)
         {
-            int l = (int)Math.Floor(s.X) - 1, t = (int)Math.Floor(s.Y) - 1, r = (int)Math.Ceiling(s.X + s.W) + 1, b = (int)Math.Ceiling(s.Y + s.H) + 1;
+            float el, et, er, eb;
+            s.Extent(out el, out et, out er, out eb);
+            int l = (int)Math.Floor(el) - 1, t = (int)Math.Floor(et) - 1, r = (int)Math.Ceiling(er) + 1, b = (int)Math.Ceiling(eb) + 1;
             x0 = l; y0 = t; x1 = r; y1 = b;
             if (s.ShadowA > 0)
             {

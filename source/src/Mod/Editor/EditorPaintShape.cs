@@ -26,6 +26,7 @@ namespace DMNoteKeyViewer
         static PaintShape ReadShape(Dictionary<string, object> o)
         {
             if (o == null) return null;
+            if (J.Str(o, "kind") == "text") return ReadStyle(ReadText(o), o);
             RGBA c;
             if (!Css.TryParseColor(J.Str(o, "color"), out c)) return null;
             var rl = J.Arr(o, "round");
@@ -33,6 +34,12 @@ namespace DMNoteKeyViewer
             for (int i = 0; i < rd.Length; i++) rd[i] = Convert.ToSingle(rl[i]);
             var sh = new PaintShape(J.Str(o, "kind"), J.Num(o, "x", 0), J.Num(o, "y", 0), J.Num(o, "width", 1), J.Num(o, "height", 1), rd,
                 (byte)Mathf.RoundToInt(c.R * 255), (byte)Mathf.RoundToInt(c.G * 255), (byte)Mathf.RoundToInt(c.B * 255), (int)J.Num(o, "sides", 0));
+            return ReadStyle(sh, o);
+        }
+
+        /// <summary>색·외각선·그림자.</summary>
+        static PaintShape ReadStyle(PaintShape sh, Dictionary<string, object> o)
+        {
             sh = sh.With(0, ReadFill(o, sh.Fill));
             var ln = J.Obj(o, "line"); var sd = J.Obj(o, "shadow");
             if (ln != null) sh = sh.With(1, ReadFill(ln, sh.Line)).Outline(J.Num(ln, "width", 0), J.Bool(o, "noFill", false));
@@ -73,6 +80,7 @@ namespace DMNoteKeyViewer
                 { "kind", s.Kind }, { "sides", (double)s.N }, { "x", (double)s.X }, { "y", (double)s.Y }, { "width", (double)s.W }, { "height", (double)s.H },
                 { "round", rd },
             };
+            if (s.IsText) WriteText(o, s);
             WriteFill(o, s.Fill);
             if (s.LineW > 0)
             {
@@ -119,7 +127,13 @@ namespace DMNoteKeyViewer
             EditFill(s, f.Gradient(st, f.Angle), "color" + gradSel);
         }
 
-        void EditFill(PaintShape s, PaintFill f, string key) { paint.EditShape(s.With(ShapePart, f), key + ShapePart); }
+        void EditFill(PaintShape s, PaintFill f, string key) { EditSh(q => q.With(ShapePart, f), key + ShapePart); }
+
+        /// <summary>고른 도형 (텍스트는 여러 개를 골랐으면 모두)을 같이 고쳐요.</summary>
+        void EditSh(Func<PaintShape, PaintShape> fn, string key) { paint.EditShapes(SelLayers(), fn, key); }
+
+        /// <summary>도형 도구가 다루는 지금 도형 (텍스트는 아님).</summary>
+        PaintShape CurShape { get { return paint.Cur.Visible && paint.Cur.Shape != null && !paint.Cur.Shape.IsText ? paint.Cur.Shape : null; } }
 
         /// <summary>단색/그라데이션 + 색 막대 + 각도.</summary>
         void GradRows(Event e, float x, ref float y, float w)
@@ -225,7 +239,7 @@ namespace DMNoteKeyViewer
 
         void UsePicker()
         {
-            if (ptool != PT.Pick) pickBack = ptool == PT.Shape ? PT.Shape : PT.Pen;
+            if (ptool != PT.Pick) pickBack = ptool == PT.Shape || ptool == PT.Text ? ptool : PT.Pen;
             ptool = PT.Pick;
             // Windows에서는 화면 아무 데서나. 안 되면 그림 안에서만
             if (!ScreenPicker.Start()) return;
@@ -284,8 +298,8 @@ namespace DMNoteKeyViewer
         void Picked(Color32 c)
         {
             if (ptool == PT.Pick) ptool = pickBack;
-            var s = paint.Cur.Shape;
-            if (ptool == PT.Shape && s != null && paint.Cur.Visible)
+            var s = ptool == PT.Text ? CurText : ptool == PT.Shape ? CurShape : null;
+            if (s != null)
             {
                 PaintTheShape(s, c);
                 paint.Seal();
@@ -296,7 +310,7 @@ namespace DMNoteKeyViewer
         PaintShape NewShape(string kind, float x, float y, float w, float h)
         {
             // 외각선·그림자 색을 고르던 중이면 새 도형은 지금 도형의 색으로
-            var c = PenColor; var cur = paint.Cur.Shape;
+            var c = PenColor; var cur = CurShape;
             if (cur != null && ShapePart > 0) c = new Color32(cur.R, cur.G, cur.B, 255);
             return new PaintShape(kind, x, y, w, h, null, c.r, c.g, c.b, kind == "star" ? starN : polyN);
         }
@@ -330,18 +344,9 @@ namespace DMNoteKeyViewer
             }
             y += 38;
 
-            var s = paint.Cur.Visible ? paint.Cur.Shape : null;
+            var s = CurShape;
             if (cornerOf != paint.Cur || s == null) { corners.Clear(); cornerOf = paint.Cur; gradSel = 0; }
-            string[] tabs = { "모양", "색", "외각선", "그림자" };
-            for (int i = 0; i < 4; i++)
-            {
-                var r = Ui.R(x + i * 47, y, 47, 24);
-                bool on = shapeTab == i;
-                Ui.Text(r, tabs[i], 12, on ? Ui.Value : !Ui.Blocked && Ui.Hover(r) ? Ui.Label : Ui.Dim, TextAnchor.MiddleCenter, on);
-                Ui.Fill(Ui.R(x + i * 47, y + 24, 47, on ? 2 : 1), on ? Ui.Accent : Ui.Line);
-                if (!on && Ui.Click(r)) { shapeTab = i; gradSel = 0; }
-            }
-            y += 34;
+            StyleTabBar(x, ref y, "모양");
 
             if (shapeTab == 0)
             {
@@ -356,27 +361,47 @@ namespace DMNoteKeyViewer
                 if (corners.Count > 0 && PBtn(x + w - 52, y - 4, 52, 20, "전체", false, true)) corners.Clear();
                 return;
             }
-            if (s == null && shapeTab >= 2) { Ui.Text(Ui.R(x, y, w, 24), "도형을 먼저 골라 주세요", 12, Ui.Dim); return; }
+            StyleTabs(e, x, y, w, s, "도형을 먼저 골라 주세요");
+        }
+
+        void StyleTabBar(float x, ref float y, string first)
+        {
+            string[] tabs = { first, "색", "외각선", "그림자" };
+            for (int i = 0; i < 4; i++)
+            {
+                var r = Ui.R(x + i * 47, y, 47, 24);
+                bool on = shapeTab == i;
+                Ui.Text(r, tabs[i], 12, on ? Ui.Value : !Ui.Blocked && Ui.Hover(r) ? Ui.Label : Ui.Dim, TextAnchor.MiddleCenter, on);
+                Ui.Fill(Ui.R(x + i * 47, y + 24, 47, on ? 2 : 1), on ? Ui.Accent : Ui.Line);
+                if (!on && Ui.Click(r)) { shapeTab = i; gradSel = 0; }
+            }
+            y += 34;
+        }
+
+        /// <summary>색·외각선·그림자 탭 (도형과 텍스트가 같이 써요).</summary>
+        void StyleTabs(Event e, float x, float y, float w, PaintShape s, string none)
+        {
+            if (s == null && shapeTab >= 2) { Ui.Text(Ui.R(x, y, w, 24), none, 12, Ui.Dim); return; }
 
             if (shapeTab == 1 && s != null && s.LineW > 0)
             {
                 bool nf = s.NoFill;
                 PSwitch(x, ref y, w, "속 비우기", ref nf);
-                if (nf != s.NoFill) { paint.EditShape(s.Outline(s.LineW, nf), "nofill"); paint.Seal(); }
+                if (nf != s.NoFill) { EditSh(q => q.Outline(q.LineW > 0 ? q.LineW : s.LineW, nf), "nofill"); paint.Seal(); }
                 if (nf) return;
             }
             if (shapeTab == 2)
             {
                 float lw = s.LineW;
                 PSlide(e, "lw", "굵기", x, ref y, w, ref lw, s.NoFill ? 1 : 0, 100, true, "px");
-                if (lw != s.LineW) paint.EditShape(s.Outline(lw, s.NoFill), "line");
+                if (lw != s.LineW) EditSh(q => q.Outline(lw, q.NoFill), "line");
                 if (paint.Cur.Shape.LineW <= 0) return;
             }
             if (shapeTab == 3)
             {
                 bool on = s.ShadowA > 0;
                 PSwitch(x, ref y, w, "그림자", ref on);
-                if (on != s.ShadowA > 0) { paint.EditShape(on ? s.Shade(0.5f, 16, 0, 8) : s.Shade(0, s.ShadowBlur, s.ShadowX, s.ShadowY), "shade"); paint.Seal(); }
+                if (on != s.ShadowA > 0) { EditSh(q => on ? q.Shade(0.5f, 16, 0, 8) : q.Shade(0, q.ShadowBlur, q.ShadowX, q.ShadowY), "shade"); paint.Seal(); }
                 s = paint.Cur.Shape;
                 if (s.ShadowA <= 0) return;
                 float hw = w / 2 - 7, x2 = x + w / 2 + 7, y2 = y;
@@ -387,7 +412,10 @@ namespace DMNoteKeyViewer
                 PSlide(e, "sx", "가로 위치", x, ref y, hw, ref dx, -100, 100, true, "", true);
                 PSlide(e, "sy", "세로 위치", x2, ref y2, hw, ref dy, -100, 100, true, "", true);
                 if (a != a0 || b != s.ShadowBlur || dx != s.ShadowX || dy != s.ShadowY)
-                    paint.EditShape(s.Shade(a != a0 ? a / 100f : s.ShadowA, b, Mathf.RoundToInt(dx), Mathf.RoundToInt(dy)), "sh" + pSlider);
+                {
+                    float na = a != a0 ? a / 100f : s.ShadowA;
+                    EditSh(q => q.Shade(na, b, Mathf.RoundToInt(dx), Mathf.RoundToInt(dy)), "sh" + pSlider);
+                }
             }
             if (s != null)
             {
@@ -446,7 +474,7 @@ namespace DMNoteKeyViewer
         /// <summary>숫자를 적는 중이면 글자 키는 칸으로 보내고, 다른 곳을 누르면 끝내요.</summary>
         bool SidesEditing(Event e)
         {
-            if (editId != SidesId) return false;
+            if (editId == null || !editId.StartsWith("paint_")) return false;
             if (e.type == EventType.KeyDown && (e.keyCode == KeyCode.Return || e.keyCode == KeyCode.KeypadEnter || e.keyCode == KeyCode.Escape)
                 || e.type == EventType.MouseDown && !sidesRect.Contains(e.mousePosition))
             {
@@ -469,7 +497,7 @@ namespace DMNoteKeyViewer
         static bool ShapeHit(PaintStack st, PaintLayer l, Vector2 q)
         {
             int x = Mathf.FloorToInt(q.x), y = Mathf.FloorToInt(q.y);
-            return l.Visible && l.Shape != null && x >= 0 && y >= 0 && x < st.W && y < st.H
+            return l.Visible && l.Shape != null && !l.Shape.IsText && x >= 0 && y >= 0 && x < st.W && y < st.H
                 && q.x >= l.Shape.X && q.y >= l.Shape.Y && q.x <= l.Shape.X + l.Shape.W && q.y <= l.Shape.Y + l.Shape.H // 그림자는 빼고
                 && (l.Shape.NoFill || l.Doc.Px[(y * st.W + x) * 4 + 3] > 0);
         }
@@ -479,8 +507,8 @@ namespace DMNoteKeyViewer
             if (e.control || e.command)
             {
                 // 모서리 고르기. 고른 도형이 없으면 누른 자리의 도형부터
-                if (paint.Cur.Shape == null || !paint.Cur.Visible) PickShapeAt(q);
-                var s = paint.Cur.Visible ? paint.Cur.Shape : null;
+                if (CurShape == null) PickShapeAt(q);
+                var s = CurShape;
                 if (s == null) return;
                 if (cornerOf != paint.Cur) { corners.Clear(); cornerOf = paint.Cur; }
                 var pts = new List<float>(); s.Points(pts);
@@ -493,7 +521,7 @@ namespace DMNoteKeyViewer
                 if (hit >= 0 && !corners.Remove(hit)) corners.Add(hit);
                 return;
             }
-            var cur = paint.Cur.Visible ? paint.Cur.Shape : null;
+            var cur = CurShape;
             shapeFrom = cur;
             if (cur != null)
                 for (int i = 0; i < 8; i++)

@@ -148,51 +148,21 @@ namespace DMNoteKeyViewer.Core
         {
             int w = src.W + padX * 2, h = src.H + padY * 2;
             var c = new Canvas(w, h);
-            const float Inf = 1e12f, Min = 0.2f; // Min: 거의 안 보이는 픽셀은 그림으로 안 봐요
-            var d = new float[w * h]; var from = new int[w * h]; // 세로로 가장 가까운 그림 픽셀까지의 거리²와 그 줄
-            for (int i = 0; i < d.Length; i++) d[i] = Inf;
+            var al = new float[w * h];
             for (int y = 0; y < src.H; y++)
-                for (int x = 0; x < src.W; x++)
-                    if (src.Px[(y * src.W + x) * 4 + 3] >= Min) d[(y + padY) * w + x + padX] = 0;
-            int n = Math.Max(w, h);
-            var f = new float[n]; var o = new float[n]; var v = new int[n]; var z = new float[n + 1]; var at = new int[n];
-            float sy = ry > 0 ? rx / ry : 1; // 가로·세로 배율이 다르면 세로 거리를 맞춰요
-            for (int x = 0; x < w; x++)
-            {
-                for (int y = 0; y < h; y++) f[y] = d[y * w + x];
-                if (!Edt(f, o, at, v, z, h, sy * sy, Inf)) continue;
-                for (int y = 0; y < h; y++) { d[y * w + x] = o[y]; from[y * w + x] = at[y]; }
-            }
+                for (int x = 0; x < src.W; x++) al[(y + padY) * w + x + padX] = src.Px[(y * src.W + x) * 4 + 3];
+            var dist = DistanceField.Outside(al, w, h, ry > 0 ? rx / ry : 1, rx + 1); // 가로·세로 배율이 다르면 세로 거리를 맞춰요
             var solid = PRGBA.From(OutlineColor);
             var lut = OutlineGradient != null ? new PRGBA[1025] : null;
             if (lut != null) for (int i = 0; i <= 1024; i++) lut[i] = OutlineGradient.Sample(i / 1024f);
-            float far = (rx + 2) * (rx + 2), near = Math.Max(0, rx - 2); near *= near;
             for (int y = 0; y < h; y++)
             {
-                Array.Copy(d, y * w, f, 0, w);
-                bool any = Edt(f, o, at, v, z, w, 1, Inf);
                 int iy = y - padY;
                 for (int x = 0, i = y * w * 4; x < w; x++, i += 4)
                 {
-                    if (any && o[x] < far)
+                    float cov = Clamp(rx + 0.5f - dist[y * w + x]);
+                    if (cov > 0)
                     {
-                        float cov = 1;
-                        if (o[x] > near)
-                        {
-                            // 끝부분만 정밀하게: 가까운 그림 픽셀 둘레에서 실제 가장자리(덮인 정도만큼 안팎)까지의 거리
-                            int qx = at[x], qy = from[y * w + qx];
-                            float best = float.MaxValue;
-                            for (int v0 = Math.Max(padY, qy - 1); v0 <= Math.Min(padY + src.H - 1, qy + 1); v0++)
-                                for (int u0 = Math.Max(padX, qx - 1); u0 <= Math.Min(padX + src.W - 1, qx + 1); u0++)
-                                {
-                                    float a = src.Px[((v0 - padY) * src.W + u0 - padX) * 4 + 3];
-                                    if (a < 0.02f) continue;
-                                    float dx = x - u0, dy = (y - v0) * sy, e = (float)Math.Sqrt(dx * dx + dy * dy) - (a - 0.5f);
-                                    if (e < best) best = e;
-                                }
-                            cov = Clamp(rx + 0.5f - best);
-                        }
-                        if (cov > 0)
                         {
                             var q = lut != null ? lut[(int)(OutlineGradient.T(x + 0.5f, y + 0.5f, w, h) * 1024 + 0.5f)] : solid;
                             c.Px[i] = q.R * cov; c.Px[i + 1] = q.G * cov; c.Px[i + 2] = q.B * cov; c.Px[i + 3] = q.A * cov;
@@ -206,37 +176,6 @@ namespace DMNoteKeyViewer.Core
                 }
             }
             return c;
-        }
-
-        /// <summary>한 줄의 제곱 거리 변환 (Felzenszwalb·Huttenlocher). at = 가장 가까운 칸. 줄이 비었으면 false.</summary>
-        static bool Edt(float[] f, float[] o, int[] at, int[] v, float[] z, int n, float s2, float inf)
-        {
-            int k = -1;
-            for (int q = 0; q < n; q++)
-            {
-                if (f[q] >= inf) continue;
-                float s = 0;
-                while (k >= 0)
-                {
-                    int p = v[k];
-                    s = (float)(((double)f[q] - f[p]) / s2 + ((double)q * q - (double)p * p)) / (2f * (q - p));
-                    if (s > z[k]) break;
-                    k--;
-                }
-                k++;
-                v[k] = q;
-                z[k] = k == 0 ? float.NegativeInfinity : s;
-            }
-            if (k < 0) return false;
-            z[k + 1] = float.PositiveInfinity;
-            for (int q = 0, i = 0; q < n; q++)
-            {
-                while (z[i + 1] < q) i++;
-                float dq = q - v[i];
-                o[q] = dq * dq * s2 + f[v[i]];
-                at[q] = v[i];
-            }
-            return true;
         }
 
         static float Clamp(float v) { return v < 0 ? 0 : v > 1 ? 1 : v; }

@@ -101,15 +101,15 @@ namespace DMNoteKeyViewer.Core
         }
 
         // ── 도형 레이어 ── 색·크기·라운딩을 나중에도 고칠 수 있게 값으로 들고 있어요
-        sealed class ShapeStep { public PaintLayer L; public string Key; public PaintShape A, B; }
+        sealed class ShapeStep { public PaintLayer[] L; public string Key; public PaintShape[] A, B; }
 
         static void Set(PaintLayer l, PaintShape s) { l.Doc.Render(l.Shape, s); l.Shape = s; }
 
-        bool ShapeTo(PaintLayer l, PaintShape from, PaintShape to)
+        bool ShapeTo(PaintLayer[] ls, PaintShape[] from, PaintShape[] to)
         {
-            if (!ReferenceEquals(l.Shape, from)) return false; // 그 사이 그림이 된 뒤 되돌리기 기록이 사라진 경우
-            Set(l, to);
-            active = Math.Max(0, Layers.IndexOf(l));
+            for (int i = 0; i < ls.Length; i++) if (!ReferenceEquals(ls[i].Shape, from[i])) return false; // 그 사이 그림이 된 뒤 되돌리기 기록이 사라진 경우
+            for (int i = 0; i < ls.Length; i++) Set(ls[i], to[i]);
+            active = Math.Max(0, Layers.IndexOf(ls[0]));
             return true;
         }
 
@@ -128,19 +128,66 @@ namespace DMNoteKeyViewer.Core
         public void CommitShape(PaintShape from, string key = null)
         {
             if (Cur.Shape == null || ReferenceEquals(Cur.Shape, from)) return;
-            var t = new ShapeStep { L = Cur, Key = key, A = from, B = Cur.Shape };
+            CommitShapes(new[] { Cur }, new[] { from }, key);
+        }
+
+        /// <summary>여러 레이어를 같이 끌었을 때 (LiveShapes 뒤).</summary>
+        public void CommitShapes(PaintLayer[] ls, PaintShape[] from, string key = null)
+        {
+            bool any = false;
+            var to = new PaintShape[ls.Length];
+            for (int i = 0; i < ls.Length; i++) { to[i] = ls[i].Shape; if (!ReferenceEquals(to[i], from[i])) any = true; }
+            if (!any) return;
+            var t = new ShapeStep { L = ls, Key = key, A = from, B = to };
             Push(() => ShapeTo(t.L, t.B, t.A), () => ShapeTo(t.L, t.A, t.B), t);
         }
 
+        public void LiveShapes(PaintLayer[] ls, PaintShape[] to) { for (int i = 0; i < ls.Length; i++) if (ls[i].Shape != null) Set(ls[i], to[i]); }
+
         /// <summary>슬라이더·색 바꾸기. 한 번 끄는 동안은 (Seal 전까지) 한 단계로 묶어요.</summary>
-        public void EditShape(PaintShape s, string key)
+        public void EditShape(PaintShape s, string key) { if (Cur.Shape != null) EditShapes(new[] { Cur }, _ => s, key); }
+
+        public void EditShapes(PaintLayer[] ls, Func<PaintShape, PaintShape> fn, string key)
         {
-            if (Busy || Cur.Shape == null) return;
+            if (Busy || ls.Length == 0) return;
+            foreach (var l in ls) if (l.Shape == null) return;
             var t = undo.Count > 0 && redo.Count == 0 ? undo[undo.Count - 1].Tag as ShapeStep : null;
-            if (t != null && t.L == Cur && t.Key == key && ReferenceEquals(t.B, Cur.Shape)) { Set(Cur, s); t.B = s; return; }
-            var from = Cur.Shape;
-            Set(Cur, s);
-            CommitShape(from, key);
+            bool same = t != null && t.Key == key && t.L.Length == ls.Length;
+            for (int i = 0; same && i < ls.Length; i++) same = t.L[i] == ls[i] && ReferenceEquals(t.B[i], ls[i].Shape);
+            var from = new PaintShape[ls.Length];
+            for (int i = 0; i < ls.Length; i++) { from[i] = ls[i].Shape; Set(ls[i], fn(from[i])); if (same) t.B[i] = ls[i].Shape; }
+            if (!same) CommitShapes((PaintLayer[])ls.Clone(), from, key);
+        }
+
+        /// <summary>레이어 몇 개를 빼고 그 자리에 다른 레이어를 넣어요 (텍스트 분리·연결·여러 개 지우기). 한 단계.</summary>
+        public bool Replace(List<PaintLayer> outs, List<PaintShape> ins, List<string> names, List<PaintLayer> made)
+        {
+            int n = Layers.Count - outs.Count + ins.Count;
+            if (Busy || n < 1 || n > MaxLayers && n > Layers.Count) return false;
+            var before = Layers.ToArray(); int was = active;
+            var after = new List<PaintLayer>(before);
+            int at = after.Count;
+            foreach (var l in outs) at = Math.Min(at, after.IndexOf(l));
+            var model = before[Math.Max(0, Math.Min(before.Length - 1, at))];
+            foreach (var l in outs) after.Remove(l);
+            at = Math.Max(0, Math.Min(after.Count, at));
+            for (int i = 0; i < ins.Count; i++)
+            {
+                var l = new PaintLayer { Doc = new PaintDoc(W, H, null), Name = names[i], Visible = true, Opacity = outs.Count > 0 ? model.Opacity : 1 };
+                Set(l, ins[i]);
+                after.Insert(at + i, l);
+                if (made != null) made.Add(l);
+            }
+            int now = Math.Max(0, Math.Min(after.Count - 1, ins.Count > 0 ? at + ins.Count - 1 : at - 1));
+            var a2 = after.ToArray();
+            Do(() => { Layers.Clear(); Layers.AddRange(a2); active = now; }, () => { Layers.Clear(); Layers.AddRange(before); active = was; });
+            return true;
+        }
+
+        /// <summary>받는 중이던 글꼴이 왔으면 그 텍스트를 다시 그려요 (되돌리기에는 안 남아요).</summary>
+        public void RefreshText()
+        {
+            foreach (var l in Layers) if (l.Shape != null && l.Shape.IsText && l.Shape.Ensure()) l.Doc.Redraw(l.Shape);
         }
 
         /// <summary>마우스를 뗐을 때: 다음에 바꾸는 건 새 단계로.</summary>
@@ -225,14 +272,19 @@ namespace DMNoteKeyViewer.Core
         }
 
         /// <summary>끄는 동안 값이 계속 바뀌어도 되돌리기는 한 번.</summary>
-        public void SetOpacity(float v)
+        public void SetOpacity(float v, PaintLayer[] ls = null)
         {
             if (Busy || Cur.Opacity == v) return;
-            var l = Cur;
+            if (ls == null) ls = new[] { Cur };
             var last = undo.Count > 0 && redo.Count == 0 ? undo[undo.Count - 1] : null;
-            if (last != null && ReferenceEquals(last.Tag, l)) { l.Opacity = v; all = true; last.Redo = () => { l.Opacity = v; all = true; return true; }; return; }
-            float old = l.Opacity;
-            Do(() => l.Opacity = v, () => l.Opacity = old, l);
+            var was = last != null ? last.Tag as PaintLayer[] : null;
+            bool same = was != null && was.Length == ls.Length;
+            for (int i = 0; same && i < ls.Length; i++) same = was[i] == ls[i];
+            Action set = () => { foreach (var l in ls) l.Opacity = v; };
+            if (same) { set(); all = true; last.Redo = () => { set(); all = true; return true; }; return; }
+            var old = new float[ls.Length];
+            for (int i = 0; i < ls.Length; i++) old[i] = ls[i].Opacity;
+            Do(set, () => { for (int i = 0; i < ls.Length; i++) ls[i].Opacity = old[i]; }, ls);
         }
 
         /// <summary>고른 레이어를 바로 아래와 합쳐요 (아래 레이어의 불투명도도 그림에 입혀요).</summary>

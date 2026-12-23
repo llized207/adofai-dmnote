@@ -37,7 +37,7 @@ namespace DMNoteKeyViewer.Core
     }
 
     /// <summary>그림판 도형: 네모·세모·별·다각형·N각별 + 모서리마다 라운딩 + 외각선·그림자. 값은 안 바뀌고, 고칠 때마다 새로 만들어요.</summary>
-    public sealed class PaintShape
+    public sealed partial class PaintShape
     {
         public string Kind { get; private set; }          // rect, triangle, star, poly (5각형부터)
         public int N { get; private set; }                // 각의 수 (별은 뾰족한 끝의 수)
@@ -79,7 +79,7 @@ namespace DMNoteKeyViewer.Core
 
         PaintShape Copy() { return (PaintShape)MemberwiseClone(); }
 
-        public PaintShape Box(float x, float y, float w, float h) { var s = Copy(); s.X = x; s.Y = y; s.W = Math.Max(1, w); s.H = Math.Max(1, h); return s; }
+        public PaintShape Box(float x, float y, float w, float h) { var s = Copy(); if (s.Text != null) { s.X = x; s.Y = y; return s; } s.X = x; s.Y = y; s.W = Math.Max(1, w); s.H = Math.Max(1, h); return s; }
         public PaintShape Color(byte r, byte g, byte b) { return With(0, Fill.Color(r, g, b)); }
         public PaintShape Gradient(PaintStop[] stops, float angle) { return With(0, Fill.Gradient(stops, angle)); }
 

@@ -279,6 +279,14 @@ namespace DMNoteKeyViewer
             GUI.color = save;
         }
 
+        /// <summary>이 글자가 있는 윈도우 글꼴 (없으면 null).</summary>
+        public static OutlineFont FallbackFor(int cp)
+        {
+            LoadFallbacks();
+            foreach (var fb in fallbacks) if (fb.GlyphIndex(cp) != 0) return fb;
+            return null;
+        }
+
         /// <summary>글꼴을 다시 불러올 때 (캐시 비우기).</summary>
         public static void Clear() { Reset(); }
     }

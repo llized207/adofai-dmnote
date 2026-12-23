@@ -269,6 +269,113 @@ namespace DMNoteKeyViewer
         /// <summary>프리셋을 바꾸거나 글꼴을 추가·삭제했을 때.</summary>
         public static void Invalidate() { FileText.Clear(); cache.Clear(); fastN.Clear(); fastB.Clear(); retryAt.Clear(); Version++; }
 
+        // ── 그림판 텍스트: 굵기마다 다른 파일까지 골라서, 직접 그릴 글꼴로 ──
+        static List<FontFiles.Face> osFaces;           // 설치된 글꼴 (다른 스레드에서 한 번 읽어요)
+        static bool scanning; static volatile int scanVersion;
+        static readonly Dictionary<string, OutlineFont> textFonts = new Dictionary<string, OutlineFont>();
+
+        public static int TextVersion { get { return Version * 2 + scanVersion; } }
+
+        public static void SetupText()
+        {
+            TextLayout.Faces = TextFont;
+            TextLayout.Fallback = FileText.FallbackFor;
+            TextLayout.FontVersion = () => TextVersion;
+            StartScan();
+        }
+
+        static void StartScan()
+        {
+            if (scanning) return;
+            scanning = true;
+            string lang = Loc.Lang == Loc.Ko ? "ko" : Loc.Lang == Loc.Ja ? "ja" : Loc.Lang == Loc.Zh ? "zh" : "en";
+            new Thread(() =>
+            {
+                var list = new List<FontFiles.Face>();
+                try
+                {
+                    string win = Environment.GetFolderPath(Environment.SpecialFolder.Fonts);
+                    if (string.IsNullOrEmpty(win)) win = @"C:\Windows\Fonts";
+                    list = FontFiles.Scan(new[] { win, Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"Microsoft\Windows\Fonts") }, lang);
+                }
+                catch (Exception e) { Main.Log("설치된 글꼴을 읽지 못했어요: " + e.Message); }
+                osFaces = list;
+                scanVersion++;
+            }) { IsBackground = true, Name = "DMNoteKeyViewer.FontScan" }.Start();
+        }
+
+        /// <summary>설치된 글꼴 이름 (굵기 파일들은 한 이름으로). 아직 읽는 중이면 null.</summary>
+        public static List<string> TextFamilies()
+        {
+            var all = osFaces;
+            if (all == null) return null;
+            var set = new SortedDictionary<string, bool>(StringComparer.CurrentCultureIgnoreCase);
+            foreach (var f in all) set[f.Family] = true;
+            return new List<string>(set.Keys);
+        }
+
+        static OutlineFont LoadText(string key, Func<byte[]> read, int index)
+        {
+            OutlineFont o;
+            if (textFonts.TryGetValue(key, out o)) return o;
+            try { var d = read(); if (d != null) o = OutlineFont.Parse(index > 0 ? d : FontConvert.ToSfnt(d) ?? d, index); }
+            catch (Exception e) { Main.Log("폰트를 읽지 못했어요: " + key + " " + e.Message); }
+            if (textFonts.Count >= 10) textFonts.Clear(); // 큰 글꼴이 쌓이지 않게
+            textFonts[key] = o;
+            return o;
+        }
+
+        static TextFace TextFont(string family, int weight)
+        {
+            if (string.IsNullOrEmpty(family)) family = "Pretendard Variable";
+            var p = Overlay.Instance != null ? Overlay.Instance.CurrentPreset : null;
+            var it = Find(p, family);
+            if (it != null && it.Type == "local")
+            {
+                var res = EmbeddedFont(p, it.Id);
+                var o = res != null ? LoadText("local|" + it.Id + "|" + res.Data.Length, () => res.Data, 0) : null;
+                if (o != null) return new TextFace { Font = o, Weight = o.WeightClass };
+            }
+            if (it != null && !string.IsNullOrEmpty(it.Css))
+            {
+                int w;
+                string url = PickUrl(it.Css, weight, null, out w);
+                if (url != null)
+                {
+                    bool pending = false;
+                    if (Existing(Path.Combine(CacheDir, Hash(url))) == null)
+                    {
+                        lock (gate)
+                            if (!downloadFailed.Contains(url))
+                            {
+                                pending = true;
+                                if (!downloading.Contains(url)) { downloading.Add(url); StartDownload(url, Path.Combine(CacheDir, Hash(url))); }
+                            }
+                        // 받는 동안은 이미 있는 다른 굵기로
+                        url = PickUrl(it.Css, weight, u => Existing(Path.Combine(CacheDir, Hash(u))) != null, out w);
+                    }
+                    if (url != null)
+                    {
+                        string file = Existing(Path.Combine(CacheDir, Hash(url)));
+                        var o = LoadText(file, () => File.ReadAllBytes(file), 0);
+                        if (o != null) return new TextFace { Font = o, Weight = w, Pending = pending };
+                    }
+                    if (pending) return new TextFace { Pending = true, Weight = weight };
+                }
+            }
+            var all = osFaces;
+            if (all == null) { StartScan(); return new TextFace { Pending = true, Weight = weight }; }
+            string n = (it != null ? it.Name : family).Trim().Trim('\'', '"');
+            var f = FontFiles.Pick(all, n, weight);
+            if (f == null && Norm(n) == "pretendard variable") f = FontFiles.Pick(all, "Pretendard", weight);
+            if (f != null)
+            {
+                var o = LoadText(f.Path + "|" + f.Index, () => File.ReadAllBytes(f.Path), f.Index);
+                if (o != null) return new TextFace { Font = o, Weight = f.Weight };
+            }
+            return new TextFace { Font = FileText.FallbackFor('A'), Weight = 400 };
+        }
+
         static EmbeddedResource EmbeddedFont(Preset p, string id)
         {
             if (p == null || id == null) return null;
@@ -296,8 +403,15 @@ namespace DMNoteKeyViewer
         /// <summary>CSS @font-face 중 원하는 굵기에 가장 가까운 파일. woff2보다 woff/ttf/otf를 먼저 골라요.</summary>
         static string PickUrl(string css, int weight, out bool bold)
         {
-            bold = false;
-            string best = null; int bestScore = int.MaxValue; int bestW = 400;
+            int w;
+            string u = PickUrl(css, weight, null, out w);
+            bold = w >= 600;
+            return u;
+        }
+
+        static string PickUrl(string css, int weight, Func<string, bool> ok, out int bestW)
+        {
+            string best = null; int bestScore = int.MaxValue; bestW = 400;
             foreach (Match fm in FaceRx.Matches(css))
             {
                 string body = fm.Groups[1].Value;
@@ -312,11 +426,11 @@ namespace DMNoteKeyViewer
                 {
                     string u = um.Groups[1].Value.Trim();
                     if (!u.StartsWith("http", StringComparison.OrdinalIgnoreCase)) continue;
+                    if (ok != null && !ok(u)) continue;
                     int score = Math.Abs(w - weight);
                     if (score < bestScore) { bestScore = score; best = u; bestW = w; }
                 }
             }
-            bold = bestW >= 600;
             return best;
         }
 
