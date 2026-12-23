@@ -122,6 +122,23 @@ namespace DMNoteKeyViewer.Core
             set { data = value; }
         }
 
+        string sig;
+        /// <summary>내용 지문 (길이 + 64비트 해시). id가 달라도 내용이 같으면 같아요.</summary>
+        public string Signature
+        {
+            get
+            {
+                if (sig != null) return sig;
+                var d = Data ?? new byte[0];
+                ulong h = 14695981039346656037UL, g = 1099511628211UL;
+                int i = 0;
+                for (; i + 8 <= d.Length; i += 8) { h = (h ^ BitConverter.ToUInt64(d, i)) * g; h ^= h >> 29; }
+                for (; i < d.Length; i++) h = (h ^ d[i]) * g;
+                h ^= h >> 32;
+                return sig = d.Length.ToString("x") + "-" + h.ToString("x16");
+            }
+        }
+
         public static EmbeddedResource Lazy(string id, string ext, string base64)
         {
             return new EmbeddedResource { Id = id, Extension = ext, b64 = base64 };

@@ -51,6 +51,39 @@ namespace DMNoteKeyViewer
         float lastScreenH;
         BakeCache bakeCache = new BakeCache();
 
+        // 최근에 본 탭의 텍스처는 남겨 둬서 돌아오면 바로 떠요 (개수·용량 제한)
+        sealed class Recent { public string Tag; public HashSet<string> Keys; }
+        readonly List<Recent> recents = new List<Recent>();
+        string sceneTag;
+        const int MaxRecents = 5;
+        const long MaxRecentBytes = 256L * 1024 * 1024;
+
+        static long TexBytes(object o) { var h = o as TexHandle; return h != null ? h.W * (long)h.H * 4 : 0; }
+
+        /// <summary>장면을 바꿔 끼울 때: 지금 것 + 최근 것만 남기고 텍스처를 지워요.</summary>
+        void KeepTextures(HashSet<string> oldKeys, string oldTag)
+        {
+            string tag = loadedPath + "|" + scene.Layout.TabId;
+            recents.RemoveAll(x => x.Tag == tag);
+            if (oldKeys != null && oldTag != null && oldTag != tag)
+            {
+                recents.RemoveAll(x => x.Tag == oldTag);
+                recents.Insert(0, new Recent { Tag = oldTag, Keys = oldKeys });
+            }
+            sceneTag = tag;
+            var keep = new HashSet<string>(scene.UsedKeys);
+            if (scene2 != null) keep.UnionWith(scene2.UsedKeys);
+            long left = MaxRecentBytes;
+            for (int i = 0; i < recents.Count; i++)
+            {
+                long n = i < MaxRecents ? bakeCache.Sum(recents[i].Keys, TexBytes) : long.MaxValue;
+                if (n > left) { recents.RemoveRange(i, recents.Count - i); break; }
+                left -= n;
+                keep.UnionWith(recents[i].Keys);
+            }
+            bakeCache.Prune(keep, loadedGfx);
+        }
+
         // ── 편집 화면용 ──
         public Scene CurrentScene { get { return scene; } }
         public int SceneVersion { get; private set; }
@@ -254,6 +287,8 @@ namespace DMNoteKeyViewer
             stage = Stage.Idle;
             if (scene != null) { SaveCounts(false); scene.Dispose(); scene = null; }
             DropSecond();
+            recents.Clear(); sceneTag = null;
+            if (loadedGfx != null) bakeCache.Clear(loadedGfx);
             loadedPreset = null; loadedGfx = null; loadedPath = null;
             HasUnsavedEdits = false;
             StatusText = status;
@@ -512,6 +547,10 @@ namespace DMNoteKeyViewer
             }
             Main.LoadPlacement(settings.PresetFile, workTab); // 키뷰어마다 위치·크기
             workScale = PixelScale;
+            // 치는 중이면 게임이 안 버벅이게 코어를 조금만 써요
+            int cores = Math.Max(1, Math.Min(8, SystemInfo.processorCount - 1));
+            Work.Threads = GameState.IsPlaying() ? Math.Max(1, cores / 4) : cores;
+            if (sceneTag != null && sceneTag != loadedPath + "|" + workTab) gfx.NextEpoch();
             bool notes = settings.ShowNotes, bg = settings.ShowBackground;
             // 이 탭이 쓰는 JPG는 굽기 전에 비동기로 풀어요 (PNG·GIF·WebP는 굽는 스레드에서)
             var jpgs = new List<EmbeddedResource>();
@@ -738,8 +777,9 @@ namespace DMNoteKeyViewer
                     return;
 
                 case Stage.Uploading:
-                    if (workGfx.Flush(int.MaxValue, 4) > 0) return;
+                    if (workGfx.Flush(int.MaxValue, LoadingUi ? 30 : GameState.IsPlaying() ? 4 : 12) > 0) return;
                     SaveCounts(false);
+                    var oldKeys = scene != null ? scene.UsedKeys : null;
                     if (scene != null) scene.Dispose();
                     PushCountsToScene(workScene);
                     scene = workScene;
@@ -748,11 +788,7 @@ namespace DMNoteKeyViewer
                         var pr = loadedPreset;
                         scene.KeyPressed += k => { if (SoundPlayer.Instance != null) SoundPlayer.Instance.OnKey(pr, k); };
                     }
-                    {
-                        var keep = new HashSet<string>(scene.UsedKeys);
-                        if (scene2 != null) keep.UnionWith(scene2.UsedKeys);
-                        bakeCache.Prune(keep, loadedGfx);
-                    }
+                    KeepTextures(oldKeys, sceneTag);
                     CamManager.Keep(scene.CamDevices);
                     CamManager.KeepVideos(scene.Videos);
                     SceneVersion++;

@@ -84,7 +84,9 @@ namespace DMNoteKeyViewer.Core
     public sealed class Canvas
     {
         public readonly int W, H;
-        public readonly float[] Px;
+        public float[] Px;
+        /// <summary>텍스처로 바꾼 뒤: 크기만 남기고 픽셀은 놓아줘요.</summary>
+        public void Release() { Px = null; }
 
         public Canvas(int w, int h)
         {

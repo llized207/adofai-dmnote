@@ -98,6 +98,20 @@ namespace DMNoteKeyViewer.Core
         internal readonly object Gate = new object();
         internal readonly Dictionary<string, object> Values = new Dictionary<string, object>();
         internal readonly Dictionary<string, List<object>> Tex = new Dictionary<string, List<object>>();
+        internal readonly Dictionary<string, int[]> Sizes = new Dictionary<string, int[]>(); // 이미지 내용 → 크기 (안 풀고도 배치 계산)
+
+        /// <summary>이 키들의 텍스처를 모두 더한 값.</summary>
+        public long Sum(HashSet<string> keys, Func<object, long> size)
+        {
+            long n = 0;
+            lock (Gate)
+                foreach (var k in keys)
+                {
+                    List<object> l;
+                    if (Tex.TryGetValue(k, out l)) foreach (var t in l) n += size(t);
+                }
+            return n;
+        }
 
         public int Count { get { lock (Gate) return Values.Count; } }
 
@@ -173,7 +187,8 @@ namespace DMNoteKeyViewer.Core
         readonly bool ownsCache;
         /// <summary>이 장면이 쓰는 캐시 키 (Prune에 넘겨요).</summary>
         public readonly HashSet<string> UsedKeys = new HashSet<string>();
-        List<object> texSink; // Cached() 안에서 만든 텍스처가 들어갈 곳
+        [ThreadStatic] static List<object> texSink;   // 굽는 중에 만든 텍스처가 들어갈 곳 (스레드마다)
+        [ThreadStatic] static List<Canvas> canvasSink;
 
         sealed class SpriteVis
         {
@@ -306,37 +321,68 @@ namespace DMNoteKeyViewer.Core
         object Up(Canvas c)
         {
             var t = gfx.Upload(c);
-            if (texSink != null) texSink.Add(t); else ownedTex.Add(t);
+            if (texSink != null) { texSink.Add(t); canvasSink.Add(c); } else ownedTex.Add(t);
             return t;
         }
 
-        T Cached<T>(string key, Func<T> make) where T : class
+        sealed class Pending { public string Key; public Func<object> Make; public object Value; }
+        readonly Dictionary<string, Pending> pendingByKey = new Dictionary<string, Pending>();
+        readonly List<Pending> pendingJobs = new List<Pending>();
+        readonly List<Action> applies = new List<Action>();
+
+        /// <summary>
+        /// 캐시에 있으면 그걸로, 없으면 굽기 목록에 넣어요. RunJobs()가 여러 스레드로 한꺼번에 굽고
+        /// 결과를 apply에 넣은 순서대로 넘겨줘요.
+        /// </summary>
+        void Later<T>(string key, Func<T> make, Action<T> apply) where T : class
         {
             key = Scale.ToString("R", System.Globalization.CultureInfo.InvariantCulture) + "|" + key;
             UsedKeys.Add(key);
-            lock (cache.Gate)
+            Pending p;
+            if (!pendingByKey.TryGetValue(key, out p))
             {
-                object v;
-                if (cache.Values.TryGetValue(key, out v)) return (T)v;
+                p = new Pending { Key = key, Make = () => make() };
+                lock (cache.Gate) cache.Values.TryGetValue(key, out p.Value);
+                pendingByKey[key] = p;
+                if (p.Value == null) pendingJobs.Add(p);
             }
+            applies.Add(() => apply((T)p.Value));
+        }
+
+        void RunJobs()
+        {
+            if (pendingJobs.Count > 0)
+            {
+                var list = new List<Action>();
+                foreach (var x in pendingJobs) { var p = x; list.Add(() => MakeOne(p)); }
+                Work.Run(list);
+            }
+            foreach (var a in applies) a();
+            applies.Clear(); pendingJobs.Clear(); pendingByKey.Clear();
+        }
+
+        void MakeOne(Pending p)
+        {
             var sink = new List<object>();
-            var prev = texSink;
-            texSink = sink;
-            T made;
-            try { made = make(); }
-            finally { texSink = prev; }
+            var used = new List<Canvas>();
+            texSink = sink; canvasSink = used;
+            object made;
+            try { made = p.Make(); }
+            finally { texSink = null; canvasSink = null; }
+            foreach (var c in used) c.Release(); // 텍스처로 바꿨으니 큰 픽셀 배열은 놓아줘요
             lock (cache.Gate)
             {
                 object v;
-                if (cache.Values.TryGetValue(key, out v))
+                if (cache.Values.TryGetValue(p.Key, out v))
                 {
                     foreach (var t in sink) gfx.Free(t); // 다른 작업이 먼저 넣음
-                    return (T)v;
+                    p.Value = v;
+                    return;
                 }
-                cache.Values[key] = made;
-                cache.Tex[key] = sink;
+                cache.Values[p.Key] = made;
+                cache.Tex[p.Key] = sink;
+                p.Value = made;
             }
-            return made;
         }
 
         public readonly Preset Preset;
@@ -388,17 +434,24 @@ namespace DMNoteKeyViewer.Core
             Layout = preset.BuildTab(tabId);
             NoteCfg = preset.NotesFor(Layout.TabId);
 
-            var decoded = new Dictionary<string, Img>();
+            // 이미지 풀기: 여러 스레드에서 불러도 한 번만, 내용이 같은 이미지도 한 번만 풀어요
+            var decoded = new Dictionary<string, Lazy<Img>>();
             Func<EmbeddedResource, Img> decode = res =>
             {
                 if (res == null) return null;
-                Img img;
-                if (decoded.TryGetValue(res.Id, out img)) return img;
-                img = null;
-                try { img = gfx.Decode(res.Data, res.Extension); } catch (Exception) { }
-                if (img == null) Warnings.Add(Loc.F("이미지를 읽지 못했어요: {0}.{1}", res.Id, res.Extension));
-                decoded[res.Id] = img;
-                return img;
+                Lazy<Img> lz;
+                string sig = res.Signature;
+                lock (decoded)
+                    if (!decoded.TryGetValue(sig, out lz))
+                        decoded[sig] = lz = new Lazy<Img>(() =>
+                        {
+                            Img img = null;
+                            try { img = gfx.Decode(res.Data, res.Extension); } catch (Exception) { }
+                            if (img == null) lock (Warnings) Warnings.Add(Loc.F("이미지를 읽지 못했어요: {0}.{1}", res.Id, res.Extension));
+                            lock (cache.Gate) cache.Sizes[sig] = img != null ? new[] { img.W, img.H } : new[] { 0, 0 };
+                            return img;
+                        });
+                return lz.Value;
             };
 
             var tracks = TrackLayout.Compute(Layout, NoteCfg);
@@ -410,7 +463,7 @@ namespace DMNoteKeyViewer.Core
                 var v = new KeyVis { Key = k };
                 string fk = "face|" + StyleKey(k.Raw, false) + "|" + k.W + "x" + k.H;
                 var kk = k;
-                var fb = Cached(fk, () =>
+                Later(fk, () =>
                 {
                     var f = new FaceBake();
                     f.IdleFace = KeyStyle.Resolve(kk, false, preset);
@@ -418,13 +471,15 @@ namespace DMNoteKeyViewer.Core
                     BakeFace(f.IdleFace, kk, decode(f.IdleFace.Image), out f.Idle, out f.IdleTex, out f.IdleAnim);
                     BakeFace(f.ActiveFace, kk, decode(f.ActiveFace.Image), out f.Active, out f.ActiveTex, out f.ActiveAnim);
                     return f;
+                }, fb =>
+                {
+                    v.Idle = fb.Idle; v.Active = fb.Active;
+                    v.IdleTex = fb.IdleTex; v.ActiveTex = fb.ActiveTex;
+                    v.IdleAnim = fb.IdleAnim; v.ActiveAnim = fb.ActiveAnim;
                 });
                 // 글자색은 키마다 다를 수 있어서 따로 정리
                 v.IdleFace = KeyStyle.Resolve(k, false, preset);
                 v.ActiveFace = KeyStyle.Resolve(k, true, preset);
-                v.Idle = fb.Idle; v.Active = fb.Active;
-                v.IdleTex = fb.IdleTex; v.ActiveTex = fb.ActiveTex;
-                v.IdleAnim = fb.IdleAnim; v.ActiveAnim = fb.ActiveAnim;
                 v.Text = KeyStyle.ResolveText(k);
                 v.HasText = !string.IsNullOrEmpty(v.Text.Text) && v.Text.Text.Trim().Length > 0;
 
@@ -436,7 +491,7 @@ namespace DMNoteKeyViewer.Core
                     string tk = "track|" + StyleKey(k.Raw, true) + "|" + tg.Width + "x" + tg.Length + "|" + FadePack;
                     var note = v.Note;
                     var tgg = tg;
-                    var tb = Cached(tk, () =>
+                    Later(tk, () =>
                     {
                         var b = new TrackBake();
                         b.Tex = NoteBaker.Bake(note, tgg.Width, tgg.Length, FadePack, Scale);
@@ -446,11 +501,13 @@ namespace DMNoteKeyViewer.Core
                         if (b.Tex.Glow != null) b.Glow = Up(b.Tex.Glow);
                         if (b.Tex.GlowCap != null) { b.GlowCap = Up(b.Tex.GlowCap); b.GlowCapFlip = Up(b.Tex.GlowCap.FlippedY()); }
                         return b;
+                    }, tb =>
+                    {
+                        v.TrackTex = tb.Tex;
+                        v.BodyTex = tb.Body; v.BodyCapTex = tb.BodyCap; v.BorderCapTex = tb.BorderCap;
+                        v.GlowTex = tb.Glow; v.GlowCapTex = tb.GlowCap;
+                        v.BodyCapFlipTex = tb.BodyCapFlip; v.BorderCapFlipTex = tb.BorderCapFlip; v.GlowCapFlipTex = tb.GlowCapFlip;
                     });
-                    v.TrackTex = tb.Tex;
-                    v.BodyTex = tb.Body; v.BodyCapTex = tb.BodyCap; v.BorderCapTex = tb.BorderCap;
-                    v.GlowTex = tb.Glow; v.GlowCapTex = tb.GlowCap;
-                    v.BodyCapFlipTex = tb.BodyCapFlip; v.BorderCapFlipTex = tb.BorderCapFlip; v.GlowCapFlipTex = tb.GlowCapFlip;
                     v.Lane = new NoteLane();
                 }
 
@@ -484,17 +541,19 @@ namespace DMNoteKeyViewer.Core
                     var v = new KeyVis { Key = k, IsStat = true, StatType = J.Str(raw, "statType", "kps") };
                     string fk = "stat|" + StyleKey(raw, false) + "|" + k.W + "x" + k.H;
                     var kk = k;
-                    var fb = Cached(fk, () =>
+                    Later(fk, () =>
                     {
                         var f = new FaceBake();
                         f.IdleFace = KeyStyle.Resolve(kk, false, preset);
                         BakeFace(f.IdleFace, kk, decode(f.IdleFace.Image), out f.Idle, out f.IdleTex, out f.IdleAnim);
                         return f;
+                    }, fb =>
+                    {
+                        v.Idle = v.Active = fb.Idle;
+                        v.IdleTex = v.ActiveTex = fb.IdleTex;
+                        v.IdleAnim = v.ActiveAnim = fb.IdleAnim;
                     });
                     v.IdleFace = v.ActiveFace = KeyStyle.Resolve(k, false, preset);
-                    v.Idle = v.Active = fb.Idle;
-                    v.IdleTex = v.ActiveTex = fb.IdleTex;
-                    v.IdleAnim = v.ActiveAnim = fb.IdleAnim;
                     v.Text = KeyStyle.ResolveText(k);
                     string dt = (J.Str(raw, "displayText") ?? "").Trim();
                     v.Label = dt.Length > 0 ? dt : StatsTracker.Label(v.StatType);
@@ -522,17 +581,19 @@ namespace DMNoteKeyViewer.Core
                     var v = new KeyVis { Key = k, IsStat = true, ElemKind = 4, StatType = "graph", Graph = GraphState.Parse(raw) };
                     string fk = "graph|" + StyleKey(raw, false) + "|" + k.W + "x" + k.H;
                     var kk = k;
-                    var fb = Cached(fk, () =>
+                    Later(fk, () =>
                     {
                         var f = new FaceBake();
                         f.IdleFace = KeyStyle.Resolve(kk, false, preset);
                         BakeFace(f.IdleFace, kk, decode(f.IdleFace.Image), out f.Idle, out f.IdleTex, out f.IdleAnim);
                         return f;
+                    }, fb =>
+                    {
+                        v.IdleFace = v.ActiveFace = fb.IdleFace;
+                        v.Idle = v.Active = fb.Idle;
+                        v.IdleTex = v.ActiveTex = fb.IdleTex;
+                        v.IdleAnim = v.ActiveAnim = fb.IdleAnim;
                     });
-                    v.IdleFace = v.ActiveFace = fb.IdleFace;
-                    v.Idle = v.Active = fb.Idle;
-                    v.IdleTex = v.ActiveTex = fb.IdleTex;
-                    v.IdleAnim = v.ActiveAnim = fb.IdleAnim;
                     v.Text = KeyStyle.ResolveText(k);
                     v.Label = "";
                     v.HasText = false;
@@ -565,7 +626,7 @@ namespace DMNoteKeyViewer.Core
                     var v = new KeyVis { Key = k, IsStat = true, ElemKind = 5, StatType = "knob", Knob = KnobState.Parse(raw0) };
                     string fk = "knob|" + StyleKey(raw, false) + "|" + k.W + "x" + k.H;
                     var kk = k;
-                    var fb = Cached(fk, () =>
+                    Later(fk, () =>
                     {
                         var f = new FaceBake();
                         f.IdleFace = KeyStyle.Resolve(kk, false, preset);
@@ -573,11 +634,13 @@ namespace DMNoteKeyViewer.Core
                         BakeFace(f.IdleFace, kk, decode(f.IdleFace.Image), out f.Idle, out f.IdleTex, out f.IdleAnim);
                         BakeFace(f.ActiveFace, kk, decode(f.ActiveFace.Image), out f.Active, out f.ActiveTex, out f.ActiveAnim);
                         return f;
+                    }, fb =>
+                    {
+                        v.IdleFace = fb.IdleFace; v.ActiveFace = fb.ActiveFace;
+                        v.Idle = fb.Idle; v.Active = fb.Active;
+                        v.IdleTex = fb.IdleTex; v.ActiveTex = fb.ActiveTex;
+                        v.IdleAnim = fb.IdleAnim; v.ActiveAnim = fb.ActiveAnim;
                     });
-                    v.IdleFace = fb.IdleFace; v.ActiveFace = fb.ActiveFace;
-                    v.Idle = fb.Idle; v.Active = fb.Active;
-                    v.IdleTex = fb.IdleTex; v.ActiveTex = fb.ActiveTex;
-                    v.IdleAnim = fb.IdleAnim; v.ActiveAnim = fb.ActiveAnim;
                     v.Text = KeyStyle.ResolveText(k);
                     v.Label = "";
                     // 막대 색: 단색 테두리를 직접 정했으면 그 색, 아니면 글자 기본색
@@ -609,26 +672,29 @@ namespace DMNoteKeyViewer.Core
                     var v = new KeyVis { Key = k, IsStat = true, ElemKind = 6, StatType = "cursor" };
                     string fk = "cursor|" + StyleKey(raw, false) + "|" + k.W + "x" + k.H;
                     var kk = k;
-                    var fb = Cached(fk, () =>
+                    Later(fk, () =>
                     {
                         var f = new FaceBake();
                         f.IdleFace = KeyStyle.Resolve(kk, false, preset);
                         BakeFace(f.IdleFace, kk, null, out f.Idle, out f.IdleTex, out f.IdleAnim);
                         return f;
+                    }, fb =>
+                    {
+                        v.IdleFace = v.ActiveFace = fb.IdleFace;
+                        v.Idle = v.Active = fb.Idle;
+                        v.IdleTex = v.ActiveTex = fb.IdleTex;
+                        float cbw = fb.IdleFace != null && fb.IdleFace.Border != null ? fb.IdleFace.BorderWidth : 0;
+                        v.Cursor = CursorState.Parse(raw, Math.Max(1, k.W - 2 * cbw), Math.Max(1, k.H - 2 * cbw));
                     });
-                    v.IdleFace = v.ActiveFace = fb.IdleFace;
-                    v.Idle = v.Active = fb.Idle;
-                    v.IdleTex = v.ActiveTex = fb.IdleTex;
                     v.Text = KeyStyle.ResolveText(k);
                     v.Label = "";
-                    float cbw = fb.IdleFace != null && fb.IdleFace.Border != null ? fb.IdleFace.BorderWidth : 0;
-                    v.Cursor = CursorState.Parse(raw, Math.Max(1, k.W - 2 * cbw), Math.Max(1, k.H - 2 * cbw));
                     elems.Add(new Elem { Z = k.Z, Kind = 6, Order = i, Key = v });
                     cursorVis.Add(v);
                 }
 
             // 스프라이트
             var spl = J.Arr(J.Obj(preset.Root, "spritePositions"), tabId);
+            if (spl != null) MeasureImages(preset, spl, decode);
             if (spl != null)
                 for (int i = 0; i < spl.Count; i++)
                 {
@@ -652,12 +718,14 @@ namespace DMNoteKeyViewer.Core
                     {
                         if (t.Image == null || sv.Tex.ContainsKey(t.Image)) continue;
                         var res = preset.ResolveImage(t.Image);
-                        var img = decode(res);
-                        if (img == null) continue;
+                        if (res == null) continue;
+                        int[] size;
+                        lock (cache.Gate) cache.Sizes.TryGetValue(res.Signature, out size);
+                        if (size == null || size[0] <= 0) continue;
                         float rx, ry, rw, rh;
                         def.Place(t, out rx, out ry, out rw, out rh);
-                        int tw = (int)Math.Ceiling(Math.Min(img.W, Math.Min(2048f, rw * Scale * maxScale)));
-                        int th = (int)Math.Ceiling(Math.Min(img.H, Math.Min(2048f, rh * Scale * maxScale)));
+                        int tw = (int)Math.Ceiling(Math.Min(size[0], Math.Min(2048f, rw * Scale * maxScale)));
+                        int th = (int)Math.Ceiling(Math.Min(size[1], Math.Min(2048f, rh * Scale * maxScale)));
                         if (adj.Radius > 0)
                         {
                             // 작은 그림도 모서리가 매끈하게: 보이는 크기만큼은 늘려서 구워요
@@ -666,23 +734,29 @@ namespace DMNoteKeyViewer.Core
                         }
                         tw = Math.Max(1, tw); th = Math.Max(1, th);
                         float radTex = rw > 0 ? adj.Radius * tw / rw : 0;
-                        string ck = "spr|" + t.Image + "|" + tw + "x" + th + adj.Key(radTex);
-                        var im = img; int w0 = tw, h0 = th;
+                        string ck = "spr|" + res.Signature + "|" + tw + "x" + th + adj.Key(radTex);
+                        int w0 = tw, h0 = th;
                         Func<Img, Canvas> bake = src =>
                         {
                             var cv0 = src.Resample(w0, h0);
                             if (adj.Bakes) adj.Apply(cv0, radTex);
                             return cv0;
                         };
-                        var holder = Cached(ck, () =>
+                        string image = t.Image;
+                        sv.Tex[image] = null; // 자리 잡기 (같은 이미지를 두 번 안 하게)
+                        Later(ck, () =>
                         {
+                            var im = decode(res);
+                            if (im == null) return new object[] { null };
                             if (!im.Animated) return new object[] { Up(bake(im)) };
                             var a = new Anim { Tex = new object[im.Frames.Length], Delays = im.Delays, Total = im.TotalMs };
                             for (int fi = 0; fi < im.Frames.Length; fi++) a.Tex[fi] = Up(bake(im.Frames[fi]));
                             return new object[] { a.Tex[0], a };
+                        }, holder =>
+                        {
+                            if (holder[0] == null) sv.Tex.Remove(image); else sv.Tex[image] = holder[0];
+                            if (holder.Length > 1) sv.Anims[image] = (Anim)holder[1];
                         });
-                        sv.Tex[t.Image] = holder[0];
-                        if (holder.Length > 1) sv.Anims[t.Image] = (Anim)holder[1];
                     }
                     sprites.Add(sv);
                     elems.Add(new Elem { Z = def.Z, Kind = 2, Order = i, Sprite = sv });
@@ -739,8 +813,38 @@ namespace DMNoteKeyViewer.Core
                 return c != 0 ? c : a.Order.CompareTo(b.Order);
             });
 
+            RunJobs();
             SetupGroupShadows(preset, decode);
+            RunJobs();
             ComputeBounds();
+        }
+
+        /// <summary>스프라이트가 쓰는 이미지 중 크기를 모르는 것을 여러 스레드로 미리 풀어요.</summary>
+        void MeasureImages(Preset preset, List<object> sprites, Func<EmbeddedResource, Img> decode)
+        {
+            var seen = new HashSet<string>();
+            var jobs = new List<Action>();
+            foreach (var o in sprites)
+            {
+                var raw = o as Dictionary<string, object>;
+                if (raw == null || J.Bool(raw, "hidden", false)) continue;
+                var refs = new List<string> { J.Str(raw, "baseImage") };
+                var poses = J.Arr(raw, "poses");
+                if (poses != null) foreach (var p in poses) refs.Add(J.Str(p, "imageOverride"));
+                foreach (var rf in refs)
+                {
+                    if (string.IsNullOrEmpty(rf) || !seen.Add(rf)) continue;
+                    var res = preset.ResolveImage(rf);
+                    if (res == null) continue;
+                    jobs.Add(() =>
+                    {
+                        bool known;
+                        lock (cache.Gate) known = cache.Sizes.ContainsKey(res.Signature);
+                        if (!known) decode(res);
+                    });
+                }
+            }
+            if (jobs.Count > 0) Work.Run(jobs);
         }
 
         readonly Dictionary<string, List<Elem>> groupMembers = new Dictionary<string, List<Elem>>();
@@ -826,7 +930,7 @@ namespace DMNoteKeyViewer.Core
                 if (v == null) continue;
                 bool same = ReferenceEquals(v.IdleFace, v.ActiveFace);
                 SplitState(v, false, decode);
-                if (same) { v.Active = v.Idle; v.ActiveTex = v.IdleTex; v.ActiveAnim = v.IdleAnim; v.ActiveShadow = v.IdleShadow; v.ActiveShadowTex = v.IdleShadowTex; }
+                if (same) applies.Add(() => { v.Active = v.Idle; v.ActiveTex = v.IdleTex; v.ActiveAnim = v.IdleAnim; v.ActiveShadow = v.IdleShadow; v.ActiveShadowTex = v.IdleShadowTex; });
                 else SplitState(v, true, decode);
             }
         }
@@ -838,16 +942,18 @@ namespace DMNoteKeyViewer.Core
             var k = v.Key;
             string key = "split|" + v.ElemKind + "|" + StyleKey(k.Raw, false) + "|" + k.W + "x" + k.H + "|" + (active ? 1 : 0);
             var kk = k;
-            var sb = Cached(key, () =>
+            Later(key, () =>
             {
                 var r = new SplitBake();
                 BakeFace(face, kk, decode(face.Image), out r.Body, out r.BodyTex, out r.BodyAnim, 2);
                 r.Shadow = KeyBaker.Bake(face, kk.W, kk.H, Scale, null, 1);
                 r.ShadowTex = r.Shadow != null ? Up(r.Shadow.Canvas) : null;
                 return r;
-            });
+            }, sb =>
+            {
             if (active) { v.Active = sb.Body; v.ActiveTex = sb.BodyTex; v.ActiveAnim = sb.BodyAnim; v.ActiveShadow = sb.Shadow; v.ActiveShadowTex = sb.ShadowTex; }
             else { v.Idle = sb.Body; v.IdleTex = sb.BodyTex; v.IdleAnim = sb.BodyAnim; v.IdleShadow = sb.Shadow; v.IdleShadowTex = sb.ShadowTex; }
+            });
         }
 
         static float Clamp01(float v) { return v < 0 ? 0 : v > 0.9f ? 0.9f : v; }

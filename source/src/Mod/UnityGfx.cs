@@ -33,13 +33,15 @@ namespace DMNoteKeyViewer
             public bool Equals(byte[] a, byte[] b) { return ReferenceEquals(a, b); }
             public int GetHashCode(byte[] a) { return System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(a); }
         }
-        readonly List<TexHandle> pending = new List<TexHandle>();
+        // 모든 프리셋이 같이 써요 (불러오기를 취소해도 캐시에 남은 그림이 올라가게)
+        static readonly List<TexHandle> pending = new List<TexHandle>();
+        static readonly object pendGate = new object();
         readonly object gate = new object();
 
         public object Upload(Canvas c)
         {
             var h = new TexHandle { W = c.W, H = c.H, Bytes = c.ToRgba32(true) };
-            lock (gate) pending.Add(h);
+            lock (pendGate) pending.Add(h);
             return h;
         }
 
@@ -56,7 +58,7 @@ namespace DMNoteKeyViewer
         {
             Img img;
             bool found;
-            lock (gate) found = decoded.TryGetValue(data, out img);
+            lock (gate) { found = decoded.TryGetValue(data, out img); if (found) usedAt[data] = epoch; }
             if (found || data == null) return img;
             // PNG·GIF·WebP: 순수 C# 디코더 (작업 스레드에서 돌아서 게임이 안 멈춰요)
             if (Png.Is(data)) { try { img = Png.Decode(data); } catch (Exception) { img = null; } }
@@ -71,8 +73,25 @@ namespace DMNoteKeyViewer
                     if (raw != null) img = FromColor32(raw.Px, raw.W, raw.H);
                 }
             }
-            if (img != null) lock (gate) decoded[data] = img;
+            if (img != null) lock (gate) { decoded[data] = img; usedAt[data] = epoch; }
             return img;
+        }
+
+        // 푼 이미지는 메모리를 많이 써서, 다른 키뷰어로 두 번 넘어가는 동안 안 쓴 것은 놓아줘요 (필요하면 다시 풀어요)
+        int epoch;
+        readonly Dictionary<byte[], int> usedAt = new Dictionary<byte[], int>(new RefEq());
+
+        /// <summary>다른 탭으로 넘어갈 때.</summary>
+        public void NextEpoch()
+        {
+            lock (gate)
+            {
+                epoch++;
+                var drop = new List<byte[]>();
+                foreach (var kv in usedAt)
+                    if (kv.Value < epoch - 1 && (Png.Is(kv.Key) || IsGifOrWebp(kv.Key))) drop.Add(kv.Key); // JPG는 메인 스레드가 풀어야 해서 남겨요
+                foreach (var d in drop) { decoded.Remove(d); usedAt.Remove(d); }
+            }
         }
 
         sealed class RawPx { public Color32[] Px; public int W, H; }
@@ -136,11 +155,11 @@ namespace DMNoteKeyViewer
             {
                 if (done > 0 && sw.Elapsed.TotalMilliseconds > budgetMs) break; // 한 프레임에 너무 오래 잡지 않게
                 TexHandle h;
-                lock (gate)
+                lock (pendGate)
                 {
                     if (pending.Count == 0) break;
-                    h = pending[0];
-                    pending.RemoveAt(0);
+                    h = pending[pending.Count - 1]; // (순서는 상관없어요: 끝에서 꺼내면 안 밀려요)
+                    pending.RemoveAt(pending.Count - 1);
                 }
                 if (h.Bytes == null) continue;
                 var tex = new Texture2D(h.W, h.H, TextureFormat.RGBA32, false);
@@ -151,9 +170,9 @@ namespace DMNoteKeyViewer
                 h.Tex = tex;
                 h.Bytes = null;
             }
-            lock (gate) return pending.Count;
+            lock (pendGate) return pending.Count;
         }
 
-        public int PendingCount { get { lock (gate) return pending.Count; } }
+        public int PendingCount { get { lock (pendGate) return pending.Count; } }
     }
 }

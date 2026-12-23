@@ -119,8 +119,17 @@ namespace DMNoteKeyViewer.Core
                 Pos++; // "
                 int start = Pos;
                 // 빠른 길: 이스케이프가 없으면 Substring 한 번
+                // (긴 base64는 IndexOf가 한 글자씩 보는 것보다 훨씬 빨라요)
+                int near = Math.Min(s.Length, start + 64);
                 while (Pos < s.Length)
                 {
+                    if (Pos == near)
+                    {
+                        int q = s.IndexOf('"', Pos);
+                        if (q < 0) throw Err("문자열이 닫히지 않았어요");
+                        int bs = s.IndexOf('\\', Pos, q - Pos);
+                        Pos = bs >= 0 ? bs : q;
+                    }
                     char c = s[Pos];
                     if (c == '"') { string r = s.Substring(start, Pos - start); Pos++; return r; }
                     if (c == '\\') break;
