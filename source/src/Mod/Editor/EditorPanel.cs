@@ -577,8 +577,8 @@ namespace DMNoteKeyViewer
             g.Rows.Add(new Row
             {
                 Kind = RK.ColorRow, Label = "외곽선 색", Overlay = true,
-                // 단색 또는 그라데이션 (borderGradient). 두께가 0이면 2px로 켜요
-                Acc = _ => new CAcc(el, "borderColor", "borderGradient", RGBA.White, null, null, null) { OnChanged = () => { if (J.Num(el, "borderWidth", 0) <= 0) el["borderWidth"] = 2.0; } },
+                // 단색 또는 그라데이션 (borderGradient). 두께는 안 건드려요 (0이면 안 보이는 게 맞아요)
+                Acc = _ => new CAcc(el, "borderColor", "borderGradient", RGBA.White, null, null, null),
             });
             cards.Add(g);
             Func<Dictionary<string, object>> sh = () =>
