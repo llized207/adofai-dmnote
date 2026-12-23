@@ -23,6 +23,7 @@ namespace DMNoteKeyViewer
                 opts.Add(new KeyValuePair<string, string>("맨 위로", "top"));
                 opts.Add(new KeyValuePair<string, string>("맨 아래로", "bottom"));
                 opts.Add(new KeyValuePair<string, string>("그룹으로 묶기", "group"));
+                opts.Add(LockOpt(false));
                 if (SelectionHasGroup()) opts.Add(new KeyValuePair<string, string>("그룹 풀기", "ungroup"));
                 opts.Add(new KeyValuePair<string, string>(Loc.F("{0}개 삭제", sel.Count), "del"));
             }
@@ -32,6 +33,7 @@ namespace DMNoteKeyViewer
                 SelectSingle(el.Kind, el.Index);
                 opts.Add(new KeyValuePair<string, string>("맨 위로", "top"));
                 opts.Add(new KeyValuePair<string, string>("맨 아래로", "bottom"));
+                opts.Add(LockOpt(false));
                 if (el.Kind == 0)
                 {
                     opts.Add(new KeyValuePair<string, string>("키 매핑 바꾸기", "map"));
@@ -71,6 +73,7 @@ namespace DMNoteKeyViewer
                 case "group": GroupSelected(); break;
                 case "top": MoveToEdge(true); break;
                 case "bottom": MoveToEdge(false); break;
+                case "lock": ToggleLockSelected(); break;
                 case "ungroup": UngroupSelected(); break;
                 case "count":
                     {
@@ -158,6 +161,7 @@ namespace DMNoteKeyViewer
             var copy = Json.Parse(Json.Write(el)) as Dictionary<string, object>;
             if (copy == null) return;
             copy["id"] = Guid.NewGuid().ToString();
+            copy.Remove("layerLocked");
             copy["dx"] = Round(J.Num(el, "dx", 0) + 10);
             copy["dy"] = Round(J.Num(el, "dy", 0) + 10);
             if (selKind == 0)
@@ -182,6 +186,7 @@ namespace DMNoteKeyViewer
         void DeleteSelected()
         {
             if (selKind < 0) return;
+            if (PrimaryLocked) { Toast("잠긴 레이어예요. 잠금을 풀고 지워 주세요"); return; }
             int n = MultiCount;
             DeleteMany();
             selKind = -1;

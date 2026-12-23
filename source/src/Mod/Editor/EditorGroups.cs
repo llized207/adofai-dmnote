@@ -66,13 +66,15 @@ namespace DMNoteKeyViewer
             var list = ElemList(kind);
             var el = list != null && index < list.Count ? list[index] as Dictionary<string, object> : null;
             var mem = GroupMembers(GroupOf(el));
+            if (mem != null) mem.RemoveAll(LockedAt);
             if (mem == null || mem.Count < 2) return;
             foreach (var e in mem) sel.Add(e);
         }
 
-        void SelectGroup(string gid)
+        void SelectGroup(string gid, bool withLocked = false)
         {
             var mem = GroupMembers(gid);
+            if (mem != null && !withLocked && mem.RemoveAll(LockedAt) > 0 && mem.Count == 0) Toast("잠긴 레이어예요");
             if (mem == null || mem.Count == 0) return;
             SelectSingle(KindOf(mem[0]), IndexOf(mem[0]));
             foreach (var e in mem) sel.Add(e);
@@ -176,7 +178,7 @@ namespace DMNoteKeyViewer
                 if (done.Contains(g)) continue;
                 done.Add(g);
                 var members = layers.FindAll(x => GroupOf(x.El) == g);
-                rows.Add(new Layer { Kind = -1, Index = -1, Name = names[g], GroupId = g, Hidden = members.TrueForAll(x => x.Hidden) });
+                rows.Add(new Layer { Kind = -1, Index = -1, Name = names[g], GroupId = g, Hidden = members.TrueForAll(x => x.Hidden), Locked = members.TrueForAll(x => x.Locked) });
                 if (collapsedGroups.Contains(g)) continue;
                 foreach (var x in members) { x.GroupId = g; x.Indent = true; rows.Add(x); }
             }
@@ -187,11 +189,15 @@ namespace DMNoteKeyViewer
         void OpenGroupMenu(string gid, Rect anchor)
         {
             var opts = Opts("그룹 전체 선택", "sel", "맨 위로", "top", "맨 아래로", "bottom", "이름 바꾸기", "ren", "그룹 풀기", "ungroup");
+            var gels = GroupEls(gid);
+            bool groupLocked = gels.Count > 0 && gels.TrueForAll(IsLocked);
+            opts.Insert(3, LockOpt(groupLocked));
             float h = (opts.Count * 28 + 8) * K;
             OpenDropdown(new Rect(anchor.x, anchor.yMax + 2, 160 * K, h), opts, v =>
             {
                 if (v == "sel") SelectGroup(gid);
-                else if (v == "top" || v == "bottom") { SelectGroup(gid); MoveToEdge(v == "top"); }
+                else if (v == "top" || v == "bottom") { SelectGroup(gid, true); MoveToEdge(v == "top"); foreach (var x in SelectedEls()) if (IsLocked(x)) { selKind = -1; sel.Clear(); break; } }
+                else if (v == "lock") SetLocked(GroupEls(gid), !groupLocked);
                 else if (v == "ungroup") { Ungroup(gid, true); Toast("그룹을 풀었어요"); }
                 else if (v == "ren")
                 {

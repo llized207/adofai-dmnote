@@ -19,7 +19,7 @@ namespace DMNoteKeyViewer
         /// <summary>하나만 고른 요소의 모서리 바깥 가까이 (손잡이는 아님).</summary>
         bool HitRotateZone(Vector2 m)
         {
-            if (selKind < 0 || Multi || GradOverlayActive) return false;
+            if (selKind < 0 || Multi || GradOverlayActive || PrimaryLocked) return false;
             float x, y, w, h, rot;
             if (!SelBox(out x, out y, out w, out h, out rot)) return false;
             var c = new Vector2(canvasRect.x + (x + w / 2 - viewX) * Z, canvasRect.y + (y + h / 2 - viewY) * Z);

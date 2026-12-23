@@ -580,3 +580,9 @@ HID 장치 (얼불춤에선 못 읽어요)	HID device (not readable in ADOFAI)	H
 버리기	Discard	放弃	破棄
 되돌리기	Undo	撤销	元に戻す
 적용	Apply	应用	適用
+잠그기	Lock	锁定	ロック
+잠금 풀기	Unlock	解锁	ロック解除
+잠긴 레이어예요	This layer is locked	该图层已锁定	このレイヤーはロックされています
+잠긴 레이어예요. 잠금을 풀고 지워 주세요	This layer is locked. Unlock it to delete	该图层已锁定，请先解锁再删除	このレイヤーはロックされています。解除してから削除してください
+잠갔어요. 레이어 목록의 자물쇠로 풀 수 있어요	Locked. Use the lock icon in the layer list to unlock	已锁定。可在图层列表点击锁图标解锁	ロックしました。レイヤー一覧の鍵アイコンで解除できます
+잠금을 풀었어요	Unlocked	已解锁	ロックを解除しました

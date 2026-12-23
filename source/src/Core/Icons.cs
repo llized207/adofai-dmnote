@@ -71,6 +71,10 @@ namespace DMNoteKeyViewer.Core
             { "chevron", (x, y) => Seg(x, y, 7, 10, 12, 15, 1) || Seg(x, y, 12, 15, 17, 10, 1) },
             { "eye", (x, y) =>
                 (Ring(x, y, 12, 21, 13.5f, W) && y < 13.5f) || (Ring(x, y, 12, 3, 13.5f, W) && y > 10.5f) || Disc(x, y, 12, 12, 3.6f) },
+            { "lock", (x, y) =>
+                RR(x, y, 4.5f, 11, 15, 10, 2.5f) || (Ring(x, y, 12, 8.5f, 4.2f, W) && y <= 8.5f) || Seg(x, y, 7.8f, 8.5f, 7.8f, 12, W / 2) || Seg(x, y, 16.2f, 8.5f, 16.2f, 12, W / 2) },
+            { "unlock", (x, y) =>
+                RRLine(x, y, 4.5f, 11, 15, 10, 2.5f, W) || (Ring(x, y, 12, 7, 4.2f, W) && y <= 7) || Seg(x, y, 7.8f, 7, 7.8f, 12, W / 2) },
             { "gear", (x, y) =>
                 {
                     float dx = x - 12, dy = y - 12, d = (float)Math.Sqrt(dx * dx + dy * dy);

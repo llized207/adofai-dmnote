@@ -31,6 +31,7 @@ namespace DMNoteKeyViewer
                 RotBounds(el.X + sc.Layout.OffsetX, el.Y + sc.Layout.OffsetY, el.W, el.H, el.Rotation, ref minX, ref minY, ref maxX, ref maxY);
                 if (maxX < r.xMin || minX > r.xMax || maxY < r.yMin || minY > r.yMax) continue;
                 int enc = Enc(el.Kind, el.Index);
+                if (LockedAt(enc)) continue;
                 if (!pick.Contains(enc)) pick.Add(enc);
             }
             if (pick.Count == 0) { selKind = -1; sel.Clear(); return; }

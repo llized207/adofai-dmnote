@@ -133,6 +133,7 @@ namespace DMNoteKeyViewer
                 var el = Json.Parse(it.Json) as Dictionary<string, object>;
                 if (el == null) continue;
                 el["id"] = Guid.NewGuid().ToString();
+                el.Remove("layerLocked");
                 el["dx"] = Round(J.Num(el, "dx", 0) + shift);
                 el["dy"] = Round(J.Num(el, "dy", 0) + shift);
                 el["zIndex"] = (double)(maxZ + 1 + (it.Z - minZ));

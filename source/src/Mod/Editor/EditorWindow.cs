@@ -257,6 +257,7 @@ namespace DMNoteKeyViewer
             if (e.control && e.keyCode == KeyCode.Z) { Undo(e.shift); e.Use(); return; }
             if ((e.control || e.command) && e.keyCode == KeyCode.C) { CopySelected(); e.Use(); return; }
             if ((e.control || e.command) && e.keyCode == KeyCode.G && selKind >= 0) { if (e.shift) UngroupSelected(); else GroupSelected(); e.Use(); return; }
+            if ((e.control || e.command) && e.keyCode == KeyCode.L && selKind >= 0) { ToggleLockSelected(); e.Use(); return; }
             if ((e.control || e.command) && e.keyCode == KeyCode.V) { PasteClipboard(); e.Use(); return; }
             if (e.control && e.keyCode == KeyCode.Y) { Undo(true); e.Use(); return; }
             if (e.keyCode == KeyCode.Escape)
@@ -284,7 +285,8 @@ namespace DMNoteKeyViewer
                 else if (e.keyCode == KeyCode.RightArrow) dx = step;
                 else if (e.keyCode == KeyCode.UpArrow) dy = -step;
                 else if (e.keyCode == KeyCode.DownArrow) dy = step;
-                if (dx != 0 || dy != 0)
+                if ((dx != 0 || dy != 0) && PrimaryLocked) { Toast("잠긴 레이어예요"); e.Use(); }
+                else if (dx != 0 || dy != 0)
                 {
                     MoveSelected(dx, dy);
                     Changed(false);
@@ -383,7 +385,7 @@ namespace DMNoteKeyViewer
         int HitHandle(Vector2 m)
         {
             float x, y, w, h, rot;
-            if (!SelBox(out x, out y, out w, out h, out rot)) return -1;
+            if (PrimaryLocked || !SelBox(out x, out y, out w, out h, out rot)) return -1;
             var c = new Vector2(canvasRect.x + (x + w / 2 - viewX) * Z, canvasRect.y + (y + h / 2 - viewY) * Z);
             var local = Rot(m - c, -rot);
             float hw = w * Z / 2, hh = h * Z / 2, tol = 7 * K;
@@ -404,7 +406,7 @@ namespace DMNoteKeyViewer
                 var el = elems[i];
                 float x = el.X + sc.Layout.OffsetX, y = el.Y + sc.Layout.OffsetY;
                 var local = Rot(new Vector2(rx - (x + el.W / 2), ry - (y + el.H / 2)), -el.Rotation);
-                if (Mathf.Abs(local.x) <= el.W / 2 && Mathf.Abs(local.y) <= el.H / 2) return i;
+                if (Mathf.Abs(local.x) <= el.W / 2 && Mathf.Abs(local.y) <= el.H / 2 && !LockedAt(Enc(el.Kind, el.Index))) return i; // 잠긴 것은 지나쳐서 그 아래 것
             }
             return -1;
         }
@@ -611,7 +613,7 @@ namespace DMNoteKeyViewer
             Ui.Fill(new Rect(r.x, r.yMax - lw, r.width, lw), ac);
             Ui.Fill(new Rect(r.x, r.y, lw, r.height), ac);
             Ui.Fill(new Rect(r.xMax - lw, r.y, lw, r.height), ac);
-            for (int i = 0; i < 8 && !GradOverlayActive; i++)
+            for (int i = 0; i < 8 && !GradOverlayActive && !PrimaryLocked; i++)
             {
                 float hx = r.x + HX[i] * r.width, hy = r.y + HY[i] * r.height;
                 bool corner = i % 2 == 0;

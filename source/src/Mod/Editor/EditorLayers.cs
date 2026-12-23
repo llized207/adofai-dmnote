@@ -19,7 +19,7 @@ namespace DMNoteKeyViewer
         bool layerPage;
         float layerScroll;
 
-        sealed class Layer { public int Kind, Index; public float Z; public string Name; public bool Hidden; public Dictionary<string, object> El; public string GroupId; public bool Indent; }
+        sealed class Layer { public int Kind, Index; public float Z; public string Name; public bool Hidden, Locked; public Dictionary<string, object> El; public string GroupId; public bool Indent; }
 
         List<Layer> Layers()
         {
@@ -36,7 +36,7 @@ namespace DMNoteKeyViewer
                     {
                         Kind = kind, Index = i, El = el,
                         Z = J.Num(el, "zIndex", kind == 0 ? i : 0),
-                        Hidden = J.Bool(el, "hidden", false),
+                        Hidden = J.Bool(el, "hidden", false), Locked = IsLocked(el),
                         Name = LayerName(kind, i, el),
                     });
                 }
@@ -144,6 +144,7 @@ namespace DMNoteKeyViewer
         void OpenLayerMenu(Rect anchor)
         {
             var opts = Opts("맨 위로", "top", "맨 아래로", "bottom");
+            opts.Add(LockOpt(SelectedEls().TrueForAll(IsLocked)));
             if (MultiCount >= 2) opts.Add(new KeyValuePair<string, string>("그룹으로 묶기", "group"));
             if (SelectionHasGroup()) opts.Add(new KeyValuePair<string, string>("그룹 풀기", "ungroup"));
             opts.Add(new KeyValuePair<string, string>("복제", "dup"));
@@ -152,6 +153,7 @@ namespace DMNoteKeyViewer
             OpenDropdown(new Rect(anchor.x, anchor.yMax + 2, 150 * K, h), opts, v =>
             {
                 if (v == "top") MoveToEdge(true);
+                else if (v == "lock") ToggleLockSelected();
                 else if (v == "bottom") MoveToEdge(false);
                 else if (v == "group") GroupSelected();
                 else if (v == "ungroup") UngroupSelected();
@@ -229,7 +231,7 @@ namespace DMNoteKeyViewer
                 {
                     var L = list[layerPress];
                     if (L.El == null) SelectGroup(L.GroupId);
-                    else if (e.control || e.command) ToggleSelect(L.Kind, L.Index);
+                    else if ((e.control || e.command) && !L.Locked && !PrimaryLocked) ToggleSelect(L.Kind, L.Index);
                     else SelectSingle(L.Kind, L.Index);
                 }
                 layerPress = -1; layerDragging = false; layerDropAt = -1;
@@ -253,7 +255,9 @@ namespace DMNoteKeyViewer
                     var arrow = Ui.R(680 + DX, y, 16, rowH - 2);
                     Ui.IconAt(Ui.R(682 + DX, y + 9, 11, 11), coll ? "plus" : "minus", Ui.Hover(arrow) ? Ui.Value : Ui.Icon);
                     Ui.IconAt(Ui.R(698 + DX, y + 7.5f, 13, 13), "folder", L.Hidden ? Ui.Hex("#5a5a5e") : Ui.Icon);
-                    var nameR = Ui.R(716 + DX, y, 136, rowH - 2);
+                    var nameR = Ui.R(716 + DX, y, 120, rowH - 2);
+                    LockIcon(y, L.Locked, hovG || allSel);
+                    var lockG = Ui.R(838 + DX, y + 4, 20, 20);
                     if (editId == "grp:" + L.GroupId) TextField(editId, nameR, L.Name, null);
                     else Ui.Text(nameR, L.Name, 12, L.Hidden ? Ui.Dim : Ui.Value, TextAnchor.MiddleLeft, true);
                     var eyeG = Ui.R(858 + DX, y + 4, 22, 20);
@@ -266,6 +270,7 @@ namespace DMNoteKeyViewer
                     {
                         if (e.button == 1) { CommitEditIfAny(); OpenGroupMenu(L.GroupId, new Rect(m.x + clipOrigin.x, m.y + clipOrigin.y, 1, 1)); }
                         else if (e.button == 0 && arrow.Contains(m)) { if (coll) collapsedGroups.Remove(L.GroupId); else collapsedGroups.Add(L.GroupId); }
+                        else if (e.button == 0 && lockG.Contains(m)) { CommitEditIfAny(); SetLocked(GroupEls(L.GroupId), !L.Locked); }
                         else if (e.button == 0 && eyeG.Contains(m) && (L.Hidden || hovG || allSel))
                         {
                             bool hide = !L.Hidden;
@@ -302,8 +307,10 @@ namespace DMNoteKeyViewer
                     var col = L.Hidden ? Ui.Hex("#5a5a5e") : Ui.Icon;
                     float ind = L.Indent ? 14 : 0;
                     Ui.IconAt(Ui.R(686 + DX + ind, y + 7.5f, 13, 13), icon, col);
-                    Ui.Text(Ui.R(708 + DX + ind, y, 140 - ind, rowH - 2), L.Name, 12, L.Hidden ? Ui.Dim : Ui.Value, TextAnchor.MiddleLeft, on);
+                    Ui.Text(Ui.R(708 + DX + ind, y, 128 - ind, rowH - 2), L.Name, 12, L.Hidden ? Ui.Dim : Ui.Value, TextAnchor.MiddleLeft, on);
                     // 눈: 숨긴 것은 늘, 나머지는 마우스를 올렸을 때
+                    LockIcon(y, L.Locked, hov || on);
+                    var lockR = Ui.R(838 + DX, y + 4, 20, 20);
                     var eye = Ui.R(858 + DX, y + 4, 22, 20);
                     if (L.Hidden || hov || on)
                     {
@@ -320,7 +327,8 @@ namespace DMNoteKeyViewer
                     }
                     if (inView && !layerDragging && e.type == EventType.MouseDown && e.button == 0 && r.Contains(m))
                     {
-                        if (eye.Contains(m) && (L.Hidden || hov || on))
+                        if (lockR.Contains(m)) { CommitEditIfAny(); SetLocked(new List<Dictionary<string, object>> { L.El }, !L.Locked); }
+                        else if (eye.Contains(m) && (L.Hidden || hov || on))
                         {
                             L.El["hidden"] = !L.Hidden;
                             if (!L.Hidden && selKind == L.Kind && selIndex == L.Index) selKind = -1;

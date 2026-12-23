@@ -67,6 +67,7 @@ namespace DMNoteKeyViewer.Core
                         { "hidden", J.Bool(n, "hidden", false) },
                         { "zIndex", Math.Round((float.IsNaN(lastZ) ? -1.0 : lastZ) + after * 0.001, 4) },
                     };
+                    if (J.Bool(n, "layerLocked", false)) e["layerLocked"] = true;
                     string nm = J.Str(n, "name");
                     if (!string.IsNullOrEmpty(nm)) e["layerName"] = nm;
                     var vals = J.Obj(n, "values");
@@ -147,6 +148,7 @@ namespace DMNoteKeyViewer.Core
                         { "rotation", (double)J.Num(e, "rotation", 0) },
                     };
                     n["hidden"] = J.Bool(e, "hidden", false);
+                    if (J.Bool(e, "layerLocked", false)) n["layerLocked"] = true; else n.Remove("layerLocked");
                     string nm = J.Str(e, "layerName");
                     if (!string.IsNullOrEmpty(nm)) n["name"] = nm; else n.Remove("name");
                     var vals = J.Obj(n, "values") ?? new Dictionary<string, object>();
