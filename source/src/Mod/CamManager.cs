@@ -106,6 +106,7 @@ namespace DMNoteKeyViewer
         public static Texture Get(CamRef r, bool editor)
         {
             if (r == null) return null;
+            if (r.Video) return Video(r);
             string dev = Resolve(r.Device);
             if (dev == null) return null;
             var c = Open(dev);
@@ -156,6 +157,7 @@ namespace DMNoteKeyViewer
         /// <summary>편집 창 자리 표시용: 이 캠의 상태 글.</summary>
         public static string Status(CamRef r)
         {
+            if (r != null && r.Video) return VideoManager.Status(r);
             if (DeviceNames().Length == 0) return "연결된 캠이 없어요";
             string dev = Resolve(r != null ? r.Device : null);
             if (dev == null) return "캠 없음";
@@ -187,6 +189,30 @@ namespace DMNoteKeyViewer
             }
         }
 
-        public static void StopAll() { Keep(null); }
+        public static void StopAll() { Keep(null); KeepVideos(null); }
+
+        // ── 영상 파일 (VideoManager) ── 영상 쪽에서 오류가 나도 키뷰어는 계속 그려지게 감싸요
+        static bool videoUsed, videoErr;
+
+        static Texture Video(CamRef r)
+        {
+            videoUsed = true;
+            try { return VideoManager.Get(r); }
+            catch (Exception e) { VideoFail(e); return null; }
+        }
+
+        static void VideoFail(Exception e) { if (!videoErr) { videoErr = true; Main.Log("영상 처리 오류: " + e); } }
+
+        public static void TickVideos()
+        {
+            if (!videoUsed) return;
+            try { VideoManager.Tick(); } catch (Exception e) { VideoFail(e); }
+        }
+
+        public static void KeepVideos(IList<CamRef> refs)
+        {
+            if (!videoUsed) return;
+            try { VideoManager.Keep(refs); } catch (Exception e) { VideoFail(e); }
+        }
     }
 }

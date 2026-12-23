@@ -54,7 +54,7 @@ namespace DMNoteKeyViewer
             float cT = J.Num(el, fy ? "cropBottom" : "cropTop", 0) / 100f, cB = J.Num(el, fy ? "cropTop" : "cropBottom", 0) / 100f;
             // 영상 전체를 그렸을 때의 크기 (요소 px). 그릴 때 비율을 지키며 꽉 채우니(cover) 같은 배율로 계산해요
             float fullW = d0w / Mathf.Max(0.05f, 1 - cL - cR), fullH = d0h / Mathf.Max(0.05f, 1 - cT - cB);
-            var vt = CamManager.Get(new CamRef { Device = J.Str(el, "device", "") ?? "" }, false);
+            var vt = CamManager.Get(CamRef.From(el), false);
             if (vt != null && vt.width > 16)
             {
                 float sc = Mathf.Max(d0w / (vt.width * Mathf.Max(0.05f, 1 - cL - cR)), d0h / (vt.height * Mathf.Max(0.05f, 1 - cT - cB)));

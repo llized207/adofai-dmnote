@@ -9,7 +9,29 @@ using System.Collections.Generic;
 namespace DMNoteKeyViewer.Core
 {
     /// <summary>캠 영상 자리표 (DrawCmd.Tex). Device "" = 기본 캠.</summary>
-    public sealed class CamRef { public string Device; }
+    public sealed class CamRef
+    {
+        public string Device;
+        /// <summary>영상 파일 요소 (media = "video"). 카메라 대신 Path 파일을 재생해요.</summary>
+        public bool Video;
+        public string Id, Path;
+        public bool Loop;
+        public float Volume, Speed;
+
+        public static bool IsVideo(object raw) { return J.Str(raw, "media") == "video"; }
+
+        public static CamRef From(object raw)
+        {
+            if (!IsVideo(raw)) return new CamRef { Device = J.Str(raw, "device", "") ?? "" };
+            return new CamRef
+            {
+                Device = "", Video = true, Id = J.Str(raw, "id", "") ?? "", Path = J.Str(raw, "videoPath", "") ?? "",
+                Loop = J.Bool(raw, "videoLoop", true),
+                Volume = Math.Max(0, Math.Min(1, J.Num(raw, "videoVolume", 0) / 100f)),
+                Speed = Math.Max(0.1f, Math.Min(4, J.Num(raw, "videoSpeed", 100) / 100f)),
+            };
+        }
+    }
 
     /// <summary>텍스처 올리기·이미지 디코드를 맡는 쪽 (Unity 또는 미리보기 도구).</summary>
     public interface IGfx
@@ -194,6 +216,8 @@ namespace DMNoteKeyViewer.Core
         readonly List<CamVis> cams = new List<CamVis>();
         /// <summary>이 장면이 쓰는 캠 장치 이름 ("" = 기본 캠).</summary>
         public readonly List<string> CamDevices = new List<string>();
+        /// <summary>이 장면이 쓰는 영상 파일들.</summary>
+        public readonly List<CamRef> Videos = new List<CamRef>();
 
         readonly List<Elem> elems = new List<Elem>();
         readonly List<SpriteVis> sprites = new List<SpriteVis>();
@@ -690,9 +714,9 @@ namespace DMNoteKeyViewer.Core
                     if (cv.CropL + cv.CropR > 0.95f) cv.CropR = 0.95f - cv.CropL;
                     if (cv.CropT + cv.CropB > 0.95f) cv.CropB = 0.95f - cv.CropT;
                     if (cv.W <= 0 || cv.H <= 0) continue;
-                    string dev = J.Str(raw, "device", "") ?? "";
-                    cv.Ref = new CamRef { Device = dev };
-                    if (!CamDevices.Contains(dev)) CamDevices.Add(dev);
+                    cv.Ref = CamRef.From(raw);
+                    if (cv.Ref.Video) Videos.Add(cv.Ref);
+                    else if (!CamDevices.Contains(cv.Ref.Device)) CamDevices.Add(cv.Ref.Device);
                     cams.Add(cv);
                     elems.Add(new Elem { Z = cv.Z, Kind = 3, Order = i, Cam = cv });
                 }

@@ -20,6 +20,12 @@ if [ ! -f lib/UnityEngine.dll ] || [ ! -f lib/UnityModManager.dll ] || [ ! -f li
 fi
 echo "참조: lib/ (게임 DLL)"
 [ -f lib/mscorlib.dll ] && REFS+=(-nostdlib)
+# 영상 재생 모듈이 lib/ 에 없으면 컴파일용 스텁으로 (실행 때는 게임 DLL)
+if [ ! -f lib/UnityEngine.VideoModule.dll ]; then
+  mkdir -p build/stubs
+  $CSC -nologo -target:library -out:build/stubs/UnityEngine.VideoModule.dll -r:lib/UnityEngine.CoreModule.dll -r:lib/netstandard.dll tools/stubs/VideoModule.cs
+  REFS+=("-r:build/stubs/UnityEngine.VideoModule.dll")
+fi
 for f in lib/*.dll; do REFS+=("-r:$f"); done
 
 cat > build/AssemblyInfo.cs <<EOF

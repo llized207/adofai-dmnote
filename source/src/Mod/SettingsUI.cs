@@ -307,7 +307,7 @@ namespace DMNoteKeyViewer
             s.TabId = "";
             Main.SaveSettings();
             ov.Unload(Loc.F("'{0}'을(를) 모드에서 뺐어요 (파일은 그대로 있어요)", name));
-            CamManager.Keep(null);
+            CamManager.StopAll();
         }
 
         static void DrawPresetTab(Settings s, Overlay ov)

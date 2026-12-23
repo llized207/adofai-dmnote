@@ -58,6 +58,11 @@ namespace DMNoteKeyViewer
             if (!string.IsNullOrEmpty(ln)) return ln;
             if (kind == 1) return StatsTracker.Label(J.Str(el, "statType", "kps"));
             if (kind == 2) return Loc.F("스프라이트 {0}", i + 1);
+            if (kind == 3 && CamRef.IsVideo(el))
+            {
+                string vf = VideoName(el);
+                return vf.Length > 0 ? vf : Loc.F("영상 {0}", i + 1);
+            }
             if (kind == 3) return Loc.F("캠 {0}", i + 1);
             if (kind == 4) return Loc.F("그래프 {0}", i + 1);
             if (kind == 5) return Loc.F("노브 {0}", i + 1);
@@ -441,7 +446,7 @@ namespace DMNoteKeyViewer
                     }
                 case 4: // 추가
                     {
-                        var opts = Opts("키 추가", "key", "KPS 칸 추가", "stat", "그래프 추가", "graph", "노브 추가", "knob", "커서 트래커 추가", "cursor", "스프라이트 추가 (이미지 고르기)", "sprite", "캠 추가", "cam");
+                        var opts = Opts("키 추가", "key", "KPS 칸 추가", "stat", "그래프 추가", "graph", "노브 추가", "knob", "커서 트래커 추가", "cursor", "스프라이트 추가 (이미지 고르기)", "sprite", "캠 추가", "cam", "영상 추가 (파일 고르기)", "video");
                         float h = (opts.Count * 28 + 8) * K, w = 230 * K;
                         float cx = viewX + canvasRect.width / 2 / Z, cy = viewY + (BarY - TitleH) * K / 2 / Z;
                         OpenDropdown(new Rect(r.x, r.y - h - 4 * K, w, h), opts, v =>
@@ -449,6 +454,7 @@ namespace DMNoteKeyViewer
                             if (v == "key") AddKey(cx, cy);
                             else if (v == "stat") AddStat(cx, cy);
                             else if (v == "cam") AddCam(cx, cy);
+                            else if (v == "video") AddVideo(cx, cy);
                             else if (v == "graph") AddGraph(cx, cy);
                             else if (v == "knob") AddKnob(cx, cy);
                             else if (v == "cursor") AddCursor(cx, cy);

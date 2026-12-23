@@ -1,0 +1,104 @@
+// ADOFAI KeyViewer (얼불춤 UMM 모드) - Copyright (C) 2026 라이즈 llized
+// SPDX-License-Identifier: GPL-3.0-only
+using System;
+using System.Collections.Generic;
+using System.IO;
+using DMNoteKeyViewer.Core;
+using UnityEngine;
+
+namespace DMNoteKeyViewer
+{
+    /// <summary>영상 파일 요소: 추가·파일 고르기·설정. 모양 설정은 캠과 같이 써요.</summary>
+    public sealed partial class EditorWindow
+    {
+        Dictionary<string, object> fitEl; // 영상이 열리면 비율을 맞출 요소
+        float fitUntil;
+
+        static string VideoName(Dictionary<string, object> el)
+        {
+            string p = J.Str(el, "videoPath", "") ?? "";
+            p = p.Substring(p.LastIndexOfAny(new[] { '/', '\\' }) + 1);
+            int dot = p.LastIndexOf('.');
+            return dot > 0 ? p.Substring(0, dot) : p;
+        }
+
+        static void FitToVideo(Dictionary<string, object> el, Texture tex)
+        {
+            float cw = 1 - (J.Num(el, "cropLeft", 0) + J.Num(el, "cropRight", 0)) / 100f;
+            float ch = 1 - (J.Num(el, "cropTop", 0) + J.Num(el, "cropBottom", 0)) / 100f;
+            float w = J.Num(el, "width", 320);
+            el["height"] = Round(Mathf.Max(1, w * (tex.height * ch) / Mathf.Max(1, tex.width * cw)));
+        }
+
+        void PickVideo(Action<string> done)
+        {
+            if (FilePicker.IsOpen) return;
+            FilePicker.OpenFor(null, Loc.T("영상") + " (*.mp4;*.webm;*.mov;*.m4v;*.avi;*.wmv)\0*.mp4;*.webm;*.mov;*.m4v;*.avi;*.wmv\0" + Loc.T("모든 파일") + " (*.*)\0*.*\0\0", Loc.T("영상 선택"), path =>
+            {
+                if (File.Exists(path)) done(path);
+            });
+        }
+
+        void AddVideo(float cx, float cy)
+        {
+            PickVideo(path =>
+            {
+                if (!IsOpen || ov == null || ov.CurrentPreset == null) return;
+                var list = EnsureArr("camPositions");
+                float w = 320, h = 180, maxZ = 0;
+                foreach (var L in Layers()) maxZ = Mathf.Max(maxZ, L.Z);
+                var el = new Dictionary<string, object>
+                {
+                    { "id", Guid.NewGuid().ToString() },
+                    { "dx", Round(cx - w / 2) }, { "dy", Round(cy - h / 2) }, { "width", (double)w }, { "height", (double)h },
+                    { "rotation", 0.0 }, { "hidden", false }, { "zIndex", (double)(maxZ + 1) },
+                    { "media", "video" }, { "videoPath", path }, { "videoLoop", true }, { "videoVolume", 0.0 }, { "videoSpeed", 100.0 },
+                    { "cropLeft", 0.0 }, { "cropRight", 0.0 }, { "cropTop", 0.0 }, { "cropBottom", 0.0 },
+                    { "flipX", false }, { "flipY", false },
+                };
+                list.Add(el);
+                fitEl = el; fitUntil = Time.unscaledTime + 15f;
+                SelectSingle(3, list.Count - 1);
+                panelOpen = true; layerPage = false;
+                Changed(false);
+                Toast("영상을 추가했어요");
+            });
+        }
+
+        /// <summary>새로 넣은 영상이 열리면 상자를 영상 비율에 맞춰요 (한 번).</summary>
+        void VideoTick()
+        {
+            if (fitEl == null) return;
+            var arr = ElemList(3);
+            if (Time.unscaledTime > fitUntil || arr == null || !arr.Contains(fitEl)) { fitEl = null; return; }
+            if (drag != DragMode.None) return;
+            var tex = CamManager.Get(CamRef.From(fitEl), true);
+            if (tex == null || tex.width <= 16) return;
+            FitToVideo(fitEl, tex);
+            fitEl = null;
+            Changed(false);
+        }
+
+        void BuildVideoRows(List<CardDef> cards, CardDef a, Dictionary<string, object> el)
+        {
+            a.Rows.Add(new Row
+            {
+                Kind = RK.Button, Label = "영상 파일", Suffix = "고르기",
+                Click = () =>
+                {
+                    int kind = selKind, index = selIndex;
+                    PickVideo(path =>
+                    {
+                        var t = El();
+                        if (t == null || selKind != kind || selIndex != index || !CamRef.IsVideo(t)) return;
+                        t["videoPath"] = path;
+                        Changed();
+                    });
+                },
+            });
+            a.Rows.Add(Tog("반복 재생", "videoLoop", true, el));
+            a.Rows.Add(Num("vvol", "소리 크기", "videoVolume", 0, "%", el, 0, 100));
+            a.Rows.Add(Num("vspd", "재생 속도", "videoSpeed", 100, "%", el, 10, 400));
+        }
+    }
+}

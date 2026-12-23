@@ -42,7 +42,7 @@ namespace DMNoteKeyViewer
                 else
                 {
                     opts.Add(new KeyValuePair<string, string>("복제", "dup"));
-                    opts.Add(new KeyValuePair<string, string>(el.Kind == 1 ? "칸 삭제" : el.Kind == 3 ? "캠 삭제" : el.Kind == 4 ? "그래프 삭제" : el.Kind == 5 ? "노브 삭제" : el.Kind == 6 ? "커서 트래커 삭제" : "스프라이트 삭제", "del"));
+                    opts.Add(new KeyValuePair<string, string>(el.Kind == 1 ? "칸 삭제" : el.Kind == 3 ? (CamRef.IsVideo(El()) ? "영상 삭제" : "캠 삭제") : el.Kind == 4 ? "그래프 삭제" : el.Kind == 5 ? "노브 삭제" : el.Kind == 6 ? "커서 트래커 삭제" : "스프라이트 삭제", "del"));
                 }
             }
             else
@@ -53,6 +53,7 @@ namespace DMNoteKeyViewer
                 opts.Add(new KeyValuePair<string, string>("노브 추가", "addknob"));
                 opts.Add(new KeyValuePair<string, string>("커서 트래커 추가", "addcursor"));
                 opts.Add(new KeyValuePair<string, string>("캠 추가", "addcam"));
+                opts.Add(new KeyValuePair<string, string>("영상 추가 (파일 고르기)", "addvideo"));
             }
             float h = (opts.Count * 28 + 8) * K;
             var r = new Rect(m.x + 2, m.y + 2, 150 * K, h);
@@ -80,6 +81,7 @@ namespace DMNoteKeyViewer
                 case "add": AddKey(rx, ry); break;
                 case "addstat": AddStat(rx, ry); break;
                 case "addcam": AddCam(rx, ry); break;
+                case "addvideo": AddVideo(rx, ry); break;
                 case "addgraph": AddGraph(rx, ry); break;
                 case "addknob": AddKnob(rx, ry); break;
                 case "addcursor": AddCursor(rx, ry); break;

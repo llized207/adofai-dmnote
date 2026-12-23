@@ -595,6 +595,7 @@ namespace DMNoteKeyViewer
             FontLib.Pump();
             InputBlock.Tick();
             CamManager.Tick(EditorWindow.IsOpen);
+            CamManager.TickVideos();
             // F9 = 편집 창 열기 (닫기는 편집 창이 받아요)
             if (!EditorWindow.IsOpen && !SettingsUI.CapturingKey && Time.frameCount - EditorWindow.ClosedFrame > 5 && Application.isFocused && Hotkey.Parse(settings.EditorKey).DownNow())
             {
@@ -716,6 +717,7 @@ namespace DMNoteKeyViewer
                         bakeCache.Prune(keep, loadedGfx);
                     }
                     CamManager.Keep(scene.CamDevices);
+                    CamManager.KeepVideos(scene.Videos);
                     SceneVersion++;
                     if (openEditorWhenReady) { openEditorWhenReady = false; EditorWindow.Open(); }
                     ApplyToggles();

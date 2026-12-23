@@ -508,6 +508,22 @@ namespace DMNoteKeyViewer.Core
             new[] { "채도", "Saturation", "饱和度", "彩度" },
             new[] { "색조", "Hue", "色相", "色相" },
             new[] { "불투명도", "Opacity", "不透明度", "不透明度" },
+            new[] { "영상", "Video", "视频", "動画" },
+            new[] { "영상 {0}", "Video {0}", "视频 {0}", "動画 {0}" },
+            new[] { "영상 추가 (파일 고르기)", "Add video (pick a file)", "添加视频（选择文件）", "動画を追加（ファイルを選択）" },
+            new[] { "영상 삭제", "Delete video", "删除视频", "動画を削除" },
+            new[] { "영상 선택", "Select video", "选择视频", "動画を選択" },
+            new[] { "영상을 추가했어요", "Video added", "已添加视频", "動画を追加しました" },
+            new[] { "영상이 아직 안 열렸어요", "The video isn't open yet", "视频尚未打开", "動画がまだ開かれていません" },
+            new[] { "영상 파일", "Video file", "视频文件", "動画ファイル" },
+            new[] { "고르기", "Pick", "选择", "選択" },
+            new[] { "반복 재생", "Loop", "循环播放", "ループ再生" },
+            new[] { "소리 크기", "Volume", "音量", "音量" },
+            new[] { "재생 속도", "Playback speed", "播放速度", "再生速度" },
+            new[] { "영상 파일을 찾을 수 없어요", "Video file not found", "找不到视频文件", "動画ファイルが見つかりません" },
+            new[] { "이 영상은 재생할 수 없어요\nmp4 (H.264) 로 바꿔 보세요", "This video can't be played\nTry converting it to mp4 (H.264)", "无法播放此视频\n请尝试转换为 mp4 (H.264)", "この動画は再生できません\nmp4（H.264）に変換してみてください" },
+            new[] { "영상 파일을 골라 주세요", "Pick a video file", "请选择视频文件", "動画ファイルを選んでください" },
+            new[] { "영상 여는 중…", "Opening video…", "正在打开视频…", "動画を開いています…" },
         };
     }
 }
