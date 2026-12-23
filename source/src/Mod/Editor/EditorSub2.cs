@@ -305,7 +305,7 @@ namespace DMNoteKeyViewer
             var read = tf();
             float half = (cw - 6) / 2;
             PillValue(Ui.R(x, ry, half, 26), "X", null, idp + "x", Fmt(J.Num(read, "x", 0)), v => { tf()["x"] = Round(Mathf.Clamp(v, -2000, 2000)); FillTf(tf()); Changed(); });
-            PillValue(Ui.R(x + half + 6, ry, half, 26), "Y", null, idp + "y", Fmt(J.Num(read, "y", 0)), v => { tf()["y"] = Round(Mathf.Clamp(v, -2000, 2000)); FillTf(tf()); Changed(); });
+            PillValue(Ui.R(x + half + 6, ry, half, 26), "Y", null, idp + "y", Fmt(Up(J.Num(read, "y", 0))), v => { tf()["y"] = Round(Mathf.Clamp(Up(v), -2000, 2000)); FillTf(tf()); Changed(); });
             ry += 32;
             PillValue(Ui.R(x, ry, half, 26), null, "angle", idp + "r", Fmt(J.Num(read, "rotation", 0)) + "°", v => { tf()["rotation"] = Round(Mathf.Clamp(v, -360, 360)); FillTf(tf()); Changed(); });
             PillValue(Ui.R(x + half + 6, ry, half, 26), null, "scale", idp + "s", Fmt(J.Num(read, "scale", 1) * 100) + "%", v => { tf()["scale"] = Math.Round(Mathf.Clamp(v / 100f, 0.1f, 10f), 3); FillTf(tf()); Changed(); });

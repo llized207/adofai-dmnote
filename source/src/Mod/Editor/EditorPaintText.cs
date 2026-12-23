@@ -229,10 +229,10 @@ namespace DMNoteKeyViewer
             // 위치 (고른 텍스트가 여러 개면 같이 옮겨져요)
             s = CurText;
             var qd = s.Quad();
-            float l = Mathf.Min(Mathf.Min(qd[0], qd[2]), Mathf.Min(qd[4], qd[6])), t = Mathf.Min(Mathf.Min(qd[1], qd[3]), Mathf.Min(qd[5], qd[7]));
+            float l = Mathf.Min(Mathf.Min(qd[0], qd[2]), Mathf.Min(qd[4], qd[6])), b = Mathf.Max(Mathf.Max(qd[1], qd[3]), Mathf.Max(qd[5], qd[7]));
             Ui.Text(Ui.R(x, y, 40, 24), "위치", 12, Ui.Label);
             PosField("paint_tx", "X", x + 40, y, 70, l, d => EditSh(q => q.Box(q.X + d, q.Y, 0, 0), "px"));
-            PosField("paint_ty", "Y", x + 118, y, 70, t, d => EditSh(q => q.Box(q.X, q.Y + d, 0, 0), "py"));
+            PosField("paint_ty", "Y", x + 118, y, 70, paint.H - b, d => EditSh(q => q.Box(q.X, q.Y - d, 0, 0), "py")); // 캔버스 왼쪽 아래가 0, 위가 플러스
             y += 32;
             if (s.Warped && PBtn(x, y, w, 24, "모양 되돌리기", false, free)) { EditSh(q => q.BendBy(null), "unbend"); paint.Seal(); }
         }

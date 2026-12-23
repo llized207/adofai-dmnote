@@ -619,7 +619,7 @@ namespace DMNoteKeyViewer
             float half = (cw - 6) / 2;
             string sfx = act ? "a" : "i";
             PillValue(Ui.R(x + 10, ry, half, 26), "X", null, "imx" + sfx, Fmt(TfGet(el, act, "offsetX", 0)), v => TfSet(el, act, "offsetX", Mathf.Clamp(v, -500, 500)));
-            PillValue(Ui.R(x + 16 + half, ry, half, 26), "Y", null, "imy" + sfx, Fmt(TfGet(el, act, "offsetY", 0)), v => TfSet(el, act, "offsetY", Mathf.Clamp(v, -500, 500)));
+            PillValue(Ui.R(x + 16 + half, ry, half, 26), "Y", null, "imy" + sfx, Fmt(Up(TfGet(el, act, "offsetY", 0))), v => TfSet(el, act, "offsetY", Mathf.Clamp(Up(v), -500, 500)));
             ry += 32;
             PillValue(Ui.R(x + 10, ry, half, 26), null, "angle", "imr" + sfx, Fmt(TfGet(el, act, "rotation", 0)) + "°", v => TfSet(el, act, "rotation", Mathf.Clamp(v, -360, 360)));
             PillValue(Ui.R(x + 16 + half, ry, half, 26), null, "scale", "ims" + sfx, Fmt(TfGet(el, act, "scale", 1) * 100) + "%", v => TfSet(el, act, "scale", Mathf.Clamp(v / 100f, 0.1f, 10f)));

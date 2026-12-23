@@ -400,7 +400,8 @@ namespace DMNoteKeyViewer
                 ov.RequestRebake();
             }
             if (PercentRow("posx", "가로 위치", "0% = 왼쪽 끝, 100% = 오른쪽 끝. 마이너스·100% 넘게 하면 화면 밖으로 더 밀어요", ref s.PosX, -1f, 2f)) Main.SavePlacement(s.PresetFile, ov.CurrentTab);
-            if (PercentRow("posy", "세로 위치", "0% = 위쪽 끝, 100% = 아래쪽 끝. 마이너스·100% 넘게 하면 화면 밖으로 더 밀어요", ref s.PosY, -1f, 2f)) Main.SavePlacement(s.PresetFile, ov.CurrentTab);
+            float up = 1 - s.PosY; // 보여 줄 때는 위가 플러스 (저장은 위에서부터)
+            if (PercentRow("posy", "세로 위치", "0% = 아래쪽 끝, 100% = 위쪽 끝. 마이너스·100% 넘게 하면 화면 밖으로 더 밀어요", ref up, -1f, 2f)) { s.PosY = 1 - up; Main.SavePlacement(s.PresetFile, ov.CurrentTab); }
             GUILayout.EndVertical();
 
             // 같이 보기: 두 번째 탭 (손·발 등)
@@ -426,10 +427,10 @@ namespace DMNoteKeyViewer
                 if (!string.IsNullOrEmpty(s.SecondTab) && s.SecondTab != ov.CurrentTab)
                 {
                     var pl = Main.GetPlacement(s.PresetFile, s.SecondTab);
-                    float sz = pl.Size, px = pl.PosX, py = pl.PosY;
+                    float sz = pl.Size, px = pl.PosX, py = 1 - pl.PosY;
                     if (PercentRow("size2", "같이 보기 크기", "두 번째 탭의 크기예요.", ref sz, 0.25f, 3f)) { pl.Size = sz; Main.SaveSettings(); secondRebakeAt = Time.realtimeSinceStartup + 0.4f; }
                     if (PercentRow("posx2", "같이 보기 가로 위치", "0% = 왼쪽 끝, 100% = 오른쪽 끝", ref px, -1f, 2f)) { pl.PosX = px; Main.SaveSettings(); }
-                    if (PercentRow("posy2", "같이 보기 세로 위치", "0% = 위쪽 끝, 100% = 아래쪽 끝", ref py, -1f, 2f)) { pl.PosY = py; Main.SaveSettings(); }
+                    if (PercentRow("posy2", "같이 보기 세로 위치", "0% = 아래쪽 끝, 100% = 위쪽 끝", ref py, -1f, 2f)) { pl.PosY = 1 - py; Main.SaveSettings(); }
                 }
             }
             if (secondRebakeAt > 0 && Time.realtimeSinceStartup >= secondRebakeAt) { secondRebakeAt = -1; ov.StartSecond(); }

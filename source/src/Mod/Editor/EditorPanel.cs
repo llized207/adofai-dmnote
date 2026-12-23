@@ -767,7 +767,7 @@ namespace DMNoteKeyViewer
                         Ui.Text(Ui.R(right - 113, y + 5, 12, 22), a, 11, Ui.Dim);
                         Ui.Text(Ui.R(right - 51, y + 5, 12, 22), b, 11, Ui.Dim);
                         ValueField(row.Id + "1", Ui.R(right - 102, y + 5, 40, 22), FmtM(row.GetN()), row.SetN, false);
-                        ValueField(row.Id + "2", Ui.R(right - 40, y + 5, 40, 22), FmtM(row.GetN2()), row.SetN2, false);
+                        ValueField(row.Id + "2", Ui.R(right - 40, y + 5, 40, 22), row.Suffix == "WH" ? FmtM(row.GetN2()) : FmtM(Up(row.GetN2())), row.Suffix == "WH" ? row.SetN2 : v => row.SetN2(Up(v)), false);
                         break;
                     }
                 case RK.Dropdown:
@@ -934,6 +934,11 @@ namespace DMNoteKeyViewer
             checker.wrapMode = TextureWrapMode.Repeat;
             checker.Apply(false, true);
         }
+
+        /// <summary>
+        /// 화면에 보여 주는 Y는 위가 플러스. 저장은 DM Note처럼 아래가 플러스라서 보여 줄 때와 적을 때만 뒤집어요.
+        /// </summary>
+        static float Up(float v) { return v == 0 ? 0 : -v; }
 
         // ── 숫자·글자 입력 ──
         void ValueField(string id, Rect r, string shown, Action<float> set, bool drawBox)

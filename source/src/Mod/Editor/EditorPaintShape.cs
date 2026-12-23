@@ -405,16 +405,16 @@ namespace DMNoteKeyViewer
                 s = paint.Cur.Shape;
                 if (s.ShadowA <= 0) return;
                 float hw = w / 2 - 7, x2 = x + w / 2 + 7, y2 = y;
-                float a = Mathf.Round(s.ShadowA * 100), b = s.ShadowBlur, dx = s.ShadowX, dy = s.ShadowY, a0 = a;
+                float a = Mathf.Round(s.ShadowA * 100), b = s.ShadowBlur, dx = s.ShadowX, dy = Up(s.ShadowY), a0 = a;
                 PSlide(e, "sb", "흐림", x, ref y, hw, ref b, 0, 100, true, "px", true);
                 PSlide(e, "sa", "불투명도", x2, ref y2, hw, ref a, 1, 100, true, "%", true);
                 y2 = y;
                 PSlide(e, "sx", "가로 위치", x, ref y, hw, ref dx, -100, 100, true, "", true);
                 PSlide(e, "sy", "세로 위치", x2, ref y2, hw, ref dy, -100, 100, true, "", true);
-                if (a != a0 || b != s.ShadowBlur || dx != s.ShadowX || dy != s.ShadowY)
+                if (a != a0 || b != s.ShadowBlur || dx != s.ShadowX || dy != Up(s.ShadowY))
                 {
                     float na = a != a0 ? a / 100f : s.ShadowA;
-                    EditSh(q => q.Shade(na, b, Mathf.RoundToInt(dx), Mathf.RoundToInt(dy)), "sh" + pSlider);
+                    EditSh(q => q.Shade(na, b, Mathf.RoundToInt(dx), Mathf.RoundToInt(Up(dy))), "sh" + pSlider);
                 }
             }
             if (s != null)
