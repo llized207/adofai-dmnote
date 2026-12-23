@@ -620,6 +620,7 @@ namespace DMNoteKeyViewer.Core
             new[] { "외각선", "Outline", "描边", "枠線" },
             new[] { "속 비우기", "No fill", "无填充", "塗りなし" },
             new[] { "도형을 먼저 골라 주세요", "Select a shape first", "请先选择形状", "先に図形を選んでください" },
+            new[] { "비어 있는 곳이에요. 색이 있는 곳을 눌러 주세요", "Nothing here. Click a spot that has color", "这里是空的，请点击有颜色的地方", "何もない所です。色のある所をクリックしてください" },
         };
     }
 }

@@ -227,6 +227,58 @@ namespace DMNoteKeyViewer
         {
             if (ptool != PT.Pick) pickBack = ptool == PT.Shape ? PT.Shape : PT.Pen;
             ptool = PT.Pick;
+            // Windows에서는 화면 아무 데서나. 안 되면 그림 안에서만
+            if (!ScreenPicker.Start()) return;
+            paintPicking = true;
+            Toast("화면 아무 곳이나 클릭하면 그 색을 가져와요 (오른쪽 클릭·Esc 취소)");
+        }
+
+        bool paintPicking; float pickEnd = -1;
+
+        void PollPaintPicker(Event e, Rect view)
+        {
+            if (!paintPicking) return;
+            Color32 c; bool ok;
+            if (!ScreenPicker.Poll(out c, out ok))
+            {
+                if (ScreenPicker.Active) return;
+                ok = false; // 훅이 그냥 끝난 경우
+            }
+            paintPicking = false;
+            pickEnd = Time.unscaledTime;
+            if (!ok) { if (ptool == PT.Pick) ptool = pickBack; return; }
+            // 그림 위를 눌렀으면 화면 색 대신 그림의 정확한 색
+            Color32 exact;
+            if (view.Contains(e.mousePosition) && FlatAt(PToImg(e.mousePosition), out exact) && exact.a == 255) c = exact;
+            c.a = 255;
+            Picked(c);
+            Toast(Loc.F("#{0:X2}{1:X2}{2:X2} 색을 가져왔어요", c.r, c.g, c.b));
+        }
+
+        void StopPaintPicker()
+        {
+            if (paintPicking) { ScreenPicker.Cancel(); paintPicking = false; pickEnd = Time.unscaledTime; }
+            if (ptool == PT.Pick) ptool = pickBack;
+        }
+
+        bool FlatAt(Vector2 q, out Color32 c)
+        {
+            c = default(Color32);
+            int x = Mathf.FloorToInt(q.x), y = Mathf.FloorToInt(q.y);
+            if (x < 0 || y < 0 || x >= paint.W || y >= paint.H) return false;
+            if (paint.Compose()) paintUp = true;
+            int i = (y * paint.W + x) * 4;
+            c = new Color32(paint.Flat[i], paint.Flat[i + 1], paint.Flat[i + 2], paint.Flat[i + 3]);
+            return c.a > 0;
+        }
+
+        /// <summary>커서 옆에 지금 가리키는 색.</summary>
+        void PickPreview(Event e)
+        {
+            Color32 c;
+            if (!paintPicking || e.type != EventType.Repaint || !ScreenPicker.Live(out c)) return;
+            var m = e.mousePosition;
+            Ui.Box(new Rect(m.x + 18 * K, m.y + 18 * K, 34 * K, 34 * K), c, 8, Color.white, 2);
         }
 
         void Picked(Color32 c)

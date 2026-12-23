@@ -180,6 +180,7 @@ namespace DMNoteKeyViewer
 
         void ClosePaint()
         {
+            if (paintPicking) StopPaintPicker();
             paint = null; paintEl = null; cutPts = null; pDrag = 0; pAsk = false;
             if (paintTex != null) { Destroy(paintTex); paintTex = null; }
         }
@@ -267,6 +268,7 @@ namespace DMNoteKeyViewer
                 pz = Mathf.Min((view.width - 24 * K) / paint.W, (view.height - 24 * K) / paint.H);
                 pz = Mathf.Min(pz, 8 * K); pvx = paint.W / 2f; pvy = paint.H / 2f; pFit = false;
             }
+            PollPaintPicker(e, view);
             if (pAsk) { Ui.Blocked = true; layMenu = null; }
             else if (layMenu != null)
             {
@@ -302,7 +304,7 @@ namespace DMNoteKeyViewer
 
             // 아래: 도움말
             string tip = ptool == PT.Cut ? (cutPts == null ? (cutShape == "lasso" ? "원하는 모양을 따라 그려 주세요" : "끌어서 모양을 그려 주세요 (Shift: 가로세로 같게)") : "안쪽을 끌면 옮겨져요. 오른쪽에서 남길지 지울지 골라 주세요")
-                : ptool == PT.Move ? "끌면 고른 레이어가 옮겨져요" : ptool == PT.Shape ? "끌면 도형이 생겨요 · Ctrl+모서리 클릭: 그 모서리만 라운딩 · Shift: 가로세로 같게" : ptool == PT.Mosaic ? "칠한 곳만 픽셀로 바뀌어요 · 강도가 셀수록 픽셀이 커져요 · [ ]: 굵기" : ptool == PT.Blur ? "칠한 곳만 흐려져요 · 다시 칠하면 더 흐려져요 · [ ]: 굵기" : ptool == PT.Restore ? "지운 곳을 원래대로 되살려요" : ptool == PT.Pick ? "그림에서 색을 눌러 뽑아요" : "휠: 확대 · 오른쪽 버튼 끌기: 옮겨 보기 · [ ]: 굵기";
+                : ptool == PT.Move ? "끌면 고른 레이어가 옮겨져요" : ptool == PT.Shape ? "끌면 도형이 생겨요 · Ctrl+모서리 클릭: 그 모서리만 라운딩 · Shift: 가로세로 같게" : ptool == PT.Mosaic ? "칠한 곳만 픽셀로 바뀌어요 · 강도가 셀수록 픽셀이 커져요 · [ ]: 굵기" : ptool == PT.Blur ? "칠한 곳만 흐려져요 · 다시 칠하면 더 흐려져요 · [ ]: 굵기" : ptool == PT.Restore ? "지운 곳을 원래대로 되살려요" : ptool == PT.Pick ? (paintPicking ? "화면 아무 곳이나 클릭하면 그 색을 가져와요 (오른쪽 클릭·Esc 취소)" : "그림에서 색을 눌러 뽑아요") : "휠: 확대 · 오른쪽 버튼 끌기: 옮겨 보기 · [ ]: 굵기";
             Ui.Text(Ui.R(88, WH - 30, WW - 400 - LayW, 29), tip, 11, Ui.Dim);
             Ui.Text(Ui.R(WW - 330 - LayW, WH - 30, 108, 29), paint.W + "×" + paint.H + " · " + Mathf.RoundToInt(pz * 100) + "%", 11, Ui.Dim, TextAnchor.MiddleRight);
 
@@ -310,6 +312,7 @@ namespace DMNoteKeyViewer
             PaintLayerPanel(e);
             if (layMenu != null) { Ui.Blocked = false; LayerMenu(e); }
             if (pAsk) { Ui.Blocked = false; DrawPaintAsk(e); }
+            PickPreview(e);
         }
 
         bool PBtn(float x, float y, float w, float h, string text, bool accent, bool on)
@@ -451,12 +454,12 @@ namespace DMNoteKeyViewer
                 }
             if (tight)
             {
-                if (PBtn(x + 48, y + 20, w - 48, 20, "스포이트", false, true)) UsePicker();
+                if (PBtn(x + 48, y + 20, w - 48, 20, "스포이트", ptool == PT.Pick, true)) UsePicker();
                 y += 48;
                 return;
             }
             y += 48;
-            if (PBtn(x, y, w, 26, "스포이트", false, true)) UsePicker();
+            if (PBtn(x, y, w, 26, "스포이트", ptool == PT.Pick, true)) UsePicker();
             y += 34;
         }
 
@@ -629,7 +632,8 @@ namespace DMNoteKeyViewer
             bool ctrl = e.control || e.command;
             if (e.keyCode == KeyCode.Escape || Hotkey.Parse(settings.EditorKey).Matches(e))
             {
-                if (pDrag == 1) { int was = paint.Cur.Doc.Pushes; paint.End(); if (paint.Cur.Doc.Pushes != was) paint.Undo(); pDrag = 0; }
+                if (ptool == PT.Pick || Time.unscaledTime - pickEnd < 0.4f) StopPaintPicker(); // 스포이트만 끝내요
+                else if (pDrag == 1) { int was = paint.Cur.Doc.Pushes; paint.End(); if (paint.Cur.Doc.Pushes != was) paint.Undo(); pDrag = 0; }
                 else if (pDrag == 7) { paint.EndMove(false); pDrag = 0; }
                 else if (pDrag >= 8) ShapeCancel();
                 else if (cutPts != null) { cutPts = null; pDrag = 0; }
@@ -701,13 +705,9 @@ namespace DMNoteKeyViewer
                 if (e.button != 0) pDrag = 2;
                 else if (ptool == PT.Pick || (e.alt && (ptool == PT.Pen || ptool == PT.Shape)))
                 {
-                    int ix = Mathf.FloorToInt(q.x), iy = Mathf.FloorToInt(q.y);
-                    if (ix >= 0 && iy >= 0 && ix < paint.W && iy < paint.H)
-                    {
-                        int i = (iy * paint.W + ix) * 4;
-                        paint.Compose(); paintUp = true;
-                        if (paint.Flat[i + 3] > 0) Picked(new Color32(paint.Flat[i], paint.Flat[i + 1], paint.Flat[i + 2], 255));
-                    }
+                    Color32 fc;
+                    if (FlatAt(q, out fc)) { fc.a = 255; Picked(fc); }
+                    else Toast("비어 있는 곳이에요. 색이 있는 곳을 눌러 주세요");
                 }
                 else if (ptool == PT.Cut)
                 {
