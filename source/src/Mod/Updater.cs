@@ -365,6 +365,8 @@ namespace DMNoteKeyViewer
             return false;
         }
 
+        static bool restarting;
+
         /// <summary>재시작 도우미. 큰따옴표를 쓰면 안 돼요 (명령줄에 큰따옴표로 감싸 넘겨요).</summary>
         const string RestartScript =
             "$ErrorActionPreference = 'SilentlyContinue'; " +
@@ -376,10 +378,12 @@ namespace DMNoteKeyViewer
             "if ($p) { if (-not $p.WaitForExit(20000)) { Say 'force stop'; Stop-Process -Id $id -Force; $p.WaitForExit(5000) | Out-Null } }; " +
             "Start-Sleep -Milliseconds 1000; $from = Get-Date; $ok = $false; " +
             "if ($exe) { " +
+                "$name = [IO.Path]::GetFileNameWithoutExtension($exe); $ok = [bool](Get-Process -Name $name); " +
+                "if ($ok) { Say 'already running' } else { " +
                 "$o = @{ FilePath = $exe; WorkingDirectory = (Split-Path -Parent $exe) }; if ($a) { $o.ArgumentList = $a }; " +
-                "Start-Process @o; $name = [IO.Path]::GetFileNameWithoutExtension($exe); " +
+                "Start-Process @o; " +
                 "for ($i = 0; $i -lt 8; $i++) { Start-Sleep -Seconds 1; $ok = [bool](Get-Process -Name $name) }; " +
-                "Say ('direct start: ' + $ok + ', steam id: ' + [bool]$env:SteamAppId) }; " +
+                "Say ('direct start: ' + $ok + ', steam id: ' + [bool]$env:SteamAppId) } }; " +
             "if (-not $ok) { Say 'start with Steam'; Start-Process 'steam://rungameid/977950' }; " +
             "for ($i = 0; $i -lt 60; $i++) { $f = Get-Item -LiteralPath $umm; if ($f -and $f.LastWriteTime -gt $from) { break }; Start-Sleep -Seconds 1 }; " +
             "Say ('UMM started: ' + ($i -lt 60))";
@@ -410,6 +414,9 @@ namespace DMNoteKeyViewer
         /// </summary>
         public static void Restart()
         {
+            // 여러 번 눌러도 도우미는 하나만 (둘이면 게임이 동시에 두 개 켜져서, 한쪽은 모드 파일을 반쯤 복사된 채로 읽어요)
+            if (restarting) return;
+            restarting = true;
             try
             {
                 var me = Process.GetCurrentProcess();
@@ -435,6 +442,7 @@ namespace DMNoteKeyViewer
             {
                 // 다시 켜 줄 도우미가 없으면 끄지 않아요
                 Main.Log("Restart helper failed: " + e.Message);
+                restarting = false;
                 message = Loc.T("자동으로 다시 켤 수 없어요. 게임을 직접 껐다 켜 주세요");
                 return;
             }
@@ -453,6 +461,7 @@ namespace DMNoteKeyViewer
 
         public static void DrawToast()
         {
+            if (restarting) return;
             bool avail = state == State.Available || state == State.Downloading;
             if (state != State.Ready && !avail) { toastUntil = -1; return; }
             if (toastUntil < 0) toastUntil = InputHook.Now + 15.0;
