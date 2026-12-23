@@ -268,7 +268,7 @@ namespace DMNoteKeyViewer
                 pz = Mathf.Min(pz, 8 * K); pvx = paint.W / 2f; pvy = paint.H / 2f; pFit = false;
             }
             if (pAsk) Ui.Blocked = true;
-            else { PaintKeys(e); if (paint == null) return; PaintInput(e, view); }
+            else { if (!SidesEditing(e)) PaintKeys(e); if (paint == null) return; PaintInput(e, view); }
 
             // 그림
             Ui.Fill(view, Ui.Hex("#141416"));

@@ -5,38 +5,65 @@ using System.Collections.Generic;
 
 namespace DMNoteKeyViewer.Core
 {
-    /// <summary>그림판 도형: 네모·세모·별 + 모서리마다 라운딩. 값은 안 바뀌고, 고칠 때마다 새로 만들어요.</summary>
+    /// <summary>그림판 도형: 네모·세모·별·다각형·N각별 + 모서리마다 라운딩. 값은 안 바뀌고, 고칠 때마다 새로 만들어요.</summary>
     public sealed class PaintShape
     {
-        public readonly string Kind;          // rect, triangle, star
+        public readonly string Kind;          // rect, triangle, star, poly (5각형부터)
+        public readonly int N;                // 각의 수 (별은 뾰족한 끝의 수)
+        public const int MinN = 3, MaxN = 50;
         public readonly float X, Y, W, H;
         public readonly float[] Round;        // 모서리마다 0~1 (1 = 옆 모서리와의 가운데까지)
         public readonly byte R, G, B;
 
-        public PaintShape(string kind, float x, float y, float w, float h, float[] round, byte r, byte g, byte b)
+        public PaintShape(string kind, float x, float y, float w, float h, float[] round, byte r, byte g, byte b, int n = 0)
         {
-            Kind = kind == "triangle" || kind == "star" ? kind : "rect";
+            Kind = kind == "triangle" || kind == "star" || kind == "poly" ? kind : "rect";
+            N = n <= 0 ? 5 : Math.Max(MinN, Math.Min(MaxN, n));
+            if (Kind == "poly" && N < 5) Kind = N == 3 ? "triangle" : "rect";
+            if (Kind == "triangle") N = 3; else if (Kind == "rect") N = 4;
             X = x; Y = y; W = Math.Max(1, w); H = Math.Max(1, h); R = r; G = g; B = b;
-            Round = new float[Count(Kind)];
+            Round = new float[Kind == "star" ? N * 2 : N];
             if (round != null) for (int i = 0; i < Round.Length && i < round.Length; i++) Round[i] = Math.Max(0, Math.Min(1, round[i]));
         }
 
-        public static int Count(string kind) { return kind == "triangle" ? 3 : kind == "star" ? 10 : 4; }
+        /// <summary>각의 수 바꾸기. 별은 N각별, 나머지는 N각형. 라운딩은 모두 같았으면 그대로, 따로 줬으면 0부터.</summary>
+        public PaintShape Sides(int n)
+        {
+            float v = Round[0];
+            foreach (var q in Round) if (q != v) { v = 0; break; }
+            return new PaintShape(Kind == "star" ? "star" : "poly", X, Y, W, H, null, R, G, B, n).Rounded(v, null);
+        }
 
-        public PaintShape Box(float x, float y, float w, float h) { return new PaintShape(Kind, x, y, w, h, Round, R, G, B); }
-        public PaintShape Color(byte r, byte g, byte b) { return new PaintShape(Kind, X, Y, W, H, Round, r, g, b); }
+        List<float> Raw()
+        {
+            if (Kind != "poly" && (Kind != "star" || N == 5)) return PaintDoc.Shape(Kind, X, Y, W, H);
+            // 상자에 꽉 차는 원 위에 (상자가 정사각형이면 정다각형). 별·홀수는 뾰족한 쪽이, 짝수 다각형은 평평한 쪽이 위
+            var p = new List<float>();
+            bool star = Kind == "star";
+            double dip = N == 3 ? 0.3 : N == 4 ? 0.38 : 0.5;
+            int c = star ? N * 2 : N;
+            for (int i = 0; i < c; i++)
+            {
+                double a = Math.PI * 2 * i / c - Math.PI / 2 + (!star && N % 2 == 0 ? Math.PI / N : 0), r = star && i % 2 == 1 ? dip : 1;
+                p.Add((float)(X + W * (0.5 + 0.5 * r * Math.Cos(a)))); p.Add((float)(Y + H * (0.5 + 0.5 * r * Math.Sin(a))));
+            }
+            return p;
+        }
+
+        public PaintShape Box(float x, float y, float w, float h) { return new PaintShape(Kind, x, y, w, h, Round, R, G, B, N); }
+        public PaintShape Color(byte r, byte g, byte b) { return new PaintShape(Kind, X, Y, W, H, Round, r, g, b, N); }
         /// <summary>고른 모서리만 (비었으면 전부) 라운딩.</summary>
         public PaintShape Rounded(float v, ICollection<int> only)
         {
             var q = (float[])Round.Clone();
             for (int i = 0; i < q.Length; i++) if (only == null || only.Count == 0 || only.Contains(i)) q[i] = v;
-            return new PaintShape(Kind, X, Y, W, H, q, R, G, B);
+            return new PaintShape(Kind, X, Y, W, H, q, R, G, B, N);
         }
 
         /// <summary>모양의 점들. mids를 주면 모서리마다 (꼭짓점 x,y, 보이는 모서리 가운데 x,y)도 담아요.</summary>
         public List<float> Points(List<float> mids = null)
         {
-            var p = PaintDoc.Shape(Kind, X, Y, W, H);
+            var p = Raw();
             var o = new List<float>();
             int n = p.Count / 2;
             for (int i = 0; i < n; i++)

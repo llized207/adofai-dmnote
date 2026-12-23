@@ -612,6 +612,9 @@ namespace DMNoteKeyViewer.Core
             new[] { "끌면 도형이 생겨요 · Ctrl+모서리 클릭: 그 모서리만 라운딩 · Shift: 가로세로 같게", "Drag to add a shape · Ctrl+click a corner: round only that corner · Shift: keep square", "拖动添加形状 · Ctrl+点击角：只圆该角 · Shift：等宽高", "ドラッグで図形を追加 · Ctrl+角をクリック: その角だけ角丸 · Shift: 縦横を同じに" },
             new[] { "도형이 그림으로 바뀌었어요. 도형으로 되돌리려면 Ctrl+Z", "The shape became a drawing. Press Ctrl+Z to get the shape back", "形状已变为图画。按 Ctrl+Z 可恢复为形状", "図形が絵に変わりました。Ctrl+Z で図形に戻せます" },
             new[] { "레이어가 가득 찼어요. 레이어를 합치거나 지워 주세요", "No more layers. Merge or delete a layer", "图层已满，请合并或删除图层", "レイヤーがいっぱいです。結合するか削除してください" },
+            new[] { "다각형", "Polygon", "多边形", "多角形" },
+            new[] { "몇 각형", "Sides", "边数", "角の数" },
+            new[] { "몇 각 별", "Star points", "星角数", "星の角数" },
         };
     }
 }

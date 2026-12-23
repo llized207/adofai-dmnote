@@ -10,7 +10,10 @@ namespace DMNoteKeyViewer
     /// <summary>그림판의 도형 도구. 도형 하나가 레이어 하나라서 나중에도 색·크기·라운딩을 고칠 수 있어요.</summary>
     public sealed partial class EditorWindow
     {
-        static readonly string[] ShapeKinds = { "rect", "triangle", "star" }, ShapeNames = { "네모", "세모", "별" };
+        static readonly string[] ShapeKinds = { "rect", "triangle", "star", "poly" }, ShapeNames = { "네모", "세모", "별", "다각형" };
+        static int starN = 5, polyN = 5;
+        const string SidesId = "paint_sides";
+        Rect sidesRect;
         static string shapeKind = "rect";
         readonly HashSet<int> corners = new HashSet<int>(); // Ctrl+클릭으로 고른 모서리 (비었으면 전부)
         PaintLayer cornerOf;
@@ -29,7 +32,7 @@ namespace DMNoteKeyViewer
             var rd = new float[rl != null ? rl.Count : 0];
             for (int i = 0; i < rd.Length; i++) rd[i] = Convert.ToSingle(rl[i]);
             return new PaintShape(J.Str(o, "kind"), J.Num(o, "x", 0), J.Num(o, "y", 0), J.Num(o, "width", 1), J.Num(o, "height", 1), rd,
-                (byte)Mathf.RoundToInt(c.R * 255), (byte)Mathf.RoundToInt(c.G * 255), (byte)Mathf.RoundToInt(c.B * 255));
+                (byte)Mathf.RoundToInt(c.R * 255), (byte)Mathf.RoundToInt(c.G * 255), (byte)Mathf.RoundToInt(c.B * 255), (int)J.Num(o, "sides", 0));
         }
 
         static Dictionary<string, object> WriteShape(PaintShape s)
@@ -38,7 +41,7 @@ namespace DMNoteKeyViewer
             foreach (var v in s.Round) rd.Add(Math.Round(v, 3));
             return new Dictionary<string, object>
             {
-                { "kind", s.Kind }, { "x", (double)s.X }, { "y", (double)s.Y }, { "width", (double)s.W }, { "height", (double)s.H },
+                { "kind", s.Kind }, { "sides", (double)s.N }, { "x", (double)s.X }, { "y", (double)s.Y }, { "width", (double)s.W }, { "height", (double)s.H },
                 { "round", rd }, { "color", "#" + s.R.ToString("x2") + s.G.ToString("x2") + s.B.ToString("x2") },
             };
         }
@@ -67,7 +70,7 @@ namespace DMNoteKeyViewer
         PaintShape NewShape(string kind, float x, float y, float w, float h)
         {
             var c = PenColor;
-            return new PaintShape(kind, x, y, w, h, null, c.r, c.g, c.b);
+            return new PaintShape(kind, x, y, w, h, null, c.r, c.g, c.b, kind == "star" ? starN : polyN);
         }
 
         bool AddShape(PaintShape s)
@@ -81,11 +84,9 @@ namespace DMNoteKeyViewer
         // ── 오른쪽 칸 ──
         void ShapePanel(Event e, float x, float y, float w)
         {
-            Ui.Text(Ui.R(x, y, w, 18), "도형 넣기", 12, Ui.Label, TextAnchor.MiddleLeft, true);
-            y += 22;
-            for (int i = 0; i < 3; i++)
+            for (int i = 0; i < 4; i++)
             {
-                var r = Ui.R(x + i * 64, y, 60, 28);
+                var r = Ui.R(x + i * 48, y, 44, 28);
                 bool on = shapeKind == ShapeKinds[i];
                 Ui.Box(r, on ? Ui.TabSel : !Ui.Blocked && Ui.Hover(r) ? Ui.PillHover : Ui.Pill, 6, on ? Ui.Accent : (Color?)null, on ? 1 : 0);
                 Ui.Text(r, ShapeNames[i], 12, on ? Ui.Value : Ui.Label, TextAnchor.MiddleCenter, on);
@@ -103,6 +104,7 @@ namespace DMNoteKeyViewer
 
             var s = paint.Cur.Visible ? paint.Cur.Shape : null;
             if (cornerOf != paint.Cur || s == null) { corners.Clear(); cornerOf = paint.Cur; }
+            if (s != null || shapeKind == "star" || shapeKind == "poly") { SidesRow(x, y, w, s); y += 32; s = s != null ? paint.Cur.Shape : null; }
             if (s != null)
             {
                 float v = 0;
@@ -126,6 +128,49 @@ namespace DMNoteKeyViewer
                 if (c.r != s.R || c.g != s.G || c.b != s.B) paint.EditShape(s.Color(c.r, c.g, c.b), "color");
                 if (pDrag != 5) paint.Seal(); // 최근 색을 누른 것
             }
+        }
+
+        /// <summary>각의 수: 숫자를 적거나 -/+. 적는 동안 바로 바뀌어요.</summary>
+        void SidesRow(float x, float y, float w, PaintShape s)
+        {
+            int n = s != null ? s.N : shapeKind == "star" ? starN : polyN;
+            bool star = s != null ? s.Kind == "star" : shapeKind == "star";
+            Ui.Text(Ui.R(x, y, 70, 24), star ? "몇 각 별" : "몇 각형", 12, Ui.Label);
+            if (PBtn(x + w - 112, y, 26, 24, "-", false, n > PaintShape.MinN && !paint.Busy)) { CommitEditIfAny(); SetSides(s, n - 1); paint.Seal(); return; }
+            if (PBtn(x + w - 26, y, 26, 24, "+", false, n < PaintShape.MaxN && !paint.Busy)) { CommitEditIfAny(); SetSides(s, n + 1); paint.Seal(); return; }
+            sidesRect = Ui.R(x + w - 82, y, 52, 24);
+            bool on = editId == SidesId;
+            Ui.Box(sidesRect, Ui.Pill, 6, on ? Ui.Accent : (Color?)null, on ? 1 : 0);
+            bool was = on;
+            TextField(SidesId, sidesRect, n.ToString(), null);
+            if (editId != SidesId) return;
+            if (!was) editBuf = ""; // 새로 적기 (비워 두면 그대로)
+            int v;
+            if (int.TryParse(editBuf, out v) && v >= PaintShape.MinN && v <= PaintShape.MaxN && v != n) SetSides(s, v);
+        }
+
+        void SetSides(PaintShape s, int n)
+        {
+            if (s == null) { if (shapeKind == "star") starN = n; else polyN = Mathf.Max(5, n); return; }
+            if (!ReferenceEquals(paint.Cur.Shape, s) || paint.Busy) return;
+            corners.Clear();
+            if (s.Kind == "star") starN = n; else if (n >= 5) polyN = n;
+            paint.EditShape(s.Sides(n), "sides");
+        }
+
+        /// <summary>숫자를 적는 중이면 글자 키는 칸으로 보내고, 다른 곳을 누르면 끝내요.</summary>
+        bool SidesEditing(Event e)
+        {
+            if (editId != SidesId) return false;
+            if (e.type == EventType.KeyDown && (e.keyCode == KeyCode.Return || e.keyCode == KeyCode.KeypadEnter || e.keyCode == KeyCode.Escape)
+                || e.type == EventType.MouseDown && !sidesRect.Contains(e.mousePosition))
+            {
+                CancelEdit(); // 적은 값은 이미 들어가 있어요
+                paint.Seal();
+                if (e.type == EventType.KeyDown) e.Use();
+                return false;
+            }
+            return true;
         }
 
         // ── 캔버스 ──
