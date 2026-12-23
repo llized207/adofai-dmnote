@@ -615,6 +615,7 @@ namespace DMNoteKeyViewer.Core
             new[] { "다각형", "Polygon", "多边形", "多角形" },
             new[] { "몇 각형", "Sides", "边数", "角の数" },
             new[] { "몇 각 별", "Star points", "星角数", "星の角数" },
+            new[] { "각도", "Angle", "角度", "角度" },
         };
     }
 }

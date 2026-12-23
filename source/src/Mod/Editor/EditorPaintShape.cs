@@ -31,22 +31,161 @@ namespace DMNoteKeyViewer
             var rl = J.Arr(o, "round");
             var rd = new float[rl != null ? rl.Count : 0];
             for (int i = 0; i < rd.Length; i++) rd[i] = Convert.ToSingle(rl[i]);
-            return new PaintShape(J.Str(o, "kind"), J.Num(o, "x", 0), J.Num(o, "y", 0), J.Num(o, "width", 1), J.Num(o, "height", 1), rd,
+            var sh = new PaintShape(J.Str(o, "kind"), J.Num(o, "x", 0), J.Num(o, "y", 0), J.Num(o, "width", 1), J.Num(o, "height", 1), rd,
                 (byte)Mathf.RoundToInt(c.R * 255), (byte)Mathf.RoundToInt(c.G * 255), (byte)Mathf.RoundToInt(c.B * 255), (int)J.Num(o, "sides", 0));
+            var gr = J.Obj(o, "gradient"); var sl = J.Arr(gr, "stops");
+            if (sl == null || sl.Count < 2) return sh;
+            var st = new List<PaintStop>();
+            foreach (var q in sl)
+                if (Css.TryParseColor(J.Str(q, "color"), out c))
+                    st.Add(new PaintStop { P = Mathf.Clamp01(J.Num(q, "pos", 0)), R = (byte)Mathf.RoundToInt(c.R * 255), G = (byte)Mathf.RoundToInt(c.G * 255), B = (byte)Mathf.RoundToInt(c.B * 255) });
+            for (int i = 1; i < st.Count; i++) if (st[i].P < st[i - 1].P) { var q = st[i]; q.P = st[i - 1].P; st[i] = q; }
+            return sh.Gradient(st.ToArray(), J.Num(gr, "angle", 90));
         }
 
         static Dictionary<string, object> WriteShape(PaintShape s)
         {
             var rd = new List<object>();
             foreach (var v in s.Round) rd.Add(Math.Round(v, 3));
-            return new Dictionary<string, object>
+            var o = new Dictionary<string, object>
             {
                 { "kind", s.Kind }, { "sides", (double)s.N }, { "x", (double)s.X }, { "y", (double)s.Y }, { "width", (double)s.W }, { "height", (double)s.H },
-                { "round", rd }, { "color", "#" + s.R.ToString("x2") + s.G.ToString("x2") + s.B.ToString("x2") },
+                { "round", rd }, { "color", Hex(s.R, s.G, s.B) },
             };
+            if (s.Stops != null)
+            {
+                var sl = new List<object>();
+                foreach (var q in s.Stops) sl.Add(new Dictionary<string, object> { { "pos", Math.Round(q.P, 3) }, { "color", Hex(q.R, q.G, q.B) } });
+                o["gradient"] = new Dictionary<string, object> { { "angle", (double)s.Angle }, { "stops", sl } };
+            }
+            return o;
         }
 
+        static string Hex(byte r, byte g, byte b) { return "#" + r.ToString("x2") + g.ToString("x2") + b.ToString("x2"); }
+
         // ── 색·스포이트 ──
+        int gradSel;                        // 고른 그라데이션 색 (Stops 번호)
+        Texture2D gradTex; PaintStop[] gradTexFor;
+
+        /// <summary>지금 고치는 색: 단색이면 도형 색, 그라데이션이면 고른 색.</summary>
+        Color32 ShapeColor(PaintShape s)
+        {
+            if (s.Stops == null) return new Color32(s.R, s.G, s.B, 255);
+            gradSel = Mathf.Clamp(gradSel, 0, s.Stops.Length - 1);
+            var q = s.Stops[gradSel];
+            return new Color32(q.R, q.G, q.B, 255);
+        }
+
+        void PaintTheShape(PaintShape s, Color32 c)
+        {
+            var was = ShapeColor(s);
+            if (c.r == was.r && c.g == was.g && c.b == was.b) return;
+            if (s.Stops == null) { paint.EditShape(s.Color(c.r, c.g, c.b), "color"); return; }
+            var st = (PaintStop[])s.Stops.Clone();
+            st[gradSel] = new PaintStop { P = st[gradSel].P, R = c.r, G = c.g, B = c.b };
+            paint.EditShape(s.Gradient(st, s.Angle), "color" + gradSel);
+        }
+
+        /// <summary>단색/그라데이션 + 색 막대 + 각도.</summary>
+        void GradRows(Event e, float x, ref float y, float w)
+        {
+            var s = paint.Cur.Shape;
+            for (int i = 0; i < 2; i++)
+            {
+                var r = Ui.R(x + i * (w / 2 + 2), y, w / 2 - 2, 24);
+                bool on = (s.Stops != null) == (i == 1);
+                Ui.Box(r, on ? Ui.TabSel : !Ui.Blocked && Ui.Hover(r) ? Ui.PillHover : Ui.Pill, 6, on ? Ui.Accent : (Color?)null, on ? 1 : 0);
+                Ui.Text(r, i == 0 ? "단색" : "그라데이션", 12, on ? Ui.Value : Ui.Label, TextAnchor.MiddleCenter, on);
+                if (on || !Ui.Click(r)) continue;
+                if (i == 0) { var c = ShapeColor(s); s = s.Color(c.r, c.g, c.b).Gradient(null, s.Angle); }
+                else
+                {
+                    // 지금 색 → 밝은(이미 밝으면 어두운) 색으로 시작
+                    float to = s.R * 0.3f + s.G * 0.59f + s.B * 0.11f < 170 ? 255 : 0;
+                    s = s.Gradient(new[]
+                    {
+                        new PaintStop { P = 0, R = s.R, G = s.G, B = s.B },
+                        new PaintStop { P = 1, R = (byte)Mathf.Lerp(s.R, to, 0.65f), G = (byte)Mathf.Lerp(s.G, to, 0.65f), B = (byte)Mathf.Lerp(s.B, to, 0.65f) },
+                    }, s.Angle > 0 ? s.Angle : 90);
+                    gradSel = 0;
+                }
+                paint.EditShape(s, "grad");
+                paint.Seal();
+            }
+            y += 30;
+            s = paint.Cur.Shape;
+            if (s.Stops == null) return;
+
+            // 막대: 누르면 색 추가, 점을 끌면 옮기기, 오른쪽 클릭하면 빼기
+            var bar = Ui.R(x + 6, y + 4, w - 12, 12);
+            Func<float, float> at = p => bar.x + bar.width * p;
+            if (e.type == EventType.Repaint)
+            {
+                if (gradTex == null) gradTex = new Texture2D(128, 1, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
+                if (!ReferenceEquals(gradTexFor, s.Stops))
+                {
+                    gradTexFor = s.Stops;
+                    for (int i = 0; i < 128; i++) { var q = PaintShape.At(s.Stops, i / 127f); gradTex.SetPixel(i, 0, new Color32(q.R, q.G, q.B, 255)); }
+                    gradTex.Apply(false);
+                }
+                GUI.DrawTexture(bar, gradTex);
+            }
+            ShapeColor(s); // gradSel을 범위 안으로
+            for (int k = 0; k <= s.Stops.Length; k++)
+            {
+                int i = k == s.Stops.Length ? gradSel : k; // 고른 점은 맨 위에
+                if (k < s.Stops.Length && i == gradSel) continue;
+                var q = s.Stops[i];
+                float d = (i == gradSel ? 16 : 13) * K;
+                Ui.Box(new Rect(at(q.P) - d / 2, bar.center.y - d / 2, d, d), new Color32(q.R, q.G, q.B, 255), 8, i == gradSel ? Color.white : Ui.Hex("#b0b0b6"), i == gradSel ? 2 : 1.2f);
+            }
+            var hitR = new Rect(bar.x - 8 * K, bar.y - 5 * K, bar.width + 16 * K, bar.height + 10 * K);
+            int near = -1; float best = 9 * K;
+            if (e.type == EventType.MouseDown)
+                for (int i = 0; i < s.Stops.Length; i++)
+                {
+                    float d = Mathf.Abs(e.mousePosition.x - at(s.Stops[i].P));
+                    if (d < best || d == best && i == gradSel) { best = d; near = i; }
+                }
+            if (!Ui.Blocked && e.type == EventType.MouseDown && e.button == 1 && hitR.Contains(e.mousePosition) && !paint.Busy)
+            {
+                if (near >= 0 && s.Stops.Length > 2)
+                {
+                    var st = new List<PaintStop>(s.Stops); st.RemoveAt(near);
+                    if (gradSel >= near && gradSel > 0) gradSel--;
+                    paint.EditShape(s.Gradient(st.ToArray(), s.Angle), "stop");
+                    paint.Seal();
+                }
+                e.Use();
+            }
+            bool down = e.type == EventType.MouseDown;
+            PDrag(e, "gs", hitR, m =>
+            {
+                float p = Mathf.Clamp01((m.x - bar.x) / bar.width);
+                if (down)
+                {
+                    if (near >= 0) { gradSel = near; return; }
+                    var add = new List<PaintStop>(s.Stops);
+                    int i = 0; while (i < add.Count && add[i].P <= p) i++;
+                    add.Insert(i, PaintShape.At(s.Stops, p));
+                    gradSel = i;
+                    paint.EditShape(s.Gradient(add.ToArray(), s.Angle), "stop");
+                    return;
+                }
+                // 옆 색을 넘어가지는 않아요
+                var st = (PaintStop[])s.Stops.Clone();
+                var q = st[gradSel];
+                q.P = Mathf.Clamp(p, gradSel > 0 ? st[gradSel - 1].P : 0, gradSel < st.Length - 1 ? st[gradSel + 1].P : 1);
+                if (q.P == st[gradSel].P) return;
+                st[gradSel] = q;
+                paint.EditShape(s.Gradient(st, s.Angle), "stop");
+            });
+            y += 26;
+            s = paint.Cur.Shape;
+            float a0 = Mathf.Round(s.Angle), a = a0;
+            PSlide(e, "ga", "각도", x, ref y, w, ref a, 0, 360, true, "°", true);
+            if (a != a0) paint.EditShape(s.Gradient(s.Stops, a), "angle");
+        }
         Color32 PenColor { get { return Color.HSVToRGB(pHue, pSat, pVal); } }
 
         void UsePicker()
@@ -58,13 +197,13 @@ namespace DMNoteKeyViewer
         void Picked(Color32 c)
         {
             if (ptool == PT.Pick) ptool = pickBack;
-            SetPen(c);
             var s = paint.Cur.Shape;
             if (ptool == PT.Shape && s != null && paint.Cur.Visible)
             {
-                paint.EditShape(s.Color(c.r, c.g, c.b), "color");
+                PaintTheShape(s, c);
                 paint.Seal();
             }
+            SetPen(c);
         }
 
         PaintShape NewShape(string kind, float x, float y, float w, float h)
@@ -103,7 +242,7 @@ namespace DMNoteKeyViewer
             y += 38;
 
             var s = paint.Cur.Visible ? paint.Cur.Shape : null;
-            if (cornerOf != paint.Cur || s == null) { corners.Clear(); cornerOf = paint.Cur; }
+            if (cornerOf != paint.Cur || s == null) { corners.Clear(); cornerOf = paint.Cur; gradSel = 0; }
             if (s != null || shapeKind == "star" || shapeKind == "poly") { SidesRow(x, y, w, s); y += 32; s = s != null ? paint.Cur.Shape : null; }
             if (s != null)
             {
@@ -116,16 +255,16 @@ namespace DMNoteKeyViewer
                 if (corners.Count > 0 && PBtn(x + w - 52, y - 4, 52, 20, "전체", false, true)) corners.Clear();
                 y += 24;
                 // 다른 도형을 고르거나 되돌렸으면 그 색으로 맞춰요
+                GradRows(e, x, ref y, w);
                 s = paint.Cur.Shape;
-                var c = PenColor;
-                if (c.r != s.R || c.g != s.G || c.b != s.B) SetPen(new Color32(s.R, s.G, s.B, 255));
+                var c = PenColor; var sc = ShapeColor(s);
+                if (c.r != sc.r || c.g != sc.g || c.b != sc.b) SetPen(sc);
             }
             float h0 = pHue, s0 = pSat, v1 = pVal;
             PaintColor(e, x, w, ref y);
             if (s != null && (pHue != h0 || pSat != s0 || pVal != v1))
             {
-                var c = PenColor;
-                if (c.r != s.R || c.g != s.G || c.b != s.B) paint.EditShape(s.Color(c.r, c.g, c.b), "color");
+                PaintTheShape(s, PenColor);
                 if (pDrag != 5) paint.Seal(); // 최근 색을 누른 것
             }
         }

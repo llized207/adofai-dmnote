@@ -187,7 +187,7 @@ namespace DMNoteKeyViewer
         void DestroyPaint()
         {
             ClosePaint();
-            if (svTex != null) Destroy(svTex); if (hueTex != null) Destroy(hueTex); if (lineMat != null) Destroy(lineMat);
+            if (svTex != null) Destroy(svTex); if (hueTex != null) Destroy(hueTex); if (gradTex != null) Destroy(gradTex); gradTex = null; gradTexFor = null; if (lineMat != null) Destroy(lineMat);
             svTex = hueTex = null; lineMat = null;
         }
 
@@ -409,7 +409,11 @@ namespace DMNoteKeyViewer
         /// <summary>색 고르기 + 최근·고정 색 + 스포이트 (펜·도형).</summary>
         void PaintColor(Event e, float x, float w, ref float y)
         {
-            var sv = Ui.R(x, y, w, 92);
+            // 자리가 모자라면 스포이트를 최근 색 둘째 줄로 옮기고 색 네모를 줄여요
+            float room = WH - 8 - y;
+            bool tight = room < 200;
+            float svH = tight ? Mathf.Clamp(92 - (166 - room), 24, 92) : 92;
+            var sv = Ui.R(x, y, w, svH);
             EnsurePaintColorTex();
             if (e.type == EventType.Repaint)
             {
@@ -418,7 +422,7 @@ namespace DMNoteKeyViewer
                 Ui.Box(new Rect(p.x - 5 * K, p.y - 5 * K, 10 * K, 10 * K), Color.HSVToRGB(pHue, pSat, pVal), 5, Color.white, 1.5f);
             }
             PDrag(e, "sv", sv, m => { pSat = Mathf.Clamp01((m.x - sv.x) / sv.width); pVal = 1 - Mathf.Clamp01((m.y - sv.y) / sv.height); });
-            y += 98;
+            y += svH + 6;
             var hu = Ui.R(x, y, w, 12);
             if (e.type == EventType.Repaint)
             {
@@ -436,7 +440,7 @@ namespace DMNoteKeyViewer
                 foreach (var s in list)
                 {
                     RGBA c;
-                    if (n >= 14 || !Css.TryParseColor(s, out c)) continue;
+                    if (n >= (tight ? 7 : 14) || !Css.TryParseColor(s, out c)) continue;
                     var col = new Color(c.R, c.G, c.B, 1);
                     if (!seen.Add(ColorUtility.ToHtmlStringRGB(col))) continue;
                     var r = Ui.R(x + 48 + n % 7 * 20, y + n / 7 * 21, 17, 18);
@@ -444,6 +448,12 @@ namespace DMNoteKeyViewer
                     if (Ui.Click(r)) SetPen(col);
                     n++;
                 }
+            if (tight)
+            {
+                if (PBtn(x + 48, y + 20, w - 48, 20, "스포이트", false, true)) UsePicker();
+                y += 48;
+                return;
+            }
             y += 48;
             if (PBtn(x, y, w, 26, "스포이트", false, true)) UsePicker();
             y += 34;

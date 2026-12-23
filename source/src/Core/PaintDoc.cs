@@ -435,11 +435,29 @@ namespace DMNoteKeyViewer.Core
             }
             if (now == null || !Area(now, out x0, out y0, out x1, out y1)) return;
             var cov = Cover(now.Points(), x0, y0, x1, y1, 8);
+            // 그라데이션: 상자 가운데를 지나는 각도 선 위의 자리 (CSS linear-gradient와 같은 길이)
+            const int Lut = 2048;
+            PaintStop[] lut = null; double gx = 0, gy = 0, g0 = 0;
+            if (now.Stops != null)
+            {
+                lut = new PaintStop[Lut + 1];
+                for (int i = 0; i <= Lut; i++) lut[i] = PaintShape.At(now.Stops, i / (float)Lut);
+                double rad = now.Angle * Math.PI / 180, sn = Math.Sin(rad), cs = Math.Cos(rad), len = Math.Abs(now.W * sn) + Math.Abs(now.H * cs);
+                gx = sn / len * Lut; gy = -cs / len * Lut;
+                g0 = Lut / 2.0 + 0.5 - (now.X + now.W / 2) * gx - (now.Y + now.H / 2) * gy;
+            }
             for (int y = y0, m = 0; y < y1; y++)
                 for (int x = x0, i = (y * W + x0) * 4; x < x1; x++, i += 4, m++)
                 {
                     if (cov[m] <= 0) continue;
-                    Px[i] = now.R; Px[i + 1] = now.G; Px[i + 2] = now.B; Px[i + 3] = B(cov[m] * 255f);
+                    if (lut != null)
+                    {
+                        int t = (int)(g0 + (x + 0.5) * gx + (y + 0.5) * gy);
+                        var c = lut[t < 0 ? 0 : t > Lut ? Lut : t];
+                        Px[i] = c.R; Px[i + 1] = c.G; Px[i + 2] = c.B;
+                    }
+                    else { Px[i] = now.R; Px[i + 1] = now.G; Px[i + 2] = now.B; }
+                    Px[i + 3] = B(cov[m] * 255f);
                 }
             Mark(x0, y0, x1, y1);
         }
