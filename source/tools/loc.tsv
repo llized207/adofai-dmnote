@@ -644,3 +644,6 @@ Ctrl+클릭: 모서리 고르기	Ctrl+click: pick corners	Ctrl+点击：选择�
 글자를 분리했어요 (Ctrl+Z로 되돌리기)	Letters split (Ctrl+Z to undo)	已拆分文字（Ctrl+Z 撤销）	文字を分離しました（Ctrl+Z で元に戻す）
 텍스트를 하나로 연결했어요	Texts joined	已合并文字	テキストを連結しました
 텍스트를 두 개 이상 골라 주세요	Select two or more texts	请选择两个以上文字	テキストを二つ以上選んでください
+고른 레이어에는 여기 그림이 없어요. 레이어를 고르거나 [모든 레이어에 적용]을 켜 주세요	The selected layer is empty here. Select another layer or turn on [Apply to all layers]	所选图层此处为空。请选择其他图层或开启[应用于所有图层]	選択中のレイヤーはここが空です。レイヤーを選ぶか[すべてのレイヤーに適用]をオンにしてください
+여기엔 그림이 없어요	There's nothing here	这里没有内容	ここには何もありません
+한 가지 색인 곳은 바뀌지 않아요. 가장자리나 무늬가 있는 곳을 칠해 주세요	Areas of one flat color don't change. Paint over edges or patterns	纯色区域不会变化，请涂抹边缘或有图案的地方	単色の所は変わりません。縁や模様のある所を塗ってください

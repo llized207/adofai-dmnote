@@ -179,12 +179,24 @@ namespace DMNoteKeyViewer.Core
 
         static byte B(float v) { return v <= 0 ? (byte)0 : v >= 255 ? (byte)255 : (byte)(v + 0.5f); }
 
+        /// <summary>네모 안에 보이는 픽셀이 있는지.</summary>
+        public bool HasInk(float x0, float y0, float x1, float y1)
+        {
+            int a = Math.Max(0, (int)Math.Floor(x0)), b = Math.Max(0, (int)Math.Floor(y0)), c = Math.Min(W, (int)Math.Ceiling(x1)), d = Math.Min(H, (int)Math.Ceiling(y1));
+            for (int y = b; y < d; y++) for (int i = (y * W + a) * 4 + 3, e = (y * W + c) * 4; i < e; i += 4) if (Px[i] != 0) return true;
+            return false;
+        }
+
         public void End()
         {
             if (!InStroke) return;
             InStroke = false;
             if (sx1 <= sx0 || sy1 <= sy0) return;
-            Push(Grab(before, sx0, sy0, sx1, sy1));
+            // 실제로 바뀐 게 없으면 (빈 곳·한 가지 색을 흐리게 한 것) 되돌리기에 안 남겨요
+            bool changed = false;
+            for (int y = sy0; y < sy1 && !changed; y++)
+                for (int i = (y * W + sx0) * 4, e = (y * W + sx1) * 4; i < e; i++) if (Px[i] != before[i]) { changed = true; break; }
+            if (changed) Push(Grab(before, sx0, sy0, sx1, sy1));
             for (int y = sy0; y < sy1; y++)
             {
                 Array.Clear(mask, y * W + sx0, sx1 - sx0);

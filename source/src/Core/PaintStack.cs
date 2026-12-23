@@ -24,7 +24,7 @@ namespace DMNoteKeyViewer.Core
         int active;
         public int Active { get { return active; } set { if (!Busy) active = Math.Max(0, Math.Min(Layers.Count - 1, value)); } }
         public PaintLayer Cur { get { return Layers[active]; } }
-        public bool Busy { get { return Layers.Count > 0 && (Cur.Doc.InStroke || Cur.Doc.Moving || moveFrom != null); } }
+        public bool Busy { get { return Layers.Count > 0 && (stroke != null || Cur.Doc.InStroke || Cur.Doc.Moving || moveFrom != null); } }
         public bool Dirty { get; private set; }
 
         /// <summary>보이는 레이어를 다 합친 그림 (Compose 뒤).</summary>
@@ -196,9 +196,52 @@ namespace DMNoteKeyViewer.Core
         List<PaintLayer> One() { return new List<PaintLayer> { Cur }; }
 
         // ── 그리기 ──
-        public void Begin(PaintTool t, float size, float hard, float op, RGBA c, float power = 0) { if (!Busy) Cur.Doc.Begin(t, size, hard, op, c, power); }
-        public void Line(float x0, float y0, float x1, float y1) { Cur.Doc.Line(x0, y0, x1, y1); }
-        public void End() { if (Cur.Doc.InStroke) Pixels(One(), d => d.End()); }
+        List<PaintLayer> stroke, waiting; // 이번 획이 닿은 레이어 / 아직 안 닿은 레이어 (모든 레이어에 칠할 때)
+        Action<PaintDoc> startOn; float reach;
+        /// <summary>방금 획의 결과: 0 바뀜, 1 칠한 곳에 그림이 없었음, 2 그림은 있는데 그대로 (한 가지 색). 도형·텍스트가 그림이 됐으면 Turned.</summary>
+        public int LastStroke { get; private set; }
+        public PaintShape Turned { get; private set; }
+
+        /// <summary>every: 보이는 모든 레이어에 (획이 닿은 레이어만 골라서).</summary>
+        public void Begin(PaintTool t, float size, float hard, float op, RGBA c, float power = 0, bool every = false)
+        {
+            if (Busy) return;
+            startOn = d => d.Begin(t, size, hard, op, c, power);
+            reach = size / 2 + 2 + (t == PaintTool.Blur ? power * 1.6f + 2 : t == PaintTool.Mosaic ? PaintDoc.MosaicBlock(power) : 0); // 옆에서 번져 들어오는 것까지
+            stroke = new List<PaintLayer>(); waiting = null;
+            if (every) waiting = Layers.FindAll(l => l.Visible && l.Opacity > 0);
+            else { stroke.Add(Cur); startOn(Cur.Doc); }
+        }
+
+        public void Line(float x0, float y0, float x1, float y1)
+        {
+            if (stroke == null) return;
+            if (waiting != null)
+                for (int i = waiting.Count - 1; i >= 0; i--)
+                {
+                    var l = waiting[i];
+                    if (!l.Doc.HasInk(Math.Min(x0, x1) - reach, Math.Min(y0, y1) - reach, Math.Max(x0, x1) + reach, Math.Max(y0, y1) + reach)) continue;
+                    startOn(l.Doc); stroke.Add(l); waiting.RemoveAt(i);
+                }
+            foreach (var l in stroke) l.Doc.Line(x0, y0, x1, y1);
+            if (waiting == null) inked |= Cur.Doc.HasInk(Math.Min(x0, x1) - reach, Math.Min(y0, y1) - reach, Math.Max(x0, x1) + reach, Math.Max(y0, y1) + reach);
+        }
+        bool inked;
+
+        public void End()
+        {
+            if (stroke == null) return;
+            var ls = stroke; bool ink = waiting != null ? ls.Count > 0 : inked;
+            stroke = waiting = null; startOn = null; inked = false;
+            Turned = null;
+            var had = new List<PaintShape>(); foreach (var l in ls) had.Add(l.Shape);
+            int was = active, n = 0; foreach (var l in ls) n -= l.Doc.Pushes;
+            Pixels(ls, d => d.End());
+            foreach (var l in ls) n += l.Doc.Pushes;
+            LastStroke = n > 0 ? 0 : ink ? 2 : 1;
+            for (int i = 0; i < ls.Count; i++) if (had[i] != null && ls[i].Shape == null) Turned = had[i];
+            active = was;
+        }
         public void Cut(List<float> pts, bool keep, bool everyLayer) { if (!Busy) Pixels(everyLayer ? new List<PaintLayer>(Layers) : One(), d => d.Cut(pts, keep)); }
         PaintShape moveFrom;
         public void MoveTo(int dx, int dy)
