@@ -24,7 +24,7 @@ namespace DMNoteKeyViewer.Core
             if (!Is(d)) return null;
             int pos = 8, w = 0, h = 0, depth = 0, ctype = 0, interlace = 0;
             byte[] pal = null, trns = null;
-            var idat = new MemoryStream();
+            var idat = new MemoryStream(d.Length);
             while (pos + 8 <= d.Length)
             {
                 int len = BE(d, pos);
@@ -48,13 +48,26 @@ namespace DMNoteKeyViewer.Core
             if (ch == 0) return null;
             int bpp = Math.Max(1, ch * depth / 8); // 필터 단위 바이트
 
-            byte[] raw;
+            // 풀린 크기를 미리 알 수 있어서 한 번에 받아요 (늘려 가며 복사하지 않게)
+            long need = 0;
+            if (interlace == 0) need = (((long)w * ch * depth + 7) / 8 + 1) * h;
+            else
+            {
+                int[] ax = { 0, 4, 0, 2, 0, 1, 0 }, ay = { 0, 0, 4, 0, 2, 0, 1 }, bx = { 8, 8, 4, 4, 2, 2, 1 }, by = { 8, 8, 8, 4, 4, 2, 2 };
+                for (int p = 0; p < 7; p++)
+                {
+                    int pw = (w - ax[p] + bx[p] - 1) / bx[p], ph = (h - ay[p] + by[p] - 1) / by[p];
+                    if (pw > 0 && ph > 0) need += (((long)pw * ch * depth + 7) / 8 + 1) * ph;
+                }
+            }
+            if (need > int.MaxValue - 64) return null;
+            var raw = new byte[(int)need];
             idat.Position = 2; // zlib 머리
             using (var ds = new DeflateStream(idat, CompressionMode.Decompress))
-            using (var ms = new MemoryStream())
             {
-                ds.CopyTo(ms);
-                raw = ms.ToArray();
+                int got = 0, k;
+                while (got < raw.Length && (k = ds.Read(raw, got, raw.Length - got)) > 0) got += k;
+                if (got < raw.Length) Array.Resize(ref raw, got); // 잘린 파일
             }
             var img = new Img { W = w, H = h, Rgba = new byte[w * h * 4] };
             int rp = 0;
@@ -84,25 +97,38 @@ namespace DMNoteKeyViewer.Core
                 int n = Math.Min(stride, raw.Length - rp);
                 Buffer.BlockCopy(raw, rp, cur, 0, n);
                 rp += stride;
-                for (int i = 0; i < stride; i++)
+                switch (f)
                 {
-                    int a = i >= bpp ? cur[i - bpp] : 0, b = prev[i], c = i >= bpp ? prev[i - bpp] : 0;
-                    int v = cur[i];
-                    switch (f)
-                    {
-                        case 1: v += a; break;
-                        case 2: v += b; break;
-                        case 3: v += (a + b) >> 1; break;
-                        case 4:
-                            {
-                                int p = a + b - c, pa = Math.Abs(p - a), pb = Math.Abs(p - b), pc = Math.Abs(p - c);
-                                v += pa <= pb && pa <= pc ? a : pb <= pc ? b : c;
-                                break;
-                            }
-                    }
-                    cur[i] = (byte)v;
+                    case 1:
+                        for (int i = bpp; i < stride; i++) cur[i] = (byte)(cur[i] + cur[i - bpp]);
+                        break;
+                    case 2:
+                        for (int i = 0; i < stride; i++) cur[i] = (byte)(cur[i] + prev[i]);
+                        break;
+                    case 3:
+                        for (int i = 0; i < stride && i < bpp; i++) cur[i] = (byte)(cur[i] + (prev[i] >> 1));
+                        for (int i = bpp; i < stride; i++) cur[i] = (byte)(cur[i] + ((cur[i - bpp] + prev[i]) >> 1));
+                        break;
+                    case 4:
+                        for (int i = 0; i < stride && i < bpp; i++) cur[i] = (byte)(cur[i] + prev[i]); // a = c = 0 이면 b
+                        for (int i = bpp; i < stride; i++)
+                        {
+                            int a = cur[i - bpp], b = prev[i], c = prev[i - bpp];
+                            int pa = b - c, pb = a - c, pc = pa + pb;
+                            if (pa < 0) pa = -pa; if (pb < 0) pb = -pb; if (pc < 0) pc = -pc;
+                            cur[i] = (byte)(cur[i] + (pa <= pb && pa <= pc ? a : pb <= pc ? b : c));
+                        }
+                        break;
                 }
                 int oy = y0 + y * dy;
+                // 흔한 형식 (8비트 RGBA·RGB, 인터레이스 없음)은 줄째로
+                if (ctype == 6 && depth == 8 && dx == 1) { Buffer.BlockCopy(cur, 0, img.Rgba, (oy * img.W + x0) * 4, pw * 4); var tq = prev; prev = cur; cur = tq; continue; }
+                if (ctype == 2 && depth == 8 && dx == 1 && trns == null)
+                {
+                    var q = img.Rgba;
+                    for (int x = 0, o = (oy * img.W + x0) * 4, k = 0; x < pw; x++, o += 4, k += 3) { q[o] = cur[k]; q[o + 1] = cur[k + 1]; q[o + 2] = cur[k + 2]; q[o + 3] = 255; }
+                    var tq = prev; prev = cur; cur = tq; continue;
+                }
                 for (int x = 0; x < pw; x++)
                 {
                     int o = (oy * img.W + x0 + x * dx) * 4;

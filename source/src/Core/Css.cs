@@ -60,6 +60,8 @@ namespace DMNoteKeyViewer.Core
     {
         public float Angle;
         public readonly List<GradientStop> Stops = new List<GradientStop>();
+        sealed class Trig { public float Angle; public double Sin, Cos; }
+        Trig trig;
 
         public static Gradient Parse(object o)
         {
@@ -116,8 +118,9 @@ namespace DMNoteKeyViewer.Core
         /// </summary>
         public float T(float x, float y, float w, float h)
         {
-            double rad = Angle * Math.PI / 180.0;
-            double sa = Math.Sin(rad), ca = Math.Cos(rad);
+            var tr = trig; // (픽셀마다 불러서 sin·cos는 각도가 바뀔 때만)
+            if (tr == null || tr.Angle != Angle) { double rad = Angle * Math.PI / 180.0; trig = tr = new Trig { Angle = Angle, Sin = Math.Sin(rad), Cos = Math.Cos(rad) }; }
+            double sa = tr.Sin, ca = tr.Cos;
             double len = Math.Max(Math.Abs(w * sa) + Math.Abs(h * ca), 1e-4);
             double t = 0.5 + ((x - w * 0.5) * sa - (y - h * 0.5) * ca) / len;
             return (float)Math.Max(0, Math.Min(1, t));

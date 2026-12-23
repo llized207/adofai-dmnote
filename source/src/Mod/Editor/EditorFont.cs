@@ -203,7 +203,7 @@ namespace DMNoteKeyViewer
             custom.Add(new Dictionary<string, object> { { "id", id }, { "type", "local" }, { "name", family }, { "displayName", family }, { "enabled", true } });
             var emb = J.Arr(root, "embeddedLocalFonts");
             if (emb == null) { emb = new List<object>(); root["embeddedLocalFonts"] = emb; }
-            emb.Add(new Dictionary<string, object> { { "fontId", id }, { "extension", ext }, { "dataBase64", Convert.ToBase64String(data) } });
+            emb.Add(new Dictionary<string, object> { { "fontId", id }, { "extension", ext }, { "dataBase64", data } });
             FontLib.Invalidate();
             if (fontFilter == "os" || fontFilter == "builtin" || fontFilter == "web") fontFilter = "all";
             if (selKind == kind && selIndex == index && El() != null) SetFont(El(), family);

@@ -277,6 +277,8 @@ namespace DMNoteKeyViewer
             foreach (var o in list)
             {
                 if (J.Str(o, "fontId") != id) continue;
+                var rawb = J.Raw(o, "dataBase64") as byte[];
+                if (rawb != null) return new EmbeddedResource { Id = id, Extension = (J.Str(o, "extension") ?? "ttf").TrimStart('.').ToLowerInvariant(), Data = rawb };
                 string b64 = J.Str(o, "dataBase64");
                 if (b64 == null) return null;
                 int comma = b64.IndexOf(',');

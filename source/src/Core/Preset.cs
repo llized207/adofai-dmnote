@@ -226,6 +226,7 @@ namespace DMNoteKeyViewer.Core
         {
             if (root == null) throw new FormatException(Loc.T("프리셋 파일의 맨 위가 JSON 객체가 아니에요"));
             try { CursorTree.Import(root); } catch (Exception) { } // DM Note 트리의 커서 트래커 → cursorPositions
+            PackEmbedded(root);
             var p = new Preset { Root = root };
             p.SelectedKeyType = J.Str(root, "selectedKeyType");
 
@@ -323,6 +324,66 @@ namespace DMNoteKeyViewer.Core
             return id;
         }
 
+        /// <summary>
+        /// 프리셋 안 이미지·소리·글꼴의 base64 글을 byte[]로 바꿔 들고 있어요. 글은 메모리에서 글자당 2바이트라
+        /// 원본의 2.7배를 먹거든요. 저장하면 똑같은 글이 나오는 것만 바꿔요 (줄바꿈·data: 머리가 있으면 그대로).
+        /// </summary>
+        static void PackEmbedded(Dictionary<string, object> root)
+        {
+            var jobs = new List<Action>();
+            foreach (var key in new[] { "embeddedLocalImages", "embeddedLocalSounds", "embeddedLocalFonts" })
+            {
+                var list = J.Arr(root, key);
+                if (list == null) continue;
+                foreach (var o in list)
+                {
+                    var d = o as Dictionary<string, object>;
+                    if (J.Str(d, "dataBase64") == null) continue;
+                    jobs.Add(() => { var b = Base64(J.Str(d, "dataBase64")); if (b != null) d["dataBase64"] = b; });
+                }
+            }
+            if (jobs.Count > 0) Work.Run(jobs);
+        }
+
+        static readonly int[] B64 = MakeB64();
+        static int[] MakeB64()
+        {
+            var t = new int[128];
+            for (int i = 0; i < 128; i++) t[i] = -1;
+            const string A = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+            for (int i = 0; i < 64; i++) t[A[i]] = i;
+            return t;
+        }
+
+        /// <summary>표준 모양 base64만 풀어요. 다시 쓰면 글자까지 같은 경우가 아니면 null.</summary>
+        public static byte[] Base64(string s)
+        {
+            int n = s.Length;
+            if (n == 0 || (n & 3) != 0) return null;
+            int pad = s[n - 1] == '=' ? (s[n - 2] == '=' ? 2 : 1) : 0;
+            var r = new byte[n / 4 * 3 - pad];
+            var t = B64;
+            int o = 0, full = pad > 0 ? n - 4 : n;
+            for (int i = 0; i < full; i += 4)
+            {
+                int a = s[i], b = s[i + 1], c = s[i + 2], d = s[i + 3];
+                if ((a | b | c | d) > 127) return null;
+                int v = t[a] << 18 | t[b] << 12 | t[c] << 6 | t[d]; // 틀린 글자(-1)가 있으면 음수
+                if (v < 0) return null;
+                r[o] = (byte)(v >> 16); r[o + 1] = (byte)(v >> 8); r[o + 2] = (byte)v; o += 3;
+            }
+            if (pad > 0)
+            {
+                int a = s[n - 4], b = s[n - 3], c = pad == 1 ? s[n - 2] : 'A';
+                if ((a | b | c) > 127) return null;
+                int v = t[a] << 18 | t[b] << 12 | t[c] << 6;
+                if (v < 0 || (pad == 2 ? (v & 0xF000) != 0 : (v & 0xC0) != 0)) return null; // 남는 비트가 0이 아니면 다시 쓸 때 달라져요
+                r[o++] = (byte)(v >> 16);
+                if (pad == 1) r[o] = (byte)(v >> 8);
+            }
+            return r;
+        }
+
         private static void ReadEmbedded(List<object> list, string idKey, Dictionary<string, EmbeddedResource> into, bool skipExisting = false)
         {
             if (list == null) return;
@@ -331,6 +392,8 @@ namespace DMNoteKeyViewer.Core
                 string id = J.Str(o, idKey);
                 if (skipExisting && id != null && into.ContainsKey(id)) continue;
                 string b64 = J.Str(o, "dataBase64");
+                var rawb = J.Raw(o, "dataBase64") as byte[];
+                if (id != null && rawb != null) { into[id] = new EmbeddedResource { Id = id, Extension = (J.Str(o, "extension") ?? "").TrimStart('.').ToLowerInvariant(), Data = rawb }; continue; }
                 if (id == null || b64 == null) continue;
                 int comma = b64.IndexOf(',');
                 if (b64.StartsWith("data:") && comma > 0) b64 = b64.Substring(comma + 1);

@@ -319,7 +319,7 @@ namespace DMNoteKeyViewer
             string id = "image-" + DateTime.UtcNow.Ticks.ToString("x");
             var list = J.Arr(p.Root, "embeddedLocalImages");
             if (list == null) { list = new List<object>(); p.Root["embeddedLocalImages"] = list; }
-            list.Add(new Dictionary<string, object> { { "imageId", id }, { "extension", ext }, { "dataBase64", Convert.ToBase64String(data) } });
+            list.Add(new Dictionary<string, object> { { "imageId", id }, { "extension", ext }, { "dataBase64", data } });
             var res = new EmbeddedResource { Id = id, Extension = ext, Data = data };
             p.Images[id] = res;
             if (loadedGfx != null) { try { loadedGfx.DecodeOnMainThread(res); } catch (Exception) { } }
@@ -336,7 +336,7 @@ namespace DMNoteKeyViewer
             string id = sb.ToString().Trim() + "~" + DateTime.UtcNow.Ticks.ToString("x");
             var list = J.Arr(p.Root, "embeddedLocalSounds");
             if (list == null) { list = new List<object>(); p.Root["embeddedLocalSounds"] = list; }
-            list.Add(new Dictionary<string, object> { { "soundId", id }, { "extension", ext }, { "dataBase64", Convert.ToBase64String(data) } });
+            list.Add(new Dictionary<string, object> { { "soundId", id }, { "extension", ext }, { "dataBase64", data } });
             p.Sounds[id] = new EmbeddedResource { Id = id, Extension = ext, Data = data };
             return Preset.SoundPrefix + id;
         }

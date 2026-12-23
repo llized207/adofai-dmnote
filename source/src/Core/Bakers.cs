@@ -43,12 +43,38 @@ namespace DMNoteKeyViewer.Core
             if (image != null && image.W > 0 && image.H > 0)
                 place = ImagePlacement.Compute(f.ImageFit, f.ImageTf, bw, bw, iw, ih, image.W, image.H);
 
+            // 가장자리·모서리에서 떨어진 안쪽은 덮임이 늘 1이라 거리 계산을 건너뛰어요 (결과는 같아요)
+            float one = 1f / scale, corner = Math.Max(r, bw + ir) + one, edge1 = bw + one;
+            bool solidBg = f.Background != null && f.Background.Grad == null;
+            var bgc = solidBg ? PRGBA.From(f.Background.Solid) : default(PRGBA);
+            bool noShadow = f.Shadow == null || part == 2;
+
             for (int py = 0; py < ch; py++)
             {
                 float y = (py + 0.5f) / scale - pad;
+                bool yMid = y >= corner && y <= h - corner, yIn = y >= edge1 && y <= h - edge1;
+                float fx0 = yMid ? edge1 : corner, fx1 = w - fx0;
                 for (int px = 0; px < cw; px++)
                 {
                     float x = (px + 0.5f) / scale - pad;
+                    if (yIn && x >= fx0 && x <= fx1)
+                    {
+                        if (part == 1) continue;
+                        if (solidBg) cv.Over(px, py, bgc, 1f);
+                        else if (f.Background != null) cv.Over(px, py, f.Background.At(x, y, w, h), 1f);
+                        if (place != null)
+                        {
+                            float u, v;
+                            if (place.Map(x, y, out u, out v))
+                            {
+                                var c = image.Sample(u, v);
+                                if (f.ImageBrightness != 1f) c = new PRGBA(c.R * f.ImageBrightness, c.G * f.ImageBrightness, c.B * f.ImageBrightness, c.A);
+                                cv.Over(px, py, c, 1f * place.EdgeCoverage(x, y, scale));
+                            }
+                        }
+                        continue;
+                    }
+                    if (noShadow && (x < -one || y < -one || x > w + one || y > h + one)) continue; // 상자 밖 (그림자 없음)
                     float dOuter = Sdf.RoundRect(x, y, 0, 0, w, h, r) * scale;
                     float covOuter = Sdf.Cov(dOuter);
 
@@ -220,10 +246,12 @@ namespace DMNoteKeyViewer.Core
             {
                 float s = h - (py + 0.5f) / scale;
                 float fade = Fade(s, h, fadeTop);
+                bool flat = n.BodyGradient == null; // 가로로 색이 안 변하면 줄마다 한 번만
+                var rowC = flat ? n.BodyAt(0, s, w, h) : default(PRGBA);
                 for (int px = 0; px < wp; px++)
                 {
                     float p = (px + 0.5f) / scale;
-                    var c = n.BodyAt(p, s, w, h);
+                    var c = flat ? rowC : n.BodyAt(p, s, w, h);
                     if (sideV)
                     {
                         // 테두리를 먼저 겹친 뒤 페이드를 한 번만 (전엔 페이드가 두 번 곱해져 가장자리만 진했어요)

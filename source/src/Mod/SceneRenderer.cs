@@ -66,7 +66,7 @@ namespace DMNoteKeyViewer
         }
 
         /// <summary>파일 글꼴 글자를 GL로 (그라데이션은 꼭짓점 색으로).</summary>
-        void GlText(Rect rect, DrawCmd c, float opacity, bool rot, Vector2 pv, float cs, float sn)
+        void GlText(Rect rect, ref DrawCmd c, float opacity, bool rot, Vector2 pv, float cs, float sn)
         {
             Rect box;
             if (!FileText.Emit(rect, c.Text, outline, textStyle.fontSize, outlineBold, TextAnchor.MiddleCenter, quads, out box)) return;
@@ -97,7 +97,7 @@ namespace DMNoteKeyViewer
         }
 
         /// <summary>글자 그림자 (GL): 흐린 글리프를 옮겨서.</summary>
-        void GlShadow(Rect rect, DrawCmd c, float s, float opacity, bool rot, Vector2 pv, float cs, float sn)
+        void GlShadow(Rect rect, ref DrawCmd c, float s, float opacity, bool rot, Vector2 pv, float cs, float sn)
         {
             var sh = c.Shadow;
             var r2 = new Rect(rect.x + sh.OffsetX * s, rect.y + sh.OffsetY * s, rect.width, rect.height);
@@ -109,7 +109,7 @@ namespace DMNoteKeyViewer
         }
 
         /// <summary>글자 그림자 (IMGUI): 파일 글꼴은 흐린 글리프, OS 글꼴은 여러 번 겹쳐 그려 흐림 흉내.</summary>
-        void ImguiShadow(Rect rect, DrawCmd c, float s)
+        void ImguiShadow(Rect rect, ref DrawCmd c, float s)
         {
             var sh = c.Shadow;
             var r2 = new Rect(rect.x + sh.OffsetX * s, rect.y + sh.OffsetY * s, rect.width, rect.height);
@@ -181,7 +181,7 @@ namespace DMNoteKeyViewer
         readonly GradText.Ctx gradCtx = new GradText.Ctx();
 
         /// <summary>회전한 키의 글자 그라데이션: GL로 직접 (GUI 잘라 그리기는 회전과 같이 못 써요). 못 그리면 false.</summary>
-        bool RotatedGradient(Rect rect, DrawCmd c, float s, float opacity, float baseX, float baseY, bool gl)
+        bool RotatedGradient(Rect rect, ref DrawCmd c, float s, float opacity, float baseX, float baseY, bool gl)
         {
             if (Event.current.type != EventType.Repaint) return true; // 그리기 때만
             if (!gl && !GlBatch.Begin()) return false;
@@ -208,7 +208,7 @@ namespace DMNoteKeyViewer
             return ok;
         }
 
-        void GradientLabel(Rect rect, DrawCmd c)
+        void GradientLabel(Rect rect, ref DrawCmd c)
         {
             Vector2 sz = CalcSize(c.Text);
             // 글자 상자 (가운데 정렬)
@@ -284,13 +284,13 @@ namespace DMNoteKeyViewer
             return cv != null;
         }
 
-        static Vector2 Aff(DrawCmd c, float u, float v, float bx, float by, float s)
+        static Vector2 Aff(ref DrawCmd c, float u, float v, float bx, float by, float s)
         {
             return new Vector2(bx + (c.A * u + c.B * v + c.E) * s, by + (c.C * u + c.D * v + c.F) * s);
         }
 
         /// <summary>삼각형 묶음 (그래프). 좌표는 cmd 상자 안 원래 px.</summary>
-        static void GlMesh(Texture white, TriMesh m, DrawCmd c, float baseX, float baseY, float s, float opacity)
+        static void GlMesh(Texture white, TriMesh m, ref DrawCmd c, float baseX, float baseY, float s, float opacity)
         {
             bool rot = c.Rotation != 0;
             float rad = c.Rotation * Mathf.Deg2Rad, cs = Mathf.Cos(rad), sn = Mathf.Sin(rad);
@@ -310,7 +310,7 @@ namespace DMNoteKeyViewer
         }
 
         /// <summary>GL로 그릴 수 있으면 그리고 true.</summary>
-        bool GlDraw(DrawCmd c, float baseX, float baseY, float s, float opacity)
+        bool GlDraw(ref DrawCmd c, float baseX, float baseY, float s, float opacity)
         {
             if (c.Kind == CmdKind.Texture)
             {
@@ -320,7 +320,7 @@ namespace DMNoteKeyViewer
                 var uv = new Rect(c.U, c.V, c.UW, c.VH);
                 if (c.Affine)
                 {
-                    GlBatch.Quad(tx, Aff(c, c.X, c.Y, baseX, baseY, s), Aff(c, c.X + c.W, c.Y, baseX, baseY, s), Aff(c, c.X + c.W, c.Y + c.H, baseX, baseY, s), Aff(c, c.X, c.Y + c.H, baseX, baseY, s), uv, col, col, col, col);
+                    GlBatch.Quad(tx, Aff(ref c, c.X, c.Y, baseX, baseY, s), Aff(ref c, c.X + c.W, c.Y, baseX, baseY, s), Aff(ref c, c.X + c.W, c.Y + c.H, baseX, baseY, s), Aff(ref c, c.X, c.Y + c.H, baseX, baseY, s), uv, col, col, col, col);
                     return true;
                 }
                 var rect = new Rect(baseX + c.X * s, baseY + c.Y * s, c.W * s, c.H * s);
@@ -331,7 +331,7 @@ namespace DMNoteKeyViewer
                     rect.x = x0; rect.width = x1 - x0;
                 }
                 var mesh = c.Extra as TriMesh;
-                if (mesh != null) { GlMesh(tx, mesh, c, baseX, baseY, s, opacity); return true; }
+                if (mesh != null) { GlMesh(tx, mesh, ref c, baseX, baseY, s, opacity); return true; }
                 Scene.CamVis camv; int camPart;
                 if (c.Tex is CamRef && CamOf(c.Extra, out camv, out camPart))
                 {
@@ -354,8 +354,8 @@ namespace DMNoteKeyViewer
                 bool rot = c.Rotation != 0;
                 float rad = c.Rotation * Mathf.Deg2Rad;
                 var pv = new Vector2(baseX + c.PivotX * s, baseY + c.PivotY * s);
-                if (c.Shadow != null) GlShadow(rect, c, s, opacity, rot, pv, Mathf.Cos(rad), Mathf.Sin(rad));
-                GlText(rect, c, opacity, rot, pv, Mathf.Cos(rad), Mathf.Sin(rad));
+                if (c.Shadow != null) GlShadow(rect, ref c, s, opacity, rot, pv, Mathf.Cos(rad), Mathf.Sin(rad));
+                GlText(rect, ref c, opacity, rot, pv, Mathf.Cos(rad), Mathf.Sin(rad));
             }
             return true;
         }
@@ -375,9 +375,10 @@ namespace DMNoteKeyViewer
             int imguiDraws = 0;
             try
             {
-                foreach (var c in cmds)
+                for (int ci = 0; ci < cmds.Count; ci++)
                 {
-                    if (gl && GlDraw(c, baseX, baseY, s, opacity)) continue;
+                    var c = cmds[ci]; // (큰 구조체라 아래로는 ref로 넘겨요)
+                    if (gl && GlDraw(ref c, baseX, baseY, s, opacity)) continue;
                     if (gl) { GlBatch.Break(); imguiDraws++; } // 이건 IMGUI로 (OS 글꼴 글자 등)
                     GUI.matrix = baseMatrix;
                     if (c.Affine)
@@ -459,10 +460,10 @@ namespace DMNoteKeyViewer
                             GUIUtility.ScaleAroundPivot(new Vector2(c.TextScale, c.TextScale), rect.center);
                         textStyle.fontSize = Mathf.Max(1, Mathf.RoundToInt(c.FontSize * s));
                         SetFont(c.Font, c.Weight, c.Bold, c.Italic);
-                        if (c.Shadow != null) ImguiShadow(rect, c, s);
+                        if (c.Shadow != null) ImguiShadow(rect, ref c, s);
                         textStyle.normal.textColor = new Color(c.Tint.R, c.Tint.G, c.Tint.B, c.Tint.A);
-                        if (c.TextGrad != null && c.Rotation == 0) GradientLabel(rect, c);
-                        else if (c.TextGrad != null && RotatedGradient(rect, c, s, opacity, baseX, baseY, gl)) { }
+                        if (c.TextGrad != null && c.Rotation == 0) GradientLabel(rect, ref c);
+                        else if (c.TextGrad != null && RotatedGradient(rect, ref c, s, opacity, baseX, baseY, gl)) { }
                         else Label(rect, c.Text);
                     }
                 }

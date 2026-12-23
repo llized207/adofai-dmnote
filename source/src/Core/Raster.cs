@@ -4,6 +4,7 @@
 // C#으로 옮기고 고친 부분이 있어요. 수정: 2026-12-19 ~ 2026-12-20, 라이즈 llized. 자세한 건 NOTICE.md
 // SPDX-License-Identifier: GPL-3.0-only
 using System;
+using System.Collections.Generic;
 
 namespace DMNoteKeyViewer.Core
 {
@@ -33,9 +34,31 @@ namespace DMNoteKeyViewer.Core
             float x = u * W - 0.5f, y = v * H - 0.5f;
             int x0 = (int)Math.Floor(x), y0 = (int)Math.Floor(y);
             float fx = x - x0, fy = y - y0;
-            PRGBA a = Px(x0, y0), b = Px(x0 + 1, y0), c = Px(x0, y0 + 1), d = Px(x0 + 1, y0 + 1);
-            return PRGBA.Lerp(PRGBA.Lerp(a, b, fx), PRGBA.Lerp(c, d, fx), fy);
+            int x1 = x0 + 1, y1 = y0 + 1;
+            if (x0 < 0) x0 = 0; else if (x0 >= W) x0 = W - 1;
+            if (x1 < 0) x1 = 0; else if (x1 >= W) x1 = W - 1;
+            if (y0 < 0) y0 = 0; else if (y0 >= H) y0 = H - 1;
+            if (y1 < 0) y1 = 0; else if (y1 >= H) y1 = H - 1;
+            var d = Rgba; var t = To1;
+            int ia = (y0 * W + x0) * 4, ib = (y0 * W + x1) * 4, ic = (y1 * W + x0) * 4, id = (y1 * W + x1) * 4;
+            float aa = t[d[ia + 3]], ba = t[d[ib + 3]], ca = t[d[ic + 3]], da = t[d[id + 3]];
+            if (aa == 0 && ba == 0 && ca == 0 && da == 0) return new PRGBA(0, 0, 0, 0);
+            return new PRGBA(
+                Mix(t[d[ia]] * aa, t[d[ib]] * ba, t[d[ic]] * ca, t[d[id]] * da, fx, fy),
+                Mix(t[d[ia + 1]] * aa, t[d[ib + 1]] * ba, t[d[ic + 1]] * ca, t[d[id + 1]] * da, fx, fy),
+                Mix(t[d[ia + 2]] * aa, t[d[ib + 2]] * ba, t[d[ic + 2]] * ca, t[d[id + 2]] * da, fx, fy),
+                Mix(aa, ba, ca, da, fx, fy));
         }
+
+        static float Mix(float a, float b, float c, float d, float fx, float fy)
+        {
+            float p = a + (b - a) * fx, q = c + (d - c) * fx;
+            return p + (q - p) * fy;
+        }
+
+        /// <summary>바이트 → 0~1.</summary>
+        static readonly float[] To1 = MakeTo1();
+        static float[] MakeTo1() { var t = new float[256]; for (int i = 0; i < 256; i++) t[i] = i / 255f; return t; }
 
         /// <summary>tw×th 로 다시 뽑아요. 줄일 땐 칸 평균, 키울 땐 쌍선형.</summary>
         public Canvas Resample(int tw, int th)
@@ -50,6 +73,7 @@ namespace DMNoteKeyViewer.Core
                         c.Set(x, y, Sample((x + 0.5f) / tw, (y + 0.5f) / th));
                 return c;
             }
+            var d = Rgba; var t1 = To1;
             for (int y = 0; y < th; y++)
             {
                 int y0 = (int)(y * fy), y1 = Math.Max(y0 + 1, Math.Min(H, (int)Math.Ceiling((y + 1) * fy)));
@@ -58,25 +82,20 @@ namespace DMNoteKeyViewer.Core
                     int x0 = (int)(x * fx), x1 = Math.Max(x0 + 1, Math.Min(W, (int)Math.Ceiling((x + 1) * fx)));
                     float r = 0, g = 0, b = 0, a = 0; int n = 0;
                     for (int yy = y0; yy < y1; yy++)
-                        for (int xx = x0; xx < x1; xx++)
+                    {
+                        int q = (yy * W + x0) * 4;
+                        for (int xx = x0; xx < x1; xx++, q += 4)
                         {
-                            var p = Px(xx, yy);
-                            r += p.R; g += p.G; b += p.B; a += p.A; n++;
+                            float al = t1[d[q + 3]];
+                            n++;
+                            if (al == 0) continue;
+                            r += t1[d[q]] * al; g += t1[d[q + 1]] * al; b += t1[d[q + 2]] * al; a += al;
                         }
-                    c.Set(x, y, new PRGBA(r / n, g / n, b / n, a / n));
+                    }
+                    if (a > 0) c.Set(x, y, new PRGBA(r / n, g / n, b / n, a / n));
                 }
             }
             return c;
-        }
-
-        PRGBA Px(int x, int y)
-        {
-            // 가장자리는 늘려서 (경계 안쪽만 칠하므로 바깥은 마스크가 처리)
-            if (x < 0) x = 0; else if (x >= W) x = W - 1;
-            if (y < 0) y = 0; else if (y >= H) y = H - 1;
-            int i = (y * W + x) * 4;
-            float a = Rgba[i + 3] / 255f;
-            return new PRGBA(Rgba[i] / 255f * a, Rgba[i + 1] / 255f * a, Rgba[i + 2] / 255f * a, a);
         }
     }
 
@@ -130,59 +149,75 @@ namespace DMNoteKeyViewer.Core
         public byte[] ToRgba32(bool flipY)
         {
             int n = W * H;
-            var rgb = new float[n * 3];
-            var alpha = new float[n];
+            var px = Px;
+            var outb = new byte[n * 4];
             var known = new bool[n];
-            for (int p = 0; p < n; p++)
+            // 줄마다 색이 있는 범위 (빈 곳은 통째로 건너뛰려고)
+            var lo = new int[H]; var hi = new int[H];
+            int holes = 0;
+            for (int y = 0; y < H; y++)
             {
-                float a = Px[p * 4 + 3];
-                alpha[p] = a;
-                if (a > 1e-4f)
+                lo[y] = W; hi[y] = -1;
+                int o = (flipY ? H - 1 - y : y) * W * 4;
+                for (int x = 0, p = y * W; x < W; x++, p++, o += 4)
                 {
-                    rgb[p * 3] = Px[p * 4] / a;
-                    rgb[p * 3 + 1] = Px[p * 4 + 1] / a;
-                    rgb[p * 3 + 2] = Px[p * 4 + 2] / a;
+                    int i = p * 4;
+                    float a = px[i + 3];
+                    if (a <= 1e-4f) { holes++; continue; } // 투명: 0 (아래에서 이웃 색으로 채워요)
+                    float r = px[i] / a, g = px[i + 1] / a, b = px[i + 2] / a;
                     known[p] = true;
+                    if (x < lo[y]) lo[y] = x;
+                    hi[y] = x;
+                    outb[o] = ToByte(r); outb[o + 1] = ToByte(g); outb[o + 2] = ToByte(b); outb[o + 3] = ToByte(a);
                 }
             }
-            // 2번 번지기
+            if (holes == 0 || holes == n) return outb;
+            // 2번 번지기: 색이 있는 곳 바로 옆 (1칸 → 2칸)의 투명한 픽셀만
+            var fill = new Dictionary<int, float[]>();
+            var addP = new List<int>(); var addC = new List<float[]>();
             for (int pass = 0; pass < 2; pass++)
             {
-                var add = new bool[n];
+                addP.Clear(); addC.Clear();
                 for (int y = 0; y < H; y++)
-                    for (int x = 0; x < W; x++)
+                {
+                    int x0 = W, x1 = -1;
+                    for (int yy = Math.Max(0, y - 1); yy <= y + 1 && yy < H; yy++) { if (lo[yy] < x0) x0 = lo[yy]; if (hi[yy] > x1) x1 = hi[yy]; }
+                    if (x1 < 0) continue;
+                    x0 = Math.Max(0, x0 - 1); x1 = Math.Min(W - 1, x1 + 1);
+                    for (int x = x0; x <= x1; x++)
                     {
                         int p = y * W + x;
                         if (known[p]) continue;
                         float r = 0, g = 0, b = 0; int cnt = 0;
                         for (int dy = -1; dy <= 1; dy++)
+                        {
+                            int yy = y + dy;
+                            if (yy < 0 || yy >= H) continue;
                             for (int dx = -1; dx <= 1; dx++)
                             {
-                                int xx = x + dx, yy = y + dy;
-                                if (xx < 0 || yy < 0 || xx >= W || yy >= H) continue;
+                                int xx = x + dx;
+                                if (xx < 0 || xx >= W) continue;
                                 int q = yy * W + xx;
                                 if (!known[q]) continue;
-                                r += rgb[q * 3]; g += rgb[q * 3 + 1]; b += rgb[q * 3 + 2]; cnt++;
+                                float[] c;
+                                if (pass > 0 && fill.TryGetValue(q, out c)) { r += c[0]; g += c[1]; b += c[2]; }
+                                else { int i = q * 4; float a = px[i + 3]; r += px[i] / a; g += px[i + 1] / a; b += px[i + 2] / a; }
+                                cnt++;
                             }
-                        if (cnt > 0)
-                        {
-                            rgb[p * 3] = r / cnt; rgb[p * 3 + 1] = g / cnt; rgb[p * 3 + 2] = b / cnt;
-                            add[p] = true;
                         }
+                        if (cnt > 0) { addP.Add(p); addC.Add(new[] { r / cnt, g / cnt, b / cnt }); }
                     }
-                for (int p = 0; p < n; p++) if (add[p]) known[p] = true;
-            }
-            var outb = new byte[n * 4];
-            for (int y = 0; y < H; y++)
-            {
-                int oy = flipY ? H - 1 - y : y;
-                for (int x = 0; x < W; x++)
+                }
+                for (int k = 0; k < addP.Count; k++)
                 {
-                    int p = y * W + x, o = (oy * W + x) * 4;
-                    outb[o] = ToByte(rgb[p * 3]);
-                    outb[o + 1] = ToByte(rgb[p * 3 + 1]);
-                    outb[o + 2] = ToByte(rgb[p * 3 + 2]);
-                    outb[o + 3] = ToByte(alpha[p]);
+                    int p = addP[k], y = p / W, x = p - y * W, o = ((flipY ? H - 1 - y : y) * W + x) * 4;
+                    var c = addC[k];
+                    known[p] = true;
+                    if (pass == 0) fill[p] = c;
+                    if (x < lo[y]) lo[y] = x;
+                    if (x > hi[y]) hi[y] = x;
+                    outb[o] = ToByte(c[0]); outb[o + 1] = ToByte(c[1]); outb[o + 2] = ToByte(c[2]);
+                    outb[o + 3] = ToByte(px[p * 4 + 3]);
                 }
             }
             return outb;
@@ -190,8 +225,14 @@ namespace DMNoteKeyViewer.Core
 
         static byte ToByte(float v)
         {
-            int i = (int)Math.Round(v * 255f);
-            return (byte)(i < 0 ? 0 : (i > 255 ? 255 : i));
+            // Math.Round(v * 255) 와 같아요 (딱 절반이면 짝수로)
+            double x = v * 255f;
+            if (!(x > 0)) return 0;
+            if (x >= 255) return 255;
+            double y = x + 0.5;
+            int i = (int)y;
+            if (i == y && (i & 1) == 1) i--;
+            return (byte)i;
         }
     }
 
