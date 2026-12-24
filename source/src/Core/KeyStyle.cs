@@ -110,6 +110,8 @@ namespace DMNoteKeyViewer.Core
         {
             var r = k.Raw;
             var f = new FaceStyle();
+            // 눌렀을 때 따로 정한 값이 있으면 그것 (이 모드 전용: activeBorderWidth 등), 없으면 누르기 전 값
+            Func<string, string> at = key => { if (!active) return key; string a = ActiveName(key); return J.Raw(r, a) != null ? a : key; };
             f.Invisible = active ? J.Bool(r, "activeTransparent", false) : J.Bool(r, "idleTransparent", false);
 
             // 이미지
@@ -119,12 +121,13 @@ namespace DMNoteKeyViewer.Core
             var activeImg = preset.ResolveImage(activeRef);
             if (active)
             {
-                if (activeImg != null) f.Image = activeImg;
-                else if (idleImg != null) { f.Image = idleImg; f.ImageBrightness = 0.62f; }
+                if (J.Bool(r, "activeImageHidden", false)) f.Image = null;
+                else if (activeImg != null) f.Image = activeImg;
+                else if (idleImg != null) { f.Image = idleImg; if (J.Bool(r, "activeImageDim", true)) f.ImageBrightness = 0.62f; }
             }
             else f.Image = idleImg;
 
-            string mode = J.Str(r, "imageMode", "replace");
+            string mode = J.Str(r, at("imageMode"), "replace");
             f.ImageOverlay = mode == "overlay";
             bool replace = f.Image != null && !f.ImageOverlay;
 
@@ -140,7 +143,7 @@ namespace DMNoteKeyViewer.Core
             else f.Background = bgFromFile ?? Paint.Of(active ? DefActiveBg : DefIdleBg);
 
             // 테두리
-            f.BorderWidth = Math.Max(0, J.Num(r, "borderWidth", 1));
+            f.BorderWidth = Math.Max(0, J.Num(r, at("borderWidth"), 1));
             Paint idleBorder = Paint.FromFields(r, "borderColor", "borderGradient");
             Paint activeBorder = Paint.FromFields(r, "activeBorderColor", "activeBorderGradient");
             Paint borderFromFile = active ? (activeBorder ?? idleBorder) : idleBorder;
@@ -148,9 +151,9 @@ namespace DMNoteKeyViewer.Core
             else if (!replace) f.Border = Paint.Of(DefaultBorderGradient());
             if (f.BorderWidth <= 0) f.Border = null;
 
-            f.Radius = Math.Max(0, J.Num(r, "borderRadius", 4));
+            f.Radius = Math.Max(0, J.Num(r, at("borderRadius"), 4));
 
-            f.Pixel = Math.Max(0, Math.Min(100, J.Num(r, "pixelSize", 0)));
+            f.Pixel = Math.Max(0, Math.Min(100, J.Num(r, at("pixelSize"), 0)));
 
             // 그림자
             bool idleSpec, activeSpec;

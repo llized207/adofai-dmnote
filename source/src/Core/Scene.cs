@@ -169,7 +169,7 @@ namespace DMNoteKeyViewer.Core
             public RGBA KnobIdleInd, KnobActiveInd;
             public string StatType;
             public string Label;          // 표시할 이름 (키: 표시명, 칸: KPS/Total…)
-            public CounterSettings Counter;
+            public CounterSettings Counter, ActiveCounter; // ActiveCounter: 누르고 있는 동안 (null = 그대로)
             public int LastCount = -1;
             public bool NotePressed; // 노트용 눌림 (키 표시 지연과 상관없이 바로)
             public int TextCount = int.MinValue; public string CountText; // 숫자 글자는 바뀔 때만 만들어요
@@ -567,6 +567,7 @@ namespace DMNoteKeyViewer.Core
 
                 v.Label = v.Text.Text;
                 v.Counter = CounterSettings.Parse(J.Raw(k.Raw, "counter"));
+                v.ActiveCounter = CounterSettings.ParseActive(J.Raw(k.Raw, "counter"));
                 foreach (var name in k.Names) tabKeyNames.Add(name);
                 keys.Add(v);
                 foreach (var name in k.Names)
@@ -1524,7 +1525,7 @@ namespace DMNoteKeyViewer.Core
         void AddTextAndCounter(KeyVis v, FaceStyle face, double now, List<DrawCmd> cmds)
         {
             var k = v.Key;
-            var cs = v.Counter;
+            var cs = v.ActiveCounter != null && !v.IsStat && Down(v) ? v.ActiveCounter : v.Counter;
             bool counterOn = cs != null && cs.Enabled; // 키마다 '카운터 표시'만 보면 돼요 (전체 스위치 없음)
             bool inside = counterOn && cs.Placement != "outside";
             bool outside = counterOn && cs.Placement == "outside";

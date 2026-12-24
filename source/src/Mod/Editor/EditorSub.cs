@@ -69,7 +69,7 @@ namespace DMNoteKeyViewer
                 case SubPop.Mapping: return 10 + 30 + 10 + (MapKeys().Count + 1) * 30 + 8 + 10;
                 case SubPop.Shadow: return 10 + 30 + 10 + 3 * 32 + 8 + 10;
                 case SubPop.TextShadow: case SubPop.CounterShadow: return 10 + 3 * 32 + 8 + 16 + 10;
-                case SubPop.Image: return 10 + 30 + 8 + 88 + 8 + 26 + 6 + 26 + 10 + 3 * 32 + 8 + 10;
+                case SubPop.Image: return 10 + 30 + 8 + 88 + 8 + 26 + 6 + 26 + 10 + (subActive ? 5 : 3) * 32 + 8 + 10;
                 case SubPop.Sound: return SoundHeight();
                 case SubPop.Motion: return 10 + 4 * 32 + 8 + 10;
                 case SubPop.Sprite: return SpriteHeight();
@@ -302,6 +302,17 @@ namespace DMNoteKeyViewer
         /// <summary>글자 그림자 설정 자리 (없으면 만들지 않고 null).</summary>
         Dictionary<string, object> TextShadowObj(Dictionary<string, object> el, bool counter, bool create)
         {
+            if (counter && TextAct)
+            {
+                // 눌렀을 때 숫자 그림자: 누르기 전 것을 복사해서 시작해요
+                var cur = J.Obj(CounterR(el), "textShadow");
+                if (!create || J.Obj(J.Obj(J.Obj(el, "counter"), "active"), "textShadow") != null) return cur;
+                Dictionary<string, object> n;
+                if (cur != null) n = Json.Parse(Json.Write(cur)) as Dictionary<string, object>;
+                else { n = TextShadowDefaults(); n["enabled"] = false; }
+                CounterW(el)["textShadow"] = n;
+                return n;
+            }
             var owner = counter ? J.Obj(el, "counter") : el;
             if (owner == null)
             {
@@ -635,9 +646,9 @@ namespace DMNoteKeyViewer
             PillValue(Ui.R(x + 16 + half, ry, half, 26), null, "scale", "ims" + sfx, Fmt(TfGet(el, act, "scale", 1) * 100) + "%", v => TfSet(el, act, "scale", Mathf.Clamp(v / 100f, 0.1f, 10f)));
             ry += 26 + 10;
 
-            Ui.Box(Ui.R(x + 10, ry, cw, 3 * 32 + 8), Ui.Card, 9);
+            Ui.Box(Ui.R(x + 10, ry, cw, (act ? 5 : 3) * 32 + 8), Ui.Card, 9);
             string fitKey = act ? "activeImageFit" : "idleImageFit";
-            var rows = new[]
+            var rows = new List<Row>
             {
                 new Row { Kind = RK.Toggle, Label = "키 투명화", GetB = () => J.Bool(el, act ? "activeTransparent" : "idleTransparent", false), SetB = v => { el[act ? "activeTransparent" : "idleTransparent"] = v; Changed(); } },
                 new Row
@@ -648,9 +659,15 @@ namespace DMNoteKeyViewer
                 new Row
                 {
                     Kind = RK.Dropdown, Label = "배치", Options = Opts("이미지만", "replace", "키 위에", "overlay"),
-                    GetS = () => J.Str(el, "imageMode", "replace"), SetS = v => { el["imageMode"] = v; Changed(); },
+                    GetS = () => J.Str(el, TextKey(el, "imageMode"), "replace"), SetS = v => { el[TextAct ? "activeImageMode" : "imageMode"] = v; Changed(); },
                 },
             };
+            if (act)
+            {
+                rows.Add(new Row { Kind = RK.Toggle, Label = "이미지 숨기기", GetB = () => J.Bool(el, "activeImageHidden", false), SetB = v => { if (v) el["activeImageHidden"] = true; else el.Remove("activeImageHidden"); Changed(); } });
+                // 눌림 이미지를 안 넣으면 기본 이미지를 어둡게 해서 보여줘요 (DM Note와 같음)
+                rows.Add(new Row { Kind = RK.Toggle, Label = "자동으로 어둡게", GetB = () => J.Bool(el, "activeImageDim", true), SetB = v => { if (v) el.Remove("activeImageDim"); else el["activeImageDim"] = false; Changed(); } });
+            }
             float cy = ry + 4;
             foreach (var r in rows) { DrawRow(r, x + 10, cy, cw, el); cy += 32; }
         }

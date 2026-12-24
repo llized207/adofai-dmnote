@@ -150,9 +150,41 @@ namespace DMNoteKeyViewer
         /// <summary>픽셀 모양: 모서리·테두리·그림자를 네모 칸으로 (도트 그림처럼).</summary>
         void PixelRows(CardDef c, Dictionary<string, object> el)
         {
-            c.Rows.Add(new Row { Kind = RK.Toggle, Label = "픽셀 모양", GetB = () => J.Num(el, "pixelSize", 0) > 0, SetB = v => { if (v) el["pixelSize"] = 4.0; else el.Remove("pixelSize"); Changed(); } });
-            if (J.Num(el, "pixelSize", 0) > 0) c.Rows.Add(Num("pxs", "픽셀 크기", "pixelSize", 4, "px", el, 1, 30));
+            c.Rows.Add(new Row
+            {
+                Kind = RK.Toggle, Label = "픽셀 모양", GetB = () => J.Num(el, TextKey(el, "pixelSize"), 0) > 0,
+                SetB = v =>
+                {
+                    float idle = J.Num(el, "pixelSize", 0);
+                    if (TextAct) el["activePixelSize"] = v ? (idle > 0 ? (double)idle : 4.0) : 0.0;
+                    else if (v) el["pixelSize"] = 4.0;
+                    else el.Remove("pixelSize");
+                    Changed();
+                },
+            });
+            if (J.Num(el, TextKey(el, "pixelSize"), 0) > 0) c.Rows.Add(NumS("pxs", "픽셀 크기", "pixelSize", 4, "px", el, 1, 30));
         }
+
+        /// <summary>기본·눌림 상태마다 따로인 숫자 칸 (눌림 값을 안 정했으면 누르기 전 값을 보여줘요).</summary>
+        Row NumS(string id, string label, string key, float def, string suffix, Dictionary<string, object> el, float min, float max)
+        {
+            var r = Num(TextAct ? "a" + id : id, label, TextAct ? KeyStyle.ActiveName(key) : key, def, suffix, el, min, max);
+            r.GetN = () => J.Num(el, TextKey(el, key), def);
+            return r;
+        }
+
+        /// <summary>카운터 설정 읽기: 눌림 상태면 눌렀을 때 값을 덮어쓴 것.</summary>
+        Dictionary<string, object> CounterR(Dictionary<string, object> el)
+        {
+            var c = J.Obj(el, "counter");
+            return (TextAct ? CounterSettings.Merged(c) : null) ?? c;
+        }
+
+        /// <summary>카운터 설정 쓰는 곳: 눌림 상태면 counter.active.</summary>
+        Dictionary<string, object> CounterW(Dictionary<string, object> el) { return TextAct ? Sub(Sub(el, "counter"), "active") : Sub(el, "counter"); }
+
+        static readonly string[] LookKeys = { "activeBackgroundColor", "activeBackgroundGradient", "activeBorderColor", "activeBorderGradient", "activeBorderWidth", "activeBorderRadius", "activePixelSize", "activeShadow" };
+        static bool AnyOf(Dictionary<string, object> el, string[] keys) { foreach (var n in keys) if (J.Raw(el, n) != null) return true; return false; }
 
         Row Tog(string label, string key, bool def, Dictionary<string, object> el)
         {
@@ -304,11 +336,17 @@ namespace DMNoteKeyViewer
             bool act = activeState && !stat;
             look.Rows.Add(FaceColor("배경색", el, "backgroundColor", "backgroundGradient", "activeBackgroundColor", "activeBackgroundGradient", Css.Rgba(14, 14, 17, 0.72f), Css.Rgba(255, 255, 255, 0.88f), !stat));
             look.Rows.Add(FaceColor("테두리 색상", el, "borderColor", "borderGradient", "activeBorderColor", "activeBorderGradient", Css.Rgba(255, 255, 255, 0.14f), Css.Rgba(255, 255, 255, 0.14f), !stat));
-            look.Rows.Add(Num("bw", "테두리 두께", "borderWidth", 1, "px", el, 0, 100));
-            look.Rows.Add(Num("br", "라운딩", "borderRadius", 4, "px", el, 0, 500));
+            look.Rows.Add(NumS("bw", "테두리 두께", "borderWidth", 1, "px", el, 0, 100));
+            look.Rows.Add(NumS("br", "라운딩", "borderRadius", 4, "px", el, 0, 500));
             PixelRows(look, el);
             if (!stat) look.Rows.Add(SubBtn("커스텀 이미지", SubPop.Image));
             if (!stat && !Multi) look.Rows.Add(new Row { Kind = RK.Button, Label = act ? "눌린 모습 그리기" : "키 그림 그리기", Suffix = "열기", Click = () => OpenKeyPaint(el, act) });
+            if (act && AnyOf(el, LookKeys))
+                look.Rows.Add(new Row
+                {
+                    Kind = RK.Button, Label = "누르기 전과 같게", Suffix = "초기화",
+                    Click = () => { CloseSub(); foreach (var n in LookKeys) el.Remove(n); Changed(); Toast("누르기 전 모양을 그대로 써요 (이미지는 그대로)"); },
+                });
             cards.Add(look);
 
             var sh = new CardDef();
@@ -320,12 +358,13 @@ namespace DMNoteKeyViewer
                 {
                     var o = J.Obj(el, shKey) ?? (act ? J.Obj(el, "shadow") : null);
                     if (o != null) return J.Bool(o, "enabled", true);
-                    bool replace = !string.IsNullOrEmpty(J.Str(el, "inactiveImage")) && J.Str(el, "imageMode", "replace") != "overlay";
+                    bool replace = !string.IsNullOrEmpty(J.Str(el, "inactiveImage")) && J.Str(el, TextKey(el, "imageMode"), "replace") != "overlay";
                     return !replace;
                 },
                 SetB = v =>
                 {
                     var o = J.Obj(el, shKey);
+                    if (o == null && act && J.Obj(el, "shadow") != null) el[shKey] = o = Json.Parse(Json.Write(J.Obj(el, "shadow"))) as Dictionary<string, object>; // 누르기 전 그림자에서 시작
                     if (o == null)
                     {
                         o = new Dictionary<string, object> { { "enabled", v }, { "color", act ? "rgba(0, 0, 0, 0.32)" : "rgba(0, 0, 0, 0.28)" }, { "offsetX", 0.0 }, { "offsetY", act ? 3.0 : 4.0 }, { "blur", act ? 8.0 : 10.0 } };
@@ -548,21 +587,27 @@ namespace DMNoteKeyViewer
 
         void BuildCounterCards(List<CardDef> cards, Dictionary<string, object> el, bool stat)
         {
-            Func<Dictionary<string, object>> cs = () => Sub(el, "counter");
+            Func<Dictionary<string, object>> cs = () => CounterW(el); // 쓰는 곳 (눌림 상태면 눌렀을 때 값)
             var a = new CardDef();
+            if (!stat)
+                a.Rows.Add(new Row
+                {
+                    Kind = RK.Segment, Label = "상태", Options = Opts("기본", "idle", "눌림", "active"),
+                    GetS = () => activeState ? "active" : "idle", SetS = v => activeState = v == "active",
+                });
             a.Rows.Add(new Row
             {
                 Kind = RK.Toggle, Label = "카운터 표시",
-                GetB = () => J.Bool(J.Obj(el, "counter"), "enabled", true),
+                GetB = () => J.Bool(CounterR(el), "enabled", true),
                 SetB = v => { cs()["enabled"] = v; Changed(); },
             });
             cards.Add(a);
 
             var b = new CardDef();
-            b.Rows.Add(new Row { Kind = RK.Dropdown, Label = "배치 영역", Options = Opts("내부", "inside", "외부", "outside"), GetS = () => J.Str(J.Obj(el, "counter"), "placement", "inside"), SetS = v => { cs()["placement"] = v; Changed(); } });
-            b.Rows.Add(new Row { Kind = RK.Dropdown, Label = "정렬 방향", Options = Opts("상단", "top", "하단", "bottom", "좌측", "left", "우측", "right"), GetS = () => J.Str(J.Obj(el, "counter"), "align", "bottom"), SetS = v => { cs()["align"] = v; Changed(); } });
-            b.Rows.Add(new Row { Kind = RK.Dropdown, Label = "정렬 방식", Options = Opts("중앙", "center", "양끝", "between"), GetS = () => J.Str(J.Obj(el, "counter"), "alignMode", "center"), SetS = v => { cs()["alignMode"] = v; Changed(); } });
-            b.Rows.Add(new Row { Kind = RK.Number, Id = "cgap", Label = "간격", Suffix = "px", GetN = () => J.Num(J.Obj(el, "counter"), "gap", 4), SetN = v => { cs()["gap"] = Round(v); Changed(); } });
+            b.Rows.Add(new Row { Kind = RK.Dropdown, Label = "배치 영역", Options = Opts("내부", "inside", "외부", "outside"), GetS = () => J.Str(CounterR(el), "placement", "inside"), SetS = v => { cs()["placement"] = v; Changed(); } });
+            b.Rows.Add(new Row { Kind = RK.Dropdown, Label = "정렬 방향", Options = Opts("상단", "top", "하단", "bottom", "좌측", "left", "우측", "right"), GetS = () => J.Str(CounterR(el), "align", "bottom"), SetS = v => { cs()["align"] = v; Changed(); } });
+            b.Rows.Add(new Row { Kind = RK.Dropdown, Label = "정렬 방식", Options = Opts("중앙", "center", "양끝", "between"), GetS = () => J.Str(CounterR(el), "alignMode", "center"), SetS = v => { cs()["alignMode"] = v; Changed(); } });
+            b.Rows.Add(new Row { Kind = RK.Number, Id = TextAct ? "acgap" : "cgap", Label = "간격", Suffix = "px", GetN = () => J.Num(CounterR(el), "gap", 4), SetN = v => { cs()["gap"] = Round(v); Changed(); } });
             cards.Add(b);
 
             var c = new CardDef();
@@ -575,11 +620,11 @@ namespace DMNoteKeyViewer
 
             var d = new CardDef();
             d.Rows.Add(FontBtn("폰트", true));
-            d.Rows.Add(new Row { Kind = RK.Number, Id = "cfs", Label = "폰트 크기", Suffix = "px", GetN = () => J.Num(J.Obj(el, "counter"), "fontSize", 11), SetN = v => { cs()["fontSize"] = Round(Mathf.Clamp(v, 1, 300)); Changed(); } });
+            d.Rows.Add(new Row { Kind = RK.Number, Id = TextAct ? "acfs" : "cfs", Label = "폰트 크기", Suffix = "px", GetN = () => J.Num(CounterR(el), "fontSize", 11), SetN = v => { cs()["fontSize"] = Round(Mathf.Clamp(v, 1, 300)); Changed(); } });
             d.Rows.Add(new Row
             {
                 Kind = RK.Dropdown, Label = "폰트 굵기", Options = Opts("100", "100", "200", "200", "300", "300", "400", "400", "500", "500", "600", "600", "700", "700", "800", "800", "900", "900"),
-                GetS = () => Fmt(J.Num(J.Obj(el, "counter"), "fontWeight", 500)),
+                GetS = () => Fmt(J.Num(CounterR(el), "fontWeight", 500)),
                 SetS = v => { cs()["fontWeight"] = double.Parse(v, CultureInfo.InvariantCulture); if (!J.BoolOpt(cs(), "fontBold").HasValue) cs()["fontBold"] = false; Changed(); },
             });
             d.Rows.Add(new Row { Kind = RK.FontStyle, Label = "폰트 스타일", Id = "counter" });
@@ -587,8 +632,15 @@ namespace DMNoteKeyViewer
             d.Rows.Add(SubBtn("숫자 그림자", SubPop.CounterShadow));
             cards.Add(d);
 
+            if (TextAct && CounterSettings.Merged(J.Raw(el, "counter")) != null)
+                d.Rows.Add(new Row
+                {
+                    Kind = RK.Button, Label = "누르기 전과 같게", Suffix = "초기화",
+                    Click = () => { CloseSub(); Sub(el, "counter").Remove("active"); Changed(); Toast("누르기 전 카운터 설정을 그대로 써요 (색은 그대로)"); },
+                });
+
             var e = new CardDef();
-            e.Rows.Add(new Row { Kind = RK.Toggle, Label = "카운터 모션", GetB = () => J.Bool(J.Obj(J.Obj(el, "counter"), "animation"), "enabled", false), SetB = v => { Sub(cs(), "animation")["enabled"] = v; Changed(); } });
+            e.Rows.Add(new Row { Kind = RK.Toggle, Label = "카운터 모션", GetB = () => J.Bool(J.Obj(J.Obj(el, "counter"), "animation"), "enabled", false), SetB = v => { Sub(Sub(el, "counter"), "animation")["enabled"] = v; Changed(); } });
             e.Rows.Add(SubBtn("모션 설정", SubPop.Motion));
             cards.Add(e);
         }
@@ -898,7 +950,7 @@ namespace DMNoteKeyViewer
                     }
                 case RK.FontStyle:
                     {
-                        var target = row.Id == "counter" ? Sub(el, "counter") : el;
+                        var target = row.Id == "counter" ? CounterR(el) : el;
                         string[] keys = { "fontBold", "fontItalic", "fontUnderline", "fontStrikethrough" };
                         string[] marks = { "B", "I", "U", "S" };
                         for (int i = 0; i < 4; i++)
@@ -911,7 +963,7 @@ namespace DMNoteKeyViewer
                             Ui.Text(r, marks[i], 12, on ? Ui.Value : Ui.Dim, TextAnchor.MiddleCenter, i == 0);
                             if (i == 2) Ui.Fill(Ui.R(right - 96 + i * 24 + 7, y + 21, 8, 1), on ? Ui.Value : Ui.Dim);
                             if (i == 3) Ui.Fill(Ui.R(right - 96 + i * 24 + 6, y + 16, 10, 1), on ? Ui.Value : Ui.Dim);
-                            if (Ui.Click(r)) { target[ta ? KeyStyle.ActiveName(keys[i]) : keys[i]] = !on; Changed(); }
+                            if (Ui.Click(r)) { (row.Id == "counter" ? CounterW(el) : el)[ta ? KeyStyle.ActiveName(keys[i]) : keys[i]] = !on; Changed(); }
                         }
                         break;
                     }

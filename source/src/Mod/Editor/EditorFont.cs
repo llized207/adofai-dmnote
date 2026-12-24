@@ -33,16 +33,17 @@ namespace DMNoteKeyViewer
         string CurrentFont(Dictionary<string, object> el)
         {
             if (fontForText) return J.Str(TextStyle(el), "font");
-            return fontForCounter ? J.Str(J.Obj(el, "counter"), "fontFamily") : J.Str(el, TextKey(el, "fontFamily"));
+            return fontForCounter ? J.Str(CounterR(el), "fontFamily") : J.Str(el, TextKey(el, "fontFamily"));
         }
 
         void SetFont(Dictionary<string, object> el, string name)
         {
             if (fontForText) { if (TextStyle(el) != null) { TextStyle(el)["font"] = name ?? ""; TextChanged(el, "font"); } return; }
-            var target = fontForCounter ? Sub(el, "counter") : el;
+            var target = fontForCounter ? CounterW(el) : el;
             string fk = fontForCounter || !TextAct ? "fontFamily" : KeyStyle.ActiveName("fontFamily");
             if (!string.IsNullOrEmpty(name)) target[fk] = name;
             else if (fk != "fontFamily" && !string.IsNullOrEmpty(J.Str(target, "fontFamily"))) target[fk] = ""; // 눌렀을 때만 기본 글꼴
+            else if (fontForCounter && TextAct) target[fk] = ""; // 눌렀을 때만 키 글꼴
             else target.Remove(fk);
             Changed();
         }

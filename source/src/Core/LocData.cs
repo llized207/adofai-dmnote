@@ -684,6 +684,10 @@ namespace DMNoteKeyViewer.Core
             new[] { "누르기 전과 같게", "Same as unpressed", "与未按下时相同", "押す前と同じにする" },
             new[] { "초기화", "Reset", "重置", "リセット" },
             new[] { "누르기 전 글자 설정을 그대로 써요 (색은 그대로)", "Using the unpressed text settings (color unchanged)", "使用未按下时的文字设置（颜色不变）", "押す前の文字設定を使います（色はそのまま）" },
+            new[] { "이미지 숨기기", "Hide image", "隐藏图片", "画像を隠す" },
+            new[] { "자동으로 어둡게", "Auto darken", "自动变暗", "自動で暗くする" },
+            new[] { "누르기 전 카운터 설정을 그대로 써요 (색은 그대로)", "Using the unpressed counter settings (color unchanged)", "使用未按下时的计数器设置（颜色不变）", "押す前のカウンター設定を使います（色はそのまま）" },
+            new[] { "누르기 전 모양을 그대로 써요 (이미지는 그대로)", "Using the unpressed look (images unchanged)", "使用未按下时的外观（图片不变）", "押す前の見た目を使います（画像はそのまま）" },
         };
     }
 }

@@ -76,6 +76,7 @@ namespace DMNoteKeyViewer
         {
             string f = J.Str(el, "fontFamily"); if (!string.IsNullOrEmpty(f)) into.Add(f.Trim().Trim('\'', '"'));
             f = J.Str(el, "activeFontFamily"); if (!string.IsNullOrEmpty(f)) into.Add(f.Trim().Trim('\'', '"'));
+            f = J.Str(J.Obj(J.Obj(el, "counter"), "active"), "fontFamily"); if (!string.IsNullOrEmpty(f)) into.Add(f.Trim().Trim('\'', '"'));
             string cf = J.Str(J.Obj(el, "counter"), "fontFamily"); if (!string.IsNullOrEmpty(cf)) into.Add(cf.Trim().Trim('\'', '"'));
         }
 

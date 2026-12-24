@@ -28,6 +28,24 @@ namespace DMNoteKeyViewer.Core
         public float AnimScale = 1.1f;
         public float AnimMs = 300;
 
+        /// <summary>눌렀을 때 카운터 설정 (이 모드 전용: counter.active에 다른 값만). 없으면 null.</summary>
+        public static CounterSettings ParseActive(object o)
+        {
+            var m = Merged(o);
+            return m != null ? Parse(m) : null;
+        }
+
+        /// <summary>counter에 counter.active를 덮어쓴 사본. 따로 정한 게 없으면 null.</summary>
+        public static Dictionary<string, object> Merged(object o)
+        {
+            var d = o as Dictionary<string, object>;
+            var a = J.Obj(d, "active");
+            if (a == null || a.Count == 0) return null;
+            var m = new Dictionary<string, object>(d);
+            foreach (var kv in a) m[kv.Key] = kv.Value;
+            return m;
+        }
+
         public static CounterSettings Parse(object o)
         {
             var c = new CounterSettings();
