@@ -130,6 +130,13 @@ namespace DMNoteKeyViewer
             };
         }
 
+        /// <summary>픽셀 모양: 모서리·테두리·그림자를 네모 칸으로 (도트 그림처럼).</summary>
+        void PixelRows(CardDef c, Dictionary<string, object> el)
+        {
+            c.Rows.Add(new Row { Kind = RK.Toggle, Label = "픽셀 모양", GetB = () => J.Num(el, "pixelSize", 0) > 0, SetB = v => { if (v) el["pixelSize"] = 4.0; else el.Remove("pixelSize"); Changed(); } });
+            if (J.Num(el, "pixelSize", 0) > 0) c.Rows.Add(Num("pxs", "픽셀 크기", "pixelSize", 4, "px", el, 1, 30));
+        }
+
         Row Tog(string label, string key, bool def, Dictionary<string, object> el)
         {
             return new Row { Kind = RK.Toggle, Label = label, GetB = () => J.Bool(el, key, def), SetB = v => { el[key] = v; Changed(); } };
@@ -282,6 +289,7 @@ namespace DMNoteKeyViewer
             look.Rows.Add(FaceColor("테두리 색상", el, "borderColor", "borderGradient", "activeBorderColor", "activeBorderGradient", Css.Rgba(255, 255, 255, 0.14f), Css.Rgba(255, 255, 255, 0.14f), !stat));
             look.Rows.Add(Num("bw", "테두리 두께", "borderWidth", 1, "px", el, 0, 100));
             look.Rows.Add(Num("br", "라운딩", "borderRadius", 4, "px", el, 0, 500));
+            PixelRows(look, el);
             if (!stat) look.Rows.Add(SubBtn("커스텀 이미지", SubPop.Image));
             if (!stat && !Multi) look.Rows.Add(new Row { Kind = RK.Button, Label = act ? "눌린 모습 그리기" : "키 그림 그리기", Suffix = "열기", Click = () => OpenKeyPaint(el, act) });
             cards.Add(look);
@@ -356,6 +364,7 @@ namespace DMNoteKeyViewer
             look.Rows.Add(FaceColor("테두리 색상", el, "borderColor", "borderGradient", "activeBorderColor", "activeBorderGradient", Css.Rgba(255, 255, 255, 0.14f), Css.Rgba(255, 255, 255, 0.14f), false));
             look.Rows.Add(Num("bw", "테두리 두께", "borderWidth", 1, "px", el, 0, 100));
             look.Rows.Add(Num("br", "라운딩", "borderRadius", 4, "px", el, 0, 500));
+            PixelRows(look, el);
             cards.Add(look);
         }
 
@@ -426,6 +435,7 @@ namespace DMNoteKeyViewer
             look.Rows.Add(FaceColor("테두리 색상", el, "borderColor", "borderGradient", "activeBorderColor", "activeBorderGradient", Css.Rgba(255, 255, 255, 0.14f), Css.Rgba(255, 255, 255, 0.14f), false));
             look.Rows.Add(Num("bw", "테두리 두께", "borderWidth", 1, "px", el, 0, 100));
             look.Rows.Add(Num("br", "라운딩", "borderRadius", 4, "px", el, 0, 500));
+            PixelRows(look, el);
             cards.Add(look);
         }
 

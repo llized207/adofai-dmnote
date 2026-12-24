@@ -667,3 +667,5 @@ Ctrl+클릭: 모서리 고르기	Ctrl+click: pick corners	Ctrl+点击：选择�
 자동으로 다시 켤 수 없어요. 게임을 직접 껐다 켜 주세요	Couldn't restart automatically. Please close and reopen the game yourself	无法自动重启，请手动关闭并重新打开游戏	自動で再起動できません。ゲームを手動で再起動してください
 지금 쓰는 프리셋 파일에는 내보낼 수 없어요. 다른 이름을 적어 주세요 (저장은 Ctrl+S)	Can't export over the preset you're using. Use another name (Ctrl+S saves)	不能导出到正在使用的预设文件，请换个名字（保存用 Ctrl+S）	使用中のプリセットには書き出せません。別の名前にしてください（保存はCtrl+S）
 예전 .json을 불러왔어요. 이 모드에서 편집한 건 {0}에 있어요	Loaded the older .json. Your edits from this mod are in {0}	已加载旧的 .json。在本模组中编辑的内容在 {0} 里	古い.jsonを読み込みました。このMODで編集した内容は{0}にあります
+픽셀 모양	Pixel style	像素风格	ピクセル風
+픽셀 크기	Pixel size	像素大小	ピクセルサイズ

@@ -26,6 +26,7 @@ namespace DMNoteKeyViewer.Core
         public static Baked Bake(FaceStyle f, float w, float h, float scale, Img image, int part)
         {
             if (f.Invisible) return null;
+            if (f.Pixel > 0) return BakePixel(f, w, h, scale, image, part);
             float pad = 1f / scale * 2f;
             if (f.Shadow != null)
                 pad += Math.Max(Math.Abs(f.Shadow.OffsetX), Math.Abs(f.Shadow.OffsetY)) + f.Shadow.Blur * 1.5f;
@@ -119,6 +120,132 @@ namespace DMNoteKeyViewer.Core
             }
             return new Baked { Canvas = cv, Scale = scale, PadX = pad, PadY = pad };
         }
+
+        /// <summary>픽셀 모양: 모서리·테두리·배경·그림자를 칸 단위로 (가장자리 번짐 없이). 넣은 이미지는 원래 화질 그대로 칸 모양으로만 잘라요.</summary>
+        static Baked BakePixel(FaceStyle f, float w, float h, float scale, Img image, int part)
+        {
+            float bw = f.Border != null ? f.BorderWidth : 0f;
+            var m = new PixelMask(w, h, f.Pixel, f.Radius, bw);
+            float pad = 2f / scale;
+            var sh = part == 2 ? null : f.Shadow;
+            if (f.Shadow != null)
+                pad += Math.Max(Math.Abs(f.Shadow.OffsetX), Math.Abs(f.Shadow.OffsetY)) + f.Shadow.Blur * 1.5f + Math.Max(m.Cw, m.Ch);
+            int cw = (int)Math.Ceiling((w + pad * 2) * scale), ch = (int)Math.Ceiling((h + pad * 2) * scale);
+            var cv = new Canvas(cw, ch);
+
+            // 이미지 자리는 테두리 안쪽 (칸에 맞춘 두께)
+            float bx = bw > 0 ? Math.Max(1, (float)Math.Round(bw / f.Pixel)) * m.Cw : 0, by = bw > 0 ? Math.Max(1, (float)Math.Round(bw / f.Pixel)) * m.Ch : 0;
+            bx = Math.Min(bx, w / 2f); by = Math.Min(by, h / 2f);
+            ImagePlacement place = null;
+            if (image != null && image.W > 0 && image.H > 0 && w - bx * 2 > 0 && h - by * 2 > 0)
+                place = ImagePlacement.Compute(f.ImageFit, f.ImageTf, bx, by, w - bx * 2, h - by * 2, image.W, image.H);
+
+            float r = Math.Min(f.Radius, Math.Min(w, h) / 2f);
+            int sx = 0, sy = 0; bool hard = false;
+            if (sh != null)
+            {
+                hard = sh.Blur * 0.5f * scale <= 0.01f; // 흐림이 없으면 본체와 똑같은 모양을 칸만큼 밀어요
+                sx = (int)Math.Round(sh.OffsetX / m.Cw); sy = (int)Math.Round(sh.OffsetY / m.Ch);
+            }
+            // 칸마다 색을 한 번만 구해요
+            int gx0 = (int)Math.Floor(-pad / m.Cw), gy0 = (int)Math.Floor(-pad / m.Ch);
+            int gw = (int)Math.Ceiling((w + pad) / m.Cw) - gx0 + 1, gh = (int)Math.Ceiling((h + pad) / m.Ch) - gy0 + 1;
+            var cell = new PRGBA[gw * gh];
+            for (int j = 0; j < gh; j++)
+                for (int i = 0; i < gw; i++)
+                {
+                    int cx = gx0 + i, cy = gy0 + j;
+                    float x = (cx + 0.5f) * m.Cw, y = (cy + 0.5f) * m.Ch;
+                    var c = new PRGBA(0, 0, 0, 0);
+                    if (!m.Body(cx, cy))
+                    {
+                        if (sh != null)
+                        {
+                            float ox = hard ? sx * m.Cw : sh.OffsetX, oy = hard ? sy * m.Ch : sh.OffsetY;
+                            float cov = hard ? (m.Body(cx - sx, cy - sy) ? 1f : 0f) : Sdf.Blurred(Sdf.RoundRect(x - ox, y - oy, 0, 0, w, h, r) * scale, sh.Blur * 0.5f * scale);
+                            if (cov > 0.004f) c = sh.At(x - ox, y - oy, w, h).Scale(cov);
+                        }
+                    }
+                    else if (part != 1)
+                    {
+                        if (!m.Inner(cx, cy)) c = f.Border.At(x, y, w, h);
+                        else if (f.Background != null) c = f.Background.At(x, y, w, h);
+                    }
+                    cell[j * gw + i] = c;
+                }
+            var col = new int[cw];
+            for (int px = 0; px < cw; px++) col[px] = (int)Math.Floor(((px + 0.5f) / scale - pad) / m.Cw);
+            for (int py = 0; py < ch; py++)
+            {
+                float y = (py + 0.5f) / scale - pad;
+                int cy = (int)Math.Floor(y / m.Ch), j = cy - gy0;
+                if (j < 0 || j >= gh) continue;
+                for (int px = 0; px < cw; px++)
+                {
+                    int cx = col[px], i = cx - gx0;
+                    if (i < 0 || i >= gw) continue;
+                    cv.Over(px, py, cell[j * gw + i], 1f);
+                    if (place == null || part == 1 || !m.Inner(cx, cy)) continue;
+                    float x = (px + 0.5f) / scale - pad, u, v;
+                    if (!place.Map(x, y, out u, out v)) continue;
+                    var c = image.Sample(u, v);
+                    if (f.ImageBrightness != 1f) c = new PRGBA(c.R * f.ImageBrightness, c.G * f.ImageBrightness, c.B * f.ImageBrightness, c.A);
+                    cv.Over(px, py, c, place.EdgeCoverage(x, y, scale));
+                }
+            }
+            return new Baked { Canvas = cv, Scale = scale, PadX = pad, PadY = pad };
+        }
+    }
+
+    /// <summary>
+    /// 픽셀 모양의 칸 지도: 키 상자를 같은 크기 칸으로 나누고, 둥근 모서리를 계단으로 깎아요.
+    /// 칸 수는 키 크기에 딱 맞게 (좌우·위아래 대칭).
+    /// </summary>
+    sealed class PixelMask
+    {
+        public readonly int Nx, Ny; public readonly float Cw, Ch;
+        readonly bool[] body, edge;
+
+        public PixelMask(float w, float h, float px, float radius, float border)
+        {
+            Nx = Math.Max(1, Math.Min(2000, (int)Math.Round(w / px)));
+            Ny = Math.Max(1, Math.Min(2000, (int)Math.Round(h / px)));
+            Cw = w / Nx; Ch = h / Ny;
+            int half = Math.Min(Nx, Ny) / 2;
+            // 라운딩이 조금이라도 있으면 한 칸은 깎아요 (작은 값에서도 픽셀 느낌이 나게)
+            int r = radius <= 0 ? 0 : Math.Min(half, Math.Max(1, (int)Math.Round(radius / px)));
+            // 끝까지 둥글면(동그라미·알약) 조금 덜 깎아서 맨 윗줄이 안 비게
+            float lim = r * 2 >= Math.Min(Nx, Ny) - 1 && r > 1 ? r - 0.1f : r - 0.5f;
+            body = new bool[Nx * Ny];
+            for (int y = 0; y < Ny; y++)
+                for (int x = 0; x < Nx; x++)
+                {
+                    int ix = Math.Min(x, Nx - 1 - x), iy = Math.Min(y, Ny - 1 - y);
+                    bool on = true;
+                    if (ix < r && iy < r)
+                    {
+                        float dx = r - ix - 0.5f, dy = r - iy - 0.5f;
+                        on = dx * dx + dy * dy <= lim * lim;
+                    }
+                    body[y * Nx + x] = on;
+                }
+            // 테두리: 바깥에서 n칸까지 (모서리는 대각선으로 이어지는 도트 그림 방식)
+            int n = border <= 0 ? 0 : Math.Min(half + 1, Math.Max(1, (int)Math.Round(border / px)));
+            edge = new bool[Nx * Ny];
+            for (int k = 0; k < n; k++)
+            {
+                var add = new System.Collections.Generic.List<int>();
+                for (int y = 0; y < Ny; y++)
+                    for (int x = 0; x < Nx; x++)
+                        if (Inner(x, y) && !(Inner(x - 1, y) && Inner(x + 1, y) && Inner(x, y - 1) && Inner(x, y + 1))) add.Add(y * Nx + x);
+                if (add.Count == 0) break;
+                foreach (int i in add) edge[i] = true;
+            }
+        }
+
+        public bool Body(int x, int y) { return x >= 0 && y >= 0 && x < Nx && y < Ny && body[y * Nx + x]; }
+        /// <summary>테두리 안쪽 (배경·이미지 자리).</summary>
+        public bool Inner(int x, int y) { return Body(x, y) && !edge[y * Nx + x]; }
     }
 
     /// <summary>이미지 맞춤(fit) + 변환(이동→회전→크기)을 역으로 풀어 uv를 구해요.</summary>

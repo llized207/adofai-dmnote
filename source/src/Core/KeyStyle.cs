@@ -52,6 +52,7 @@ namespace DMNoteKeyViewer.Core
         public string ImageFit;         // null = "키 너비에 맞추고 위쪽에 붙임"
         public ImageTransform ImageTf;
         public float ImageBrightness = 1f;
+        public float Pixel;             // 픽셀 모양: 칸 하나의 크기 (px). 0 = 안 씀 (이 모드 전용: pixelSize)
     }
 
     public sealed class TextStyle
@@ -148,6 +149,8 @@ namespace DMNoteKeyViewer.Core
             if (f.BorderWidth <= 0) f.Border = null;
 
             f.Radius = Math.Max(0, J.Num(r, "borderRadius", 4));
+
+            f.Pixel = Math.Max(0, Math.Min(100, J.Num(r, "pixelSize", 0)));
 
             // 그림자
             bool idleSpec, activeSpec;
