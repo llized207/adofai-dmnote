@@ -764,7 +764,7 @@ namespace DMNoteKeyViewer.Core
             new[] { "떼기", "Detach", "分离", "外す" },
             new[] { "3D 보기", "3D view", "3D 视图", "3D表示" },
             new[] { "3D 끄기", "Exit 3D", "退出 3D", "3D終了" },
-            new[] { "끌기: 돌리기 · 클릭: 고르기 · 휠: 확대 · 휠 누르고 끌기: 옮기기 · Shift+휠: 층 간격", "Drag: rotate · Click: select · Wheel: zoom · Middle-drag: pan · Shift+wheel: layer gap", "拖动：旋转 · 点击：选择 · 滚轮：缩放 · 按住滚轮拖动：平移 · Shift+滚轮：层间距", "ドラッグ: 回転 · クリック: 選択 · ホイール: 拡大 · ホイール押しドラッグ: 移動 · Shift+ホイール: 層の間隔" },
+            new[] { "끌기: 돌리기 · 클릭: 고르기 · 빈 곳 두 번: 처음 각도 · 휠: 확대 · 휠 누르고 끌기: 옮기기 · Shift+휠: 층 간격", "Drag: rotate · Click: select · Double-click empty: reset · Wheel: zoom · Middle-drag: pan · Shift+wheel: layer gap", "拖动：旋转 · 点击：选择 · 双击空白：重置角度 · 滚轮：缩放 · 按住滚轮拖动：平移 · Shift+滚轮：层间距", "ドラッグ: 回転 · クリック: 選択 · 空白をダブルクリック: 角度を戻す · ホイール: 拡大 · ホイール押しドラッグ: 移動 · Shift+ホイール: 層の間隔" },
             new[] { "이 컴퓨터에서는 3D 보기를 쓸 수 없어요", "3D view isn't available on this computer", "此电脑无法使用 3D 视图", "このPCでは3D表示を使えません" },
             new[] { "{0}층 / {1}", "Layer {0} / {1}", "第 {0} 层 / {1}", "{0}層 / {1}" },
             new[] { "위로", "Up", "上移", "上へ" },

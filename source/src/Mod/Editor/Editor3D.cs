@@ -17,7 +17,10 @@ namespace DMNoteKeyViewer
         sealed class Lift { public float From, To, Side, Amp, Sec; public double At; public int Stamp; public SceneRenderer.Pose Pose; public ElemInfo Info; public bool Has; public string Name; }
 
         bool view3d; float v3t;                  // 켰는지, 펼쳐진 정도 0~1
-        float yaw3 = 35, pitch3 = 25, gap3 = 1;  // 각도(도), 층 간격 배율
+        static readonly Spin Dir0 = Spin.Of(35, 25);
+        Spin dir3 = Dir0, turn3; double turnAt3 = -10; // 보는 방향, 처음 각도로 돌아가는 중이면 그 시작
+        float gap3 = 1;                          // 층 간격 배율
+        double empty3 = -10;                     // 빈 곳을 마지막으로 누른 때 (두 번 누르기)
         bool panel3;                             // 켜기 전에 패널이 열려 있었는지
         int drag3;                               // 0 없음, 1 돌리기 (안 끌고 떼면 고르기), 2 옮기기
         bool moved3; Vector2 from3, last3;
@@ -37,7 +40,7 @@ namespace DMNoteKeyViewer
             var r = Btn3D;
             Ui.Box(r, view3d ? Ui.Accent : Ui.Hover(r) ? Ui.PillHover : Ui.Group, 6, view3d ? Ui.Accent : Ui.Hex("#2c2c2f"), 1);
             Ui.Text(r, view3d ? "3D 끄기" : "3D 보기", 11.5f, Ui.Value, TextAnchor.MiddleCenter, true);
-            if (view3d) Ui.Text(Ui.R(86, TitleH + 9, 420, 24), "끌기: 돌리기 · 클릭: 고르기 · 휠: 확대 · 휠 누르고 끌기: 옮기기 · Shift+휠: 층 간격", 10.5f, Ui.Dim);
+            if (view3d) Ui.Text(Ui.R(86, TitleH + 9, 540, 24), "끌기: 돌리기 · 클릭: 고르기 · 빈 곳 두 번: 처음 각도 · 휠: 확대 · 휠 누르고 끌기: 옮기기 · Shift+휠: 층 간격", 10.5f, Ui.Dim);
             if (pop == Pop.None && Ui.Click(r)) Toggle3D();
         }
 
@@ -50,7 +53,7 @@ namespace DMNoteKeyViewer
             if (Multi) SelectSingle(selKind, selIndex); // 3D에서는 하나씩
             panel3 = panelOpen; panelOpen = false;      // 층이 잘 보이게 패널은 접어 둬요 (오른쪽 위 단추로 열 수 있어요)
             view3d = true; hover3 = -1; lifts.Clear();
-            yaw3 = 35; pitch3 = 25;
+            dir3 = Dir0; turnAt3 = -10;
         }
 
         void Leave3D() { if (view3d) panelOpen = panel3; view3d = false; v3t = 0; drag3 = 0; order3On = false; lifts.Clear(); }
@@ -70,7 +73,10 @@ namespace DMNoteKeyViewer
             gapPx = Mathf.Clamp(big * 0.9f / Mathf.Max(1, count3 - 1), 3, Mathf.Max(12, big * 0.12f)) * gap3;
 
             float open = v3t * v3t * (3 - 2 * v3t);
-            stack.Yaw = yaw3 * open; stack.Pitch = pitch3 * open;
+            float back = Mathf.Clamp01((float)((now - turnAt3) / 0.4));
+            if (back < 1) dir3 = Spin.Between(turn3, Dir0, back * back * (3 - 2 * back));
+            else if (turnAt3 > 0) { dir3 = Dir0; turnAt3 = -10; }
+            stack.Dir = Spin.Between(Spin.None, dir3, open);
             stack.Cx = (minX + maxX) / 2; stack.Cy = (minY + maxY) / 2; stack.Zoom = Z;
             stack.Sx = canvasRect.x + (stack.Cx - viewX) * Z; stack.Sy = canvasRect.y + (stack.Cy - viewY) * Z;
 
@@ -104,6 +110,7 @@ namespace DMNoteKeyViewer
             }
             poses.Sort((a, b) => { int c = a.Level.CompareTo(b.Level); return c != 0 ? c : a.To.CompareTo(b.To); });
             if (sc.BackgroundEnabled) poses.Insert(0, new SceneRenderer.Pose { Kind = -1, Level = -1 });
+            if (stack.Behind) poses.Reverse(); // 뒤에서 보면 맨 아래 층이 가장 가까워요
             foreach (var p in poses) p.Map = SceneMap(World(p));
         }
 
@@ -177,7 +184,7 @@ namespace DMNoteKeyViewer
                 var d = m - last3;
                 if (moved3)
                 {
-                    if (drag3 == 1) { stack.Yaw = yaw3; stack.Pitch = pitch3; stack.Turn(d.x * 0.35f / K, -d.y * 0.35f / K); yaw3 = stack.Yaw; pitch3 = stack.Pitch; }
+                    if (drag3 == 1) { dir3 = Spin.Of(d.x * 0.45f / K, -d.y * 0.45f / K) * dir3; turnAt3 = -10; }
                     else { viewX -= d.x / Z; viewY -= d.y / Z; }
                     last3 = m;
                 }
@@ -188,7 +195,13 @@ namespace DMNoteKeyViewer
                 if (!moved3 && e.type == EventType.MouseUp)
                 {
                     int hit = Hit3D(m); bool open = panelOpen;
-                    if (hit >= 0) SelectSingle(KindOf(hit), IndexOf(hit)); else { selKind = -1; sel.Clear(); }
+                    if (hit >= 0) SelectSingle(KindOf(hit), IndexOf(hit)); else
+                    {
+                        selKind = -1; sel.Clear();
+                        // 빈 곳을 두 번 누르면 처음 각도로
+                        if (InputHook.Now - empty3 < 0.35) { turn3 = dir3; turnAt3 = InputHook.Now; empty3 = -10; }
+                        else empty3 = InputHook.Now;
+                    }
                     panelOpen = open;
                 }
                 drag3 = 0;
@@ -207,7 +220,7 @@ namespace DMNoteKeyViewer
             var clip = canvasRect; clip.height = Mathf.Floor((BarY + 2 - TitleH) * K);
             Ui.Fill(clip, Ui.CanvasBg);
             var sc = Sc; bool notes = EditLook(sc);
-            try { renderer.DrawLayers(sc, InputHook.Now, Z, poses, clip, () => Floor3D(clip), p => Edge3D(p, clip)); }
+            try { renderer.DrawLayers(sc, InputHook.Now, Z, poses, clip, () => { if (!stack.Behind) Floor3D(clip); }, p => { Edge3D(p, clip); if (stack.Behind && p == poses[poses.Count - 1]) Floor3D(clip); }); }
             finally { GameLook(sc, notes); }
 
             Lift f;
