@@ -92,13 +92,15 @@ namespace DMNoteKeyViewer.Core
         // ── 붓 ── 한 획 안에서는 겹쳐 칠해도 진해지지 않게, 획 시작 때 그림 + 획 덮임으로 매번 다시 계산해요
         byte[] before, mask;
         int sx0, sy0, sx1, sy1; // 이 획이 닿은 영역
+        int cell; // 픽셀 찍기: 한 칸의 크기 (0이면 둥근 붓)
         PaintTool tool; float radius, hard, opacity, cr, cg, cb;
         public bool InStroke { get; private set; }
 
-        /// <summary>power: 흐림 붓의 세기 (이미지 px) / 모자이크 강도 (0~100).</summary>
+        /// <summary>power: 흐림 붓의 세기 (이미지 px) / 모자이크 강도 (0~100) / 펜·지우개는 픽셀 한 칸의 크기 (0 = 둥근 붓).</summary>
         public void Begin(PaintTool t, float size, float hardness, float op, RGBA color, float power = 0)
         {
             if (InStroke) End();
+            cell = t == PaintTool.Pen || t == PaintTool.Eraser ? Math.Max(0, (int)power) : 0;
             tool = t; radius = Math.Max(0.5f, size / 2f); hard = Math.Max(0, Math.Min(1, hardness));
             opacity = Math.Max(0, Math.Min(1, op)); cr = color.R * 255f; cg = color.G * 255f; cb = color.B * 255f;
             if (before == null) { before = new byte[Px.Length]; mask = new byte[W * H]; Buffer.BlockCopy(Px, 0, before, 0, Px.Length); }
@@ -111,6 +113,7 @@ namespace DMNoteKeyViewer.Core
         public void Line(float x0, float y0, float x1, float y1)
         {
             if (!InStroke) return;
+            if (cell > 0) { Cells(x0, y0, x1, y1); return; }
             float ext = radius + 1;
             int bx0 = Math.Max(0, (int)Math.Floor(Math.Min(x0, x1) - ext)), by0 = Math.Max(0, (int)Math.Floor(Math.Min(y0, y1) - ext));
             int bx1 = Math.Min(W, (int)Math.Ceiling(Math.Max(x0, x1) + ext)), by1 = Math.Min(H, (int)Math.Ceiling(Math.Max(y0, y1) + ext));
@@ -148,6 +151,33 @@ namespace DMNoteKeyViewer.Core
                 }
             }
             });
+            if (bx0 < sx0) sx0 = bx0; if (by0 < sy0) sy0 = by0;
+            if (bx1 > sx1) sx1 = bx1; if (by1 > sy1) sy1 = by1;
+            Mark(bx0, by0, bx1, by1);
+        }
+
+        /// <summary>칸에 맞춰 네모로 찍어요. 빨리 끌어도 안 끊기게 지나간 칸을 이어요. 칸은 캔버스 왼쪽 위 기준.</summary>
+        void Cells(float x0, float y0, float x1, float y1)
+        {
+            int cx = (int)Math.Floor(x0 / cell), cy = (int)Math.Floor(y0 / cell), ex = (int)Math.Floor(x1 / cell), ey = (int)Math.Floor(y1 / cell);
+            int dx = Math.Abs(ex - cx), dy = -Math.Abs(ey - cy), sx = cx < ex ? 1 : -1, sy = cy < ey ? 1 : -1, err = dx + dy;
+            while (true)
+            {
+                FillCell(cx, cy);
+                if (cx == ex && cy == ey) break;
+                int e2 = err * 2;
+                if (e2 >= dy) { err += dy; cx += sx; }
+                if (e2 <= dx) { err += dx; cy += sy; }
+            }
+        }
+
+        void FillCell(int cx, int cy)
+        {
+            if (cx < 0 || cy < 0 || (long)cx * cell >= W || (long)cy * cell >= H) return;
+            int bx0 = cx * cell, by0 = cy * cell, bx1 = Math.Min(W, bx0 + cell), by1 = Math.Min(H, by0 + cell);
+            if (mask[by0 * W + bx0] == 255) return; // 이 획에서 이미 찍은 칸
+            for (int y = by0; y < by1; y++)
+                for (int x = bx0, m = y * W + bx0; x < bx1; x++, m++) { mask[m] = 255; Blend(m, opacity); }
             if (bx0 < sx0) sx0 = bx0; if (by0 < sy0) sy0 = by0;
             if (bx1 > sx1) sx1 = bx1; if (by1 > sy1) sy1 = by1;
             Mark(bx0, by0, bx1, by1);

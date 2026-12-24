@@ -21,12 +21,15 @@ namespace DMNoteKeyViewer
         const int PaintMax = 2048;
         const float PaintNewScale = 0.5f;   // 새 그림: 캔버스 2px = 키뷰어 1px (또렷하게)
 
-        enum PT { Pen, Eraser, Restore, Cut, Pick, Move, Blur, Mosaic, Shape, Text }
+        enum PT { Pen, Eraser, Restore, Cut, Pick, Move, Blur, Mosaic, Shape, Text, Pixel }
         PT ptool = PT.Pen;
         // 도구 설정은 다음에 열 때도 그대로
         static float penSize = 12, eraseSize = 40, penHard = 1, eraseHard = 0.8f, penOpacity = 1;
         static float restoreSize = 40, restoreHard = 0.8f, blurSize = 60, blurHard = 0.5f, blurPower = 12, mosSize = 60, mosHard = 1, mosPower = 15;
         const float MaxBrush = 400;
+        // 픽셀 찍기
+        const float MaxCell = 100;
+        static float pixCell = 20, pixOpacity = 1; static bool pixErase, pixGrid = true;
         static bool fxAll = true, eraseAll;   // 흐림·모자이크 / 지우개를 보이는 모든 레이어에
         bool EveryLayer { get { return paint.Layers.Count > 1 && (ptool == PT.Blur || ptool == PT.Mosaic ? fxAll : ptool == PT.Eraser && eraseAll); } }
 
@@ -323,15 +326,15 @@ namespace DMNoteKeyViewer
 
             // 왼쪽: 도구
             float ty = 54;
-            ptStep = Mathf.Min(38, (WH - 58) / (paint.Cur.Doc.HasOriginal ? 11 : 10)); // 창이 낮으면 촘촘하게
-            PTool(ref ty, PT.Pen, "펜"); PTool(ref ty, PT.Eraser, "지우개");
+            ptStep = Mathf.Min(38, (WH - 58) / (paint.Cur.Doc.HasOriginal ? 12 : 11)); // 창이 낮으면 촘촘하게
+            PTool(ref ty, PT.Pen, "펜"); PTool(ref ty, PT.Pixel, "픽셀"); PTool(ref ty, PT.Eraser, "지우개");
             if (paint.Cur.Doc.HasOriginal) PTool(ref ty, PT.Restore, "되살리기");
             PTool(ref ty, PT.Shape, "도형"); PTool(ref ty, PT.Text, "텍스트"); PTool(ref ty, PT.Blur, "흐림"); PTool(ref ty, PT.Mosaic, "모자이크");
             PTool(ref ty, PT.Cut, "자르기"); PTool(ref ty, PT.Move, "옮기기"); PTool(ref ty, PT.Pick, "스포이트");
 
             // 아래: 도움말
             string tip = ptool == PT.Cut ? (cutPts == null ? (cutShape == "lasso" ? "원하는 모양을 따라 그려 주세요" : "끌어서 모양을 그려 주세요 (Shift: 가로세로 같게)") : "안쪽을 끌면 옮겨져요. 오른쪽에서 남길지 지울지 골라 주세요")
-                : ptool == PT.Move ? "끌면 고른 레이어가 옮겨져요" : ptool == PT.Text ? TextTip() : ptool == PT.Shape ? "끌면 도형이 생겨요 · Ctrl+모서리 클릭: 그 모서리만 라운딩 · Shift: 가로세로 같게" : ptool == PT.Mosaic ? "칠한 곳만 픽셀로 바뀌어요 · 강도가 셀수록 픽셀이 커져요 · [ ]: 굵기" : ptool == PT.Blur ? "칠한 곳만 흐려져요 · 다시 칠하면 더 흐려져요 · [ ]: 굵기" : ptool == PT.Restore ? "지운 곳을 원래대로 되살려요" : ptool == PT.Pick ? (paintPicking ? "화면 아무 곳이나 클릭하면 그 색을 가져와요 (오른쪽 클릭·Esc 취소)" : "그림에서 색을 눌러 뽑아요") : "휠: 확대 · 오른쪽 버튼 끌기: 옮겨 보기 · [ ]: 굵기";
+                : ptool == PT.Pixel ? "누르거나 끌면 칸에 맞춰 찍혀요 · Alt+클릭: 색 뽑기 · [ ]: 칸 크기 · 휠: 확대" : ptool == PT.Move ? "끌면 고른 레이어가 옮겨져요" : ptool == PT.Text ? TextTip() : ptool == PT.Shape ? "끌면 도형이 생겨요 · Ctrl+모서리 클릭: 그 모서리만 라운딩 · Shift: 가로세로 같게" : ptool == PT.Mosaic ? "칠한 곳만 픽셀로 바뀌어요 · 강도가 셀수록 픽셀이 커져요 · [ ]: 굵기" : ptool == PT.Blur ? "칠한 곳만 흐려져요 · 다시 칠하면 더 흐려져요 · [ ]: 굵기" : ptool == PT.Restore ? "지운 곳을 원래대로 되살려요" : ptool == PT.Pick ? (paintPicking ? "화면 아무 곳이나 클릭하면 그 색을 가져와요 (오른쪽 클릭·Esc 취소)" : "그림에서 색을 눌러 뽑아요") : "휠: 확대 · 오른쪽 버튼 끌기: 옮겨 보기 · [ ]: 굵기";
             Ui.Text(Ui.R(88, WH - 30, WW - 400 - LayW, 29), tip, 11, Ui.Dim);
             Ui.Text(Ui.R(WW - 330 - LayW, WH - 30, 108, 29), paint.W + "×" + paint.H + " · " + Mathf.RoundToInt(pz * 100) + "%", 11, Ui.Dim, TextAnchor.MiddleRight);
 
@@ -405,6 +408,20 @@ namespace DMNoteKeyViewer
             if (ptool == PT.Move) return;
             if (ptool == PT.Text || ptool == PT.Pick && pickBack == PT.Text) { TextPanel(e, x, y, w); return; }
             if (ptool == PT.Shape || ptool == PT.Pick && pickBack == PT.Shape) { ShapePanel(e, x, y, w); return; }
+            if (ptool == PT.Pixel || ptool == PT.Pick && pickBack == PT.Pixel)
+            {
+                if (PBtn(x, y, 92, 28, "찍기", !pixErase, true)) pixErase = false;
+                if (PBtn(x + 96, y, 92, 28, "지우기", pixErase, true)) pixErase = true;
+                y += 38;
+                if (!pixErase) PaintColor(e, x, w, ref y);
+                PSlide(e, "xc", "칸 크기", x, ref y, w, ref pixCell, 1, MaxCell, true, "px");
+                if (!pixErase) PSlide(e, "xo", "불투명도", x, ref y, w, ref pixOpacity, 0.05f, 1, false, "%");
+                Ui.Text(Ui.R(x, y, 140, 22), "격자 보기", 12, Ui.Label);
+                var gt = Ui.R(x + w - 34, y + 2, 34, 18);
+                Ui.Toggle(gt, pixGrid);
+                if (Ui.Click(gt)) pixGrid = !pixGrid;
+                return;
+            }
             if (ptool == PT.Restore)
             {
                 PSlide(e, "rs", "굵기", x, ref y, w, ref restoreSize, 1, MaxBrush, true, "px");
@@ -498,7 +515,7 @@ namespace DMNoteKeyViewer
         void StrokeNote()
         {
             if (paint.Turned != null) Toast(paint.Turned.IsText ? "텍스트가 그림으로 바뀌었어요. 텍스트로 되돌리려면 Ctrl+Z" : "도형이 그림으로 바뀌었어요. 도형으로 되돌리려면 Ctrl+Z");
-            else if (ptool != PT.Pen && ptool != PT.Restore && paint.LastStroke == 1)
+            else if (ptool != PT.Pen && ptool != PT.Restore && !(ptool == PT.Pixel && !pixErase) && paint.LastStroke == 1)
                 Toast(paint.Layers.Count > 1 && !EveryLayer ? "고른 레이어에는 여기 그림이 없어요. 레이어를 고르거나 [모든 레이어에 적용]을 켜 주세요" : "여기엔 그림이 없어요");
             else if ((ptool == PT.Blur || ptool == PT.Mosaic) && paint.LastStroke == 2) Toast("한 가지 색인 곳은 바뀌지 않아요. 가장자리나 무늬가 있는 곳을 칠해 주세요");
         }
@@ -706,6 +723,7 @@ namespace DMNoteKeyViewer
 
         void StepSize(int d)
         {
+            if (ptool == PT.Pixel) { pixCell = Mathf.Clamp(pixCell + d, 1, MaxCell); return; }
             if (!IsBrush(ptool)) return;
             float s = BrushSize;
             s = Mathf.Clamp(s + d * Mathf.Max(1, Mathf.Round(s * 0.15f)), 1, MaxBrush);
@@ -721,7 +739,7 @@ namespace DMNoteKeyViewer
                 {
                     paint.End();
                     StrokeNote();
-                    if (ptool == PT.Pen) Palette.Remember("#" + ColorUtility.ToHtmlStringRGB(Color.HSVToRGB(pHue, pSat, pVal)), false);
+                    if (ptool == PT.Pen || ptool == PT.Pixel && !pixErase) Palette.Remember("#" + ColorUtility.ToHtmlStringRGB(Color.HSVToRGB(pHue, pSat, pVal)), false);
                 }
                 else if (pDrag == 6)
                 {
@@ -757,7 +775,7 @@ namespace DMNoteKeyViewer
                 pLast = pStart = m;
                 var q = PToImg(m);
                 if (e.button != 0) pDrag = 2;
-                else if (ptool == PT.Pick || (e.alt && (ptool == PT.Pen || ptool == PT.Shape || ptool == PT.Text)))
+                else if (ptool == PT.Pick || (e.alt && (ptool == PT.Pen || ptool == PT.Pixel || ptool == PT.Shape || ptool == PT.Text)))
                 {
                     Color32 fc;
                     if (FlatAt(q, out fc)) { fc.a = 255; Picked(fc); }
@@ -773,12 +791,19 @@ namespace DMNoteKeyViewer
                 else if (!(IsBrush(ptool) && EveryLayer) && !LayerOn()) { }
                 else if (ptool == PT.Move) pDrag = 7;
                 else if (ptool == PT.Mosaic && mosPower < 1) Toast("강도가 0이면 바뀌지 않아요. 강도를 올려 주세요");
+                else if (ptool == PT.Pixel)
+                {
+                    var c = Color.HSVToRGB(pHue, pSat, pVal);
+                    paint.Begin(pixErase ? PaintTool.Eraser : PaintTool.Pen, pixCell * 2, 1, pixErase ? 1 : pixOpacity, new RGBA(c.r, c.g, c.b, 1), pixCell);
+                    paint.Line(q.x, q.y, q.x, q.y);
+                    pDrag = 1;
+                }
                 else
                 {
                     var c = Color.HSVToRGB(pHue, pSat, pVal);
                     bool pen = ptool == PT.Pen;
                     paint.Begin(pen ? PaintTool.Pen : ptool == PT.Eraser ? PaintTool.Eraser : ptool == PT.Blur ? PaintTool.Blur : ptool == PT.Mosaic ? PaintTool.Mosaic : PaintTool.Restore,
-                        BrushSize, pen ? penHard : ptool == PT.Eraser ? eraseHard : ptool == PT.Blur ? blurHard : ptool == PT.Mosaic ? mosHard : restoreHard, pen ? penOpacity : 1, new RGBA(c.r, c.g, c.b, 1), ptool == PT.Mosaic ? mosPower : blurPower, EveryLayer);
+                        BrushSize, pen ? penHard : ptool == PT.Eraser ? eraseHard : ptool == PT.Blur ? blurHard : ptool == PT.Mosaic ? mosHard : restoreHard, pen ? penOpacity : 1, new RGBA(c.r, c.g, c.b, 1), ptool == PT.Mosaic ? mosPower : ptool == PT.Blur ? blurPower : 0, EveryLayer);
                     paint.Line(q.x, q.y, q.x, q.y);
                     pDrag = 1;
                 }
@@ -869,7 +894,8 @@ namespace DMNoteKeyViewer
             bool brush = !pAsk && IsBrush(ptool) && (view.Contains(e.mousePosition) || pDrag == 1);
             var shp = ptool == PT.Shape && !pAsk ? CurShape : null;
             bool txt = ptool == PT.Text && !pAsk;
-            if (!brush && cutPts == null && shp == null && !txt) return;
+            bool dots = !pAsk && ptool == PT.Pixel;
+            if (!brush && cutPts == null && shp == null && !txt && !dots) return;
             GL.PushMatrix();
             GL.LoadPixelMatrix(0, Screen.width, Screen.height, 0);
             lineMat.SetPass(0);
@@ -896,6 +922,7 @@ namespace DMNoteKeyViewer
                     PLine(view, b, new Vector2(a.x, b.y)); PLine(view, new Vector2(a.x, b.y), a);
                 }
             if (txt) TextLines(view);
+            if (dots) PixelLines(view, e);
             if (brush)
             {
                 float rad = Mathf.Max(1.5f, BrushSize * pz / 2f);
@@ -915,6 +942,39 @@ namespace DMNoteKeyViewer
             GL.PopMatrix();
             if (shp != null) ShapeDots(view, e, shp);
             if (txt) TextDots(view);
+        }
+
+        /// <summary>픽셀 찍기: 격자 + 지금 가리키는 칸 (GL.LINES 안에서).</summary>
+        void PixelLines(Rect view, Event e)
+        {
+            float step = pixCell * pz;
+            if (pixGrid && step >= 4)
+            {
+                // 보이는 칸만
+                var a = PToImg(view.min); var b = PToImg(view.max);
+                float x0 = Mathf.Max(0, a.x), y0 = Mathf.Max(0, a.y), x1 = Mathf.Min(paint.W, b.x), y1 = Mathf.Min(paint.H, b.y);
+                float dim = Mathf.Clamp01((step - 2) / 12);
+                for (int pass = 0; pass < 2; pass++)
+                {
+                    // 밝은 그림·어두운 그림 어디서나 보이게 두 색으로
+                    GL.Color(pass == 0 ? new Color(0, 0, 0, 0.28f * dim) : new Color(1, 1, 1, 0.22f * dim));
+                    var o = pass == 0 ? Vector2.one : Vector2.zero;
+                    for (float x = Mathf.Ceil(x0 / pixCell) * pixCell; x <= x1; x += pixCell) PLine(view, PToScr(x, y0) + o, PToScr(x, y1) + o);
+                    for (float y = Mathf.Ceil(y0 / pixCell) * pixCell; y <= y1; y += pixCell) PLine(view, PToScr(x0, y) + o, PToScr(x1, y) + o);
+                }
+            }
+            if (!view.Contains(e.mousePosition)) return;
+            var q = PToImg(e.mousePosition);
+            float cx = Mathf.Floor(q.x / pixCell) * pixCell, cy = Mathf.Floor(q.y / pixCell) * pixCell;
+            if (cx < 0 || cy < 0 || cx >= paint.W || cy >= paint.H) return;
+            for (int pass = 0; pass < 2; pass++)
+            {
+                GL.Color(pass == 0 ? new Color(0, 0, 0, 0.8f) : pixErase ? new Color(1, 0.5f, 0.5f, 1) : Color.white);
+                var o = pass == 0 ? Vector2.one : Vector2.zero;
+                Vector2 p = PToScr(cx, cy) + o, r = PToScr(Mathf.Min(paint.W, cx + pixCell), Mathf.Min(paint.H, cy + pixCell)) + o;
+                PLine(view, p, new Vector2(r.x, p.y)); PLine(view, new Vector2(r.x, p.y), r);
+                PLine(view, r, new Vector2(p.x, r.y)); PLine(view, new Vector2(p.x, r.y), p);
+            }
         }
 
         /// <summary>보기 영역 안쪽 부분만 선으로.</summary>

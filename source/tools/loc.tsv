@@ -669,3 +669,8 @@ Ctrl+클릭: 모서리 고르기	Ctrl+click: pick corners	Ctrl+点击：选择�
 예전 .json을 불러왔어요. 이 모드에서 편집한 건 {0}에 있어요	Loaded the older .json. Your edits from this mod are in {0}	已加载旧的 .json。在本模组中编辑的内容在 {0} 里	古い.jsonを読み込みました。このMODで編集した内容は{0}にあります
 픽셀 모양	Pixel style	像素风格	ピクセル風
 픽셀 크기	Pixel size	像素大小	ピクセルサイズ
+픽셀	Pixel	像素	ピクセル
+찍기	Draw	绘制	打つ
+칸 크기	Cell size	格子大小	マスの大きさ
+격자 보기	Show grid	显示网格	グリッド表示
+누르거나 끌면 칸에 맞춰 찍혀요 · Alt+클릭: 색 뽑기 · [ ]: 칸 크기 · 휠: 확대	Click or drag to fill cells · Alt+click: pick color · [ ]: cell size · Wheel: zoom	点击或拖动填充格子 · Alt+点击：取色 · [ ]：格子大小 · 滚轮：缩放	クリック・ドラッグでマスを塗る · Alt+クリック: 色を取る · [ ]: マスの大きさ · ホイール: 拡大
