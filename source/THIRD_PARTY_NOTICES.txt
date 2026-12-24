@@ -44,6 +44,17 @@ Copyright (c) 2020 Xuebin Qin et al. (https://github.com/xuebinqin/U-2-Net)
 License: Apache-2.0 — 전문은 licenses/U2NET_LICENSE.txt
 
 
+실행 중에 내려받는 고급 누끼 모델 (모드에 들어 있지 않음)
+--------------------------------------------------------
+
+누끼 도구에서 [고급 AI 받기]를 누르면 이 모드 저장소의 models 브랜치에서
+cutout-pro.bin을 내려받아 모드 폴더에 저장해요. SkyTNT의 anime-segmentation
+(ISNet, isnet-anime.onnx)을 이 모드의 형식으로 바꾼 것이에요
+(가중치를 int8로 줄이고 계산 순서만 남겼어요. 바꾸는 코드: tools/cutnet.py).
+https://github.com/SkyTNT/anime-segmentation
+License: Apache-2.0 — 전문은 licenses/U2NET_LICENSE.txt와 같은 Apache License 2.0
+
+
 실행 중에 내려받는 글꼴 (모드에 들어 있지 않음)
 -------------------------------------------
 

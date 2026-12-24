@@ -718,3 +718,12 @@ Ctrl+클릭: 모서리 고르기	Ctrl+click: pick corners	Ctrl+点击：选择�
 선 안에서 물체를 못 찾았어요. 조금 더 넓게 둘러 그려 보세요	Couldn't find a subject inside the line. Try drawing a wider outline	在线内未找到主体，请画得更宽一些	線の中で被写体が見つかりませんでした。もう少し広く囲んでください
 물체를 잘 못 찾았어요. [외곽선]으로 남길 부분을 둘러 그려 보세요	Couldn't find the subject well. Use [Outline] to circle what to keep	未能很好识别主体，请用[描边]圈出要保留的部分	被写体をうまく見つけられませんでした。[輪郭]で残す部分を囲んでください
 여기엔 되살릴 게 없어요	Nothing to restore here	这里没有可恢复的内容	ここには戻すものがありません
+고급 AI 받는 중… {0}%	Downloading advanced AI… {0}%	正在下载高级 AI… {0}%	高性能AIを受信中… {0}%
+고급 AI 받기 ({0}MB)	Get advanced AI ({0}MB)	下载高级 AI（{0}MB）	高性能AIを入手 ({0}MB)
+캐릭터 그림을 훨씬 정확하게 따요. 한 번만 받으면 돼요	Much more accurate on character art. Download once	角色插画抠图更精准，只需下载一次	キャラ絵をずっと正確に切り抜きます。一度だけ受信すればOK
+고급 AI 쓰기	Use advanced AI	使用高级 AI	高性能AIを使う
+더 정확하지만 오래 걸려요	More accurate but slower	更精准但较慢	より正確ですが時間がかかります
+파일 지우기	Delete file	删除文件	ファイル削除
+받지 못했어요. 인터넷 연결을 확인하고 다시 눌러 주세요	Download failed. Check your connection and try again	下载失败，请检查网络后重试	受信できませんでした。接続を確認してもう一度押してください
+받지 못했어요: {0}	Download failed: {0}	下载失败：{0}	受信できませんでした: {0}
+파일이 달라요. 잠시 뒤 다시 받아 주세요	File doesn't match. Try again in a moment	文件不一致，请稍后重试	ファイルが一致しません。少し後でもう一度お試しください

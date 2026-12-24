@@ -24,6 +24,7 @@ namespace DMNoteKeyViewer
             public byte[] Base; public float[] A0; // 지우기 전 그림, 하기 전의 남기는 정도 (칠하기·더하기)
             public byte[] Bg; public int X = -1, Y = -1; // 배경색
             public List<float> Pts; public float Radius; public bool Add; // 외곽선·칠하기
+            public bool Pro;                    // 고급 AI로 한 것
             public float[] LineAi;              // 외곽선 안을 AI가 본 것 (막대를 움직일 때 다시 안 구하게)
             public float Range, Tol, Spread; public bool Keep;
             public float[] A;                   // 결과: 남기는 정도
@@ -41,7 +42,7 @@ namespace DMNoteKeyViewer
         static string nukMode = "auto"; // auto / ai / bg / line / keep / erase
         static float nukRange, nukTol = 0.1f, nukSpread = 0.35f, nukSize = 24; static bool nukKeep = true, nukAdd;
         NukJob nukJob; NukDone nukLast; CutNet nukNet; List<float> nukPts;
-        float[] nukAi; byte[] nukAiOf; // 같은 그림이면 다시 계산하지 않게
+        float[] nukAi; byte[] nukAiOf; bool nukAiPro; // 같은 그림이면 다시 계산하지 않게
 
         bool NukLive { get { return nukLast != null && paint != null && paint.Cur == nukLast.Layer && paint.Cur.Doc.Version == nukLast.Version && paint.UndoCount == nukLast.Undos; } }
         bool NukPen { get { return ptool == PT.Nukki && (nukMode == "keep" || nukMode == "erase"); } }
@@ -88,6 +89,7 @@ namespace DMNoteKeyViewer
             else
             {
                 if (nukMode != "line") { if (PBtn(x, y, w, 34, "누끼 따기", true, paint.Cur.Visible)) StartNukki(); y += 48; }
+                if (nukMode != "bg") NukkiPro(x, ref y, w);
                 bool ai = nukMode == "ai" || nukMode == "line" || nukMode == "auto" && live && nukLast.Kind == "ai";
                 if (nukMode == "auto" && !(live && (nukLast.Kind == "ai" || nukLast.Kind == "bg"))) return;
                 if (ai) PSlide(e, "nr", "남기는 범위", x, ref y, w, ref nukRange, -1, 1, false, "%", true);
@@ -112,6 +114,32 @@ namespace DMNoteKeyViewer
                 default: redo = (nukMode == "bg" || nukMode == "auto") && (d.Tol != nukTol || d.Keep != nukKeep); break;
             }
             if (redo) { d.Add = nukAdd; RunNukki(d, true); }
+        }
+
+        /// <summary>고급 AI: 원하는 사람만 받아요. 안 받았으면 받기 단추, 받았으면 켜고 끄기.</summary>
+        void NukkiPro(float x, ref float y, float w)
+        {
+            var s = Main.Settings;
+            if (CutPro.Busy)
+            {
+                Ui.Text(Ui.R(x, y, w - 50, 22), Loc.F("고급 AI 받는 중… {0}%", Mathf.RoundToInt(CutPro.Progress * 100)), 12, Ui.Value);
+                if (PBtn(x + w - 46, y, 46, 22, "취소", false, true)) CutPro.Cancel();
+                var bar = Ui.R(x, y + 30, w, 5); Ui.Box(bar, Ui.Pill, 2.5f);
+                bar.width *= Mathf.Clamp(CutPro.Progress, 0.02f, 1); Ui.Box(bar, Ui.Accent, 2.5f);
+                y += 50; return;
+            }
+            if (!CutPro.Have)
+            {
+                if (PBtn(x, y, w, 28, Loc.F("고급 AI 받기 ({0}MB)", CutPro.Size / 1000000), false, nukJob == null)) CutPro.Get();
+                Ui.Text(Ui.R(x, y + 32, w, 34), CutPro.Error ?? Loc.T("캐릭터 그림을 훨씬 정확하게 따요. 한 번만 받으면 돼요"), 10.5f, CutPro.Error != null ? Ui.Hex("#ff8a8a") : Ui.Dim, TextAnchor.UpperLeft);
+                y += 72; return;
+            }
+            bool on = s.CutPro;
+            NukToggle(x, ref y, w, "고급 AI 쓰기", ref on);
+            if (on != s.CutPro && nukJob == null) { s.CutPro = on; Main.SaveSettings(); }
+            Ui.Text(Ui.R(x, y, w - 70, 34), "더 정확하지만 오래 걸려요", 10.5f, Ui.Dim, TextAnchor.UpperLeft);
+            if (PBtn(x + w - 66, y - 1, 66, 20, "파일 지우기", false, nukJob == null)) { nukNet = null; CutPro.Delete(); }
+            y += 34;
         }
 
         void NukToggle(float x, ref float y, float w, string label, ref bool on)
@@ -141,7 +169,7 @@ namespace DMNoteKeyViewer
                 }
                 else if (nukMode == "bg") { Toast("가장자리가 한 가지 색이 아니에요. 지울 배경을 그림에서 눌러 주세요"); return; }
             }
-            RunNukki(new NukDone { Kind = "ai", Base = from }, again);
+            RunNukki(new NukDone { Kind = "ai", Base = from }, again, true);
         }
 
         /// <summary>이어서 고칠 때의 바탕: 지워진 곳의 색을 되찾은 그림 + 지금 남기는 정도.</summary>
@@ -185,13 +213,18 @@ namespace DMNoteKeyViewer
 
         // ── 계산과 적용 ──
         /// <summary>again: 방금 한 것을 무르고 다시.</summary>
-        void RunNukki(NukDone d, bool again)
+        void RunNukki(NukDone d, bool again, bool fresh = false)
         {
             if (nukJob != null || paint.Busy) return;
             d.Range = nukRange; d.Tol = nukTol; d.Keep = nukKeep; d.Spread = nukSpread;
             if (d.Kind == "bg") { d.A = Cutout.Flood(d.Base, paint.W, paint.H, d.Bg, d.Tol, d.X, d.Y, !d.Keep && d.X < 0); ApplyNukki(d, again); return; }
-            if (d.Kind == "ai" && nukAiOf != null && Same(nukAiOf, d.Base)) { d.A = Cutout.Alpha(nukAi, paint.W, paint.H, d.Range, d.Keep); ApplyNukki(d, again); return; }
-            var j = new NukJob { D = d, Again = again, W = paint.W, H = paint.H, File = Path.Combine(Main.Mod.Path, "cutout.bin"), Net = nukNet, Began = Time.unscaledTime };
+            bool pro = CutPro.On;
+            if (again && d.Kind == "line") pro = d.Pro; // 막대만 움직인 것은 처음에 쓴 AI 그대로
+            else if (again && d.Kind == "ai" && nukAiPro == d.Pro && !fresh) pro = d.Pro;
+            d.Pro = pro;
+            if (nukNet != null && nukNet.Pro != pro) nukNet = null;
+            if (d.Kind == "ai" && nukAiOf != null && nukAiPro == pro && Same(nukAiOf, d.Base)) { d.A = Cutout.Alpha(nukAi, paint.W, paint.H, d.Range, d.Keep); ApplyNukki(d, again); return; }
+            var j = new NukJob { D = d, Again = again, W = paint.W, H = paint.H, File = pro ? CutPro.FilePath : Path.Combine(Main.Mod.Path, "cutout.bin"), Net = nukNet, Began = Time.unscaledTime };
             bool pen = d.Kind == "keep" || d.Kind == "erase";
             if (!pen && j.Net == null && !File.Exists(j.File)) { nukPts = null; Toast("누끼 파일(cutout.bin)이 없어요. 모드를 다시 설치해 주세요"); return; }
             nukJob = j;
@@ -203,7 +236,7 @@ namespace DMNoteKeyViewer
                     if (pen) d.A = CutHint.Stroke(d.Base, d.A0, j.W, j.H, d.Pts, d.Radius, d.Kind == "keep", d.Spread, () => j.Stop);
                     else if (d.Kind == "line")
                     {
-                        var a = CutHint.Outline(j.Net, d.Base, j.W, j.H, d.Pts, d.Range, d.Keep, ref d.LineAi, p => j.Progress = p, () => j.Stop);
+                        var a = CutHint.Outline(j.Net, d.Base, j.W, j.H, d.Pts, d.Range, d.Keep, d.Pro, ref d.LineAi, p => j.Progress = p, () => j.Stop);
                         if (a != null && d.Add) for (int i = 0; i < a.Length; i++) a[i] = Math.Max(a[i], d.A0[i]);
                         d.A = a;
                     }
@@ -235,7 +268,7 @@ namespace DMNoteKeyViewer
             nukJob = null; nukNet = j.Net; nukPts = null;
             if (j.Err != null) { Main.Log("누끼: " + j.Err); Toast(Loc.F("누끼를 따지 못했어요: {0}", j.Err.Message)); return; }
             if (j.D.A == null) return;
-            if (j.Ai != null) { nukAi = j.Ai; nukAiOf = j.D.Base; }
+            if (j.Ai != null) { nukAi = j.Ai; nukAiOf = j.D.Base; nukAiPro = j.D.Pro; }
             float left = j.D.Kind == "ai" || j.D.Kind == "line" ? 1 - Cutout.Removed(j.D.Base, j.D.A) : 1;
             if (j.D.Kind == "line" && left < 0.0005f) { if (j.Again) nukLast = null; Toast("선 안에서 물체를 못 찾았어요. 조금 더 넓게 둘러 그려 보세요"); return; }
             ApplyNukki(j.D, j.Again);

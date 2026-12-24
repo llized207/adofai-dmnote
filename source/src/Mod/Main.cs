@@ -47,6 +47,7 @@ namespace DMNoteKeyViewer
         public bool CheckUpdates = true;
         public List<string> RecentSolid = new List<string>();   // 색 고르기 최근 단색 (7)
         public List<string> RecentGrad = new List<string>();    // 최근 그라데이션 (7, JSON)   // 게임 켤 때 새 버전 확인
+        public bool CutPro = true;         // 고급 AI를 받았으면 누끼에 써요
         public bool AutoUpdate = true;     // 새 버전이 있으면 바로 받기
         public string Accent = "#7C8CFF";
         public int Lang = -1;               // 0 한국어, 1 English, 2 中文, 3 日本語 (-1 = 아직 안 고름)

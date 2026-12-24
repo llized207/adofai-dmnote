@@ -17,14 +17,15 @@ namespace DMNoteKeyViewer.Core
         /// <summary>물체일 확률 (W×H, 경계는 그림에 맞춰 다듬은 것). 그만두면 null.</summary>
         public static float[] Ai(CutNet net, byte[] px, int w, int h, Action<float> progress, Func<bool> stop)
         {
-            const int S = CutNet.Size;
+            int S = net.Size;
             var small = Shrink(px, w, h, S, S);
             float top = 1e-6f; foreach (float v in small) if (v > top) top = v;
             var input = new float[3 * S * S];
             float[] mean = { 0.485f, 0.456f, 0.406f }, std = { 0.229f, 0.224f, 0.225f };
-            for (int c = 0; c < 3; c++) for (int i = 0; i < S * S; i++) input[c * S * S + i] = (small[i * 3 + c] / top - mean[c]) / std[c];
+            for (int c = 0; c < 3; c++) for (int i = 0; i < S * S; i++) input[c * S * S + i] = net.Pro ? small[i * 3 + c] : (small[i * 3 + c] / top - mean[c]) / std[c];
             var m = net.Run(input, p => { if (progress != null) progress(p * 0.95f); }, stop);
             if (m == null) return null;
+            if (net.Pro) return Scale(m, S, S, w, h); // 고급 모델은 경계까지 정확해서 다듬으면 오히려 번져요
             float lo = 1, hi = 0; foreach (float v in m) { if (v < lo) lo = v; if (v > hi) hi = v; }
             if (hi - lo > 1e-4f && hi > 0.2f) for (int i = 0; i < m.Length; i++) m[i] = (m[i] - lo) / (hi - lo); // (물체가 거의 없으면 그대로)
             return Refine(px, w, h, m, S, S, 0);

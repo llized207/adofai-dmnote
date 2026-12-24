@@ -126,19 +126,20 @@ namespace DMNoteKeyViewer.Core
         }
 
         /// <summary>작은 크기의 판정을 창 크기로 키우며 경계만 그림에 맞춰 다듬어요.</summary>
-        static float[] Up(Win g, bool[] fg)
+        static float[] Up(Win g, bool[] fg, float[] edge = null)
         {
             var m = new float[g.w * g.h]; for (int i = 0; i < m.Length; i++) m[i] = fg[i] ? 1 : 0;
             var big = Cutout.Scale(m, g.w, g.h, g.W, g.H);
             float r = Math.Max(2.5f, 2.2f / g.K);
-            var fine = Cutout.Refine(g.Px, g.W, g.H, m, g.w, g.h, Math.Max(2, (int)Math.Round(3f / Math.Max(g.K, 0.25f) * Math.Min(1f, 640f / Math.Max(g.W, g.H)))));
+            var fine = edge ?? Cutout.Refine(g.Px, g.W, g.H, m, g.w, g.h, Math.Max(2, (int)Math.Round(3f / Math.Max(g.K, 0.25f) * Math.Min(1f, 640f / Math.Max(g.W, g.H)))));
             // 경계에서 먼 곳은 판정 그대로, 경계 둘레만 다듬은 값
             var dist = Far(i => { int x = i % g.w, y = i / g.w; bool v = fg[i]; return x + 1 < g.w && fg[i + 1] != v || y + 1 < g.h && fg[i + g.w] != v || x > 0 && fg[i - 1] != v || y > 0 && fg[i - g.w] != v; }, g.w, g.h);
             var far = Cutout.Scale(dist, g.w, g.h, g.W, g.H);
             for (int i = 0; i < big.Length; i++)
             {
                 float t = Math.Max(0, Math.Min(1, (far[i] / g.K - r) / r));
-                float f = Math.Max(0, Math.Min(1, (fine[i] - 0.5f) / 0.45f + 0.5f)); f = f * f * (3 - 2 * f);
+                float f = fine[i];
+                if (edge == null) { f = Math.Max(0, Math.Min(1, (f - 0.5f) / 0.45f + 0.5f)); f = f * f * (3 - 2 * f); }
                 big[i] = f * (1 - t) + (big[i] >= 0.5f ? 1 : 0) * t;
             }
             return big;
@@ -148,9 +149,9 @@ namespace DMNoteKeyViewer.Core
         /// <summary>
         /// 선 안쪽에서 물체의 경계를 찾아요. 대충 그려도 돼요: 선 밖은 배경, 안쪽은 AI와 색으로 판단.
         /// ai: 전에 구한 AI 판단이 있으면 다시 써요 (없으면 채워 줘요).
-        /// range -1~1: 남기는 범위. fill: 물체로 둘러싸인 안쪽은 남기기. 그만두면 null.
+        /// pro: 고급 AI로 구한 것 (판단과 경계를 더 믿어요). range -1~1: 남기는 범위. fill: 물체로 둘러싸인 안쪽은 남기기. 그만두면 null.
         /// </summary>
-        public static float[] Outline(CutNet net, byte[] px, int W, int H, List<float> poly, float range, bool fill, ref float[] ai, Action<float> progress, Func<bool> stop)
+        public static float[] Outline(CutNet net, byte[] px, int W, int H, List<float> poly, float range, bool fill, bool pro, ref float[] ai, Action<float> progress, Func<bool> stop)
         {
             float x0 = float.MaxValue, y0 = float.MaxValue, x1 = float.MinValue, y1 = float.MinValue;
             for (int i = 0; i + 1 < poly.Count; i += 2) { x0 = Math.Min(x0, poly[i]); x1 = Math.Max(x1, poly[i]); y0 = Math.Min(y0, poly[i + 1]); y1 = Math.Max(y1, poly[i + 1]); }
@@ -158,20 +159,21 @@ namespace DMNoteKeyViewer.Core
             var g = Window(px, W, H, x0 - pad, y0 - pad, x1 + pad, y1 + pad, 440);
             var o = new float[W * H];
             if (g == null) return o;
-            if (ai == null || ai.Length != g.w * g.h) { ai = Cutout.Ai(net, g.Px, g.W, g.H, p => { if (progress != null) progress(p * 0.9f); }, stop); if (ai == null) return null; ai = Down(ai, g.W, g.H, g.w, g.h); }
+            if (ai == null || ai.Length != g.W * g.H) { ai = Cutout.Ai(net, g.Px, g.W, g.H, p => { if (progress != null) progress(p * 0.9f); }, stop); if (ai == null) return null; }
+            var full = ai; var see = Down(full, g.W, g.H, g.w, g.h);
             var pts = new List<float>(poly.Count); for (int i = 0; i + 1 < poly.Count; i += 2) { pts.Add((poly[i] - g.X) * g.w / g.W); pts.Add((poly[i + 1] - g.Y) * g.h / g.H); }
             var cov = PaintDoc.Cover(pts, 0, 0, g.w, g.h, 4);
             int n = g.w * g.h; float sz = size * g.K, slack = Math.Max(1.5f, sz * 0.012f); // 선을 살짝 안쪽으로 그은 것까지는 봐줘요
             var inn = Far(i => cov[i] < 0.5f, g.w, g.h); var outd = Far(i => cov[i] >= 0.5f, g.w, g.h);
             // AI가 선 안에서 뭔가를 찾았을 때만 믿어요
-            double aiIn = 0, aiN = 0; for (int i = 0; i < n; i++) if (cov[i] >= 0.5f) { aiIn += ai[i]; aiN++; }
+            double aiIn = 0, aiN = 0; for (int i = 0; i < n; i++) if (cov[i] >= 0.5f) { aiIn += see[i]; aiN++; }
             bool trust = aiN > 0 && aiIn / aiN > 0.15;
             var prior = new float[n];
             for (int i = 0; i < n; i++)
             {
                 float deep = Math.Min(1, inn[i] / Math.Max(3, sz * 0.08f)); // 선에서 깊이 들어갈수록 물체
                 float p = -0.4f + 2.4f * deep;
-                if (trust) p = p * 0.8f + (ai[i] - 0.42f) * 4f;
+                if (trust) p = p * (pro ? 0.5f : 0.8f) + (see[i] - 0.42f) * (pro ? 8f : 4f);
                 prior[i] = p + range * 3;
             }
             bool[] fg = null; var side = new float[n];
@@ -198,7 +200,7 @@ namespace DMNoteKeyViewer.Core
                 for (int i = 0; i < n; i++) if (!seen[i]) fg[i] = true;
             }
             Tidy(fg, g.w, g.h);
-            var up = Up(g, fg);
+            var up = Up(g, fg, pro && trust ? full : null);
             for (int y = 0; y < g.H; y++) Buffer.BlockCopy(up, y * g.W * 4, o, ((g.Y + y) * W + g.X) * 4, g.W * 4);
             if (progress != null) progress(1);
             return o;
