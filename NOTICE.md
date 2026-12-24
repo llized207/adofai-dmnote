@@ -38,7 +38,7 @@ C#(Unity IMGUI)으로 옮겨 쓰고, 얼불춤 안에서 돌아가도록 고쳤�
 | `src/Mod/Editor/*` | 편집 화면 구성(속성 패널, 색 고르기, `GradientAxisOverlay`, 다중 선택, 탭, 폰트 목록, 카운터 설정) | 게임 안 창으로 옮김, 스포이트·마키 선택·회전·스마트 가이드·캠·복사/붙여넣기 등 추가 |
 | 그 밖의 파일 | DM Note 동작을 맞추려고 참고한 부분 | UMM 모드용 진입점·설정 화면·자동 업데이트·입력 훅 등은 새로 작성 |
 
-위 표에 없어도 모든 소스 파일 맨 위에 수정 사실과 날짜를 적어 두었어요.
+DM Note에서 옮겨 온 부분이 있는 소스 파일에는 맨 위에 수정 사실과 날짜를 적어 두었어요. 그런 표시가 없는 파일은 새로 작성한 거예요.
 
 ## 그 밖의 구성 요소
 
@@ -93,7 +93,7 @@ Modified by: 라이즈 llized · Dates of modification: 2026-12-19 to 2026-12-20
 | `src/Mod/Editor/*` | Editor layout (property panel, color picker, `GradientAxisOverlay`, multi-select, tabs, font list, counter settings) | Moved into an in-game window; added eyedropper, marquee selection, rotation, smart guides, cam, copy/paste and more |
 | Other files | Parts referenced to match DM Note's behavior | The UMM entry point, settings screen, auto-update, input hook and so on were newly written |
 
-Files not listed above also state at the top that they were modified, and when.
+Source files containing parts ported from DM Note say at the top that they were modified, and when. Files without that note were newly written.
 
 ## Other components
 
