@@ -239,7 +239,7 @@ namespace DMNoteKeyViewer
 
         void UsePicker()
         {
-            if (ptool != PT.Pick) pickBack = ptool == PT.Shape || ptool == PT.Text || ptool == PT.Pixel ? ptool : PT.Pen;
+            if (ptool != PT.Pick) pickBack = ptool == PT.Shape || ptool == PT.Text || ptool == PT.Pixel || ptool == PT.Fill ? ptool : PT.Pen;
             ptool = PT.Pick;
             // Windows에서는 화면 아무 데서나. 안 되면 그림 안에서만
             if (!ScreenPicker.Start()) return;

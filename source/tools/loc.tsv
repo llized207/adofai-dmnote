@@ -766,3 +766,7 @@ Ctrl+클릭: 모서리 고르기	Ctrl+click: pick corners	Ctrl+点击：选择�
 {0}개를 같은 층에 뒀어요	Put {0} items on the same level	已将 {0} 个放到同一层	{0}個を同じ層に置きました
 {0}개	{0}	{0} 个	{0}個
 게임 화면에 보이는 키뷰어 전체 크기예요. 키뷰어(프리셋·탭)마다 따로 저장돼요. 옆 칸에 소수점까지 적을 수 있어요.	Overall size of the key viewer on the game screen. Saved per key viewer (preset/tab). You can type decimals in the box.	游戏画面中按键显示的整体大小。按每个按键显示（预设·标签页）分别保存。旁边可输入小数。	ゲーム画面でのキービューア全体の大きさです。キービューア（プリセット・タブ）ごとに保存されます。横の欄に小数も入力できます。
+페인트	Fill	填充	塗りつぶし
+누른 곳과 이어진 같은 색이 한 번에 채워져요 · Alt+클릭: 색 뽑기 · 휠: 확대	Fills the connected area of the same color · Alt+click: pick color · Wheel: zoom	一次填满相连的同色区域 · Alt+点击：取色 · 滚轮：缩放	つながった同じ色を一度に塗ります · Alt+クリック: 色を取る · ホイール: 拡大
+이어진 곳만	Connected only	仅相连区域	つながった所だけ
+다른 레이어 선도 보기	Use other layers' lines	参考其他图层的线条	他のレイヤーの線も見る
