@@ -156,6 +156,7 @@ namespace DMNoteKeyViewer.Core
             public Anim IdleAnim, ActiveAnim;
             public FaceStyle IdleFace, ActiveFace;
             public TextStyle Text;
+            public TextStyle ActiveText; // 누르고 있는 동안 (null = Text 그대로)
             public bool HasText;
             public bool IsStat;
             public int ElemKind;          // 0 키, 1 통계 칸, 4 그래프, 5 노브 (편집 화면 종류)
@@ -348,7 +349,7 @@ namespace DMNoteKeyViewer.Core
 
         // 모양이 같은 키·트랙은 텍스처를 한 번만 구워요
         static readonly HashSet<string> NotFaceKeys = new HashSet<string> {
-            "dx", "dy", "id", "count", "zIndex", "displayText", "activeDisplayText", "counter", "className", "hidden", "layerLocked", "layerName", "groupId", "rotation",
+            "dx", "dy", "id", "count", "zIndex", "displayText", "activeDisplayText", "activeFontSize", "activeFontWeight", "activeFontBold", "activeFontItalic", "activeFontUnderline", "activeFontStrikethrough", "activeFontFamily", "activeTextShadow", "counter", "className", "hidden", "layerLocked", "layerName", "groupId", "rotation",
             "soundEnabled", "soundPath", "soundVolume", "fontSize", "fontColor", "activeFontColor", "fontGradient",
             "activeFontGradient", "fontWeight", "fontBold", "fontItalic", "fontUnderline", "fontStrikethrough", "fontFamily", "textShadow" };
 
@@ -440,6 +441,9 @@ namespace DMNoteKeyViewer.Core
         public bool NotesEnabled = true;
         /// <summary>false면 눌린 키도 기본 모습으로 그려요 (편집 캔버스).</summary>
         public bool PressVisible = true;
+        /// <summary>편집 화면에서 눌린 모습으로 보여줄 키 번호 ('눌림 상태'를 고치는 중인 키). null = 없음.</summary>
+        public HashSet<int> PreviewPressed;
+        bool Down(KeyVis v) { return PressVisible ? v.Pressed : PreviewPressed != null && v.ElemKind == 0 && !v.IsStat && PreviewPressed.Contains(v.Key.Index); }
         /// <summary>여러 요소를 같이 끌 때: kind * 1000000 + index.</summary>
         public HashSet<int> OffMany;
         /// <summary>편집 중 드래그: 이 요소를 (OffX, OffY)만큼 옮겨 그려요. OffKind &lt; 0 이면 없음.</summary>
@@ -530,6 +534,7 @@ namespace DMNoteKeyViewer.Core
                 v.IdleFace = KeyStyle.Resolve(k, false, preset);
                 v.ActiveFace = KeyStyle.Resolve(k, true, preset);
                 v.Text = KeyStyle.ResolveText(k);
+                v.ActiveText = KeyStyle.ResolveActiveText(k);
                 v.HasText = !string.IsNullOrEmpty(v.Text.Text) && v.Text.Text.Trim().Length > 0;
 
                 TrackGeom tg;
@@ -931,7 +936,7 @@ namespace DMNoteKeyViewer.Core
                 pr = PressVisible && v.Knob.Active(now);
                 if (PressVisible) rot += (float)(v.Knob.Angle(now) % 360.0);
             }
-            else pr = v.Pressed && PressVisible;
+            else pr = Down(v);
             var b = pr ? v.ActiveShadow : v.IdleShadow;
             var tex = pr ? v.ActiveShadowTex : v.IdleShadowTex;
             if (b == null || tex == null) return;
@@ -1426,7 +1431,7 @@ namespace DMNoteKeyViewer.Core
                 var v = el.Key;
                 var k = v.Key;
                 if (v.Knob != null) { AddKnob(v, now, cmds); return; }
-                bool pr = v.Pressed && PressVisible;
+                bool pr = Down(v);
                 var b = pr ? v.Active : v.Idle;
                 var an = pr ? v.ActiveAnim : v.IdleAnim;
                 var tex = an != null ? an.At(now) : (pr ? v.ActiveTex : v.IdleTex);
@@ -1524,9 +1529,10 @@ namespace DMNoteKeyViewer.Core
             bool inside = counterOn && cs.Placement != "outside";
             bool outside = counterOn && cs.Placement == "outside";
             string label = face.ShowText && v.HasText ? (v.Label ?? "") : "";
-            if (v.Pressed && PressVisible && !v.IsStat && face.ShowText && v.Text.ActiveText != null) label = v.Text.ActiveText;
+            var ts = v.Text;
+            if (v.ActiveText != null && !v.IsStat && Down(v)) { ts = v.ActiveText; if (face.ShowText) label = ts.Text ?? ""; }
             if (label.Trim().Length == 0) label = "";
-            bool lBold = v.Text.Weight >= 600;
+            bool lBold = ts.Weight >= 600;
 
             int count = counterOn ? CountFor(v) : 0;
             float pop = 1f;
@@ -1542,7 +1548,7 @@ namespace DMNoteKeyViewer.Core
                     if (x >= 0 && x < 1) pop = 1 + (cs.AnimScale - 1) * (1 - cs.AnimEase.Eval(x));
                 }
             }
-            RGBA fill = v.Pressed && PressVisible && !v.IsStat ? cs.FillActive : cs.FillIdle;
+            RGBA fill = !v.IsStat && Down(v) ? cs.FillActive : cs.FillIdle;
             if (v.TextCount != count || v.CountText == null) { v.TextCount = count; v.CountText = count.ToString(System.Globalization.CultureInfo.InvariantCulture); }
             string countText = v.CountText;
 
@@ -1550,15 +1556,15 @@ namespace DMNoteKeyViewer.Core
             {
                 if (label.Length > 0)
                 {
-                    var tc = TextCmd(k, k.X, k.Y, k.W, k.H, label, v.Text.FontSize, lBold, v.Text.Italic, face.TextColor, v.Text.FontFamily, v.Text.Weight);
+                    var tc = TextCmd(k, k.X, k.Y, k.W, k.H, label, ts.FontSize, lBold, ts.Italic, face.TextColor, ts.FontFamily, ts.Weight);
                     tc.TextGrad = face.TextGradient;
-                    tc.Shadow = v.Text.Shadow;
+                    tc.Shadow = ts.Shadow;
                     cmds.Add(tc);
                 }
             }
             else
             {
-                var lm = MeasureText(label, v.Text.FontSize, lBold, v.Text.FontFamily);
+                var lm = MeasureText(label, ts.FontSize, lBold, ts.FontFamily);
                 var cm = MeasureText(countText, cs.FontSize, cs.Bold, cs.FontFamily ?? v.Text.FontFamily);
                 bool horizontal = cs.Align == "left" || cs.Align == "right";
                 bool counterFirst = cs.Align == "left" || cs.Align == "top";
@@ -1582,9 +1588,9 @@ namespace DMNoteKeyViewer.Core
                 float cx = counterFirst ? fx : sx, cy = counterFirst ? fy : sy;
                 if (label.Length > 0)
                 {
-                    var tc2 = TextCmd(k, lx, ly, lm[0], lm[1], label, v.Text.FontSize, lBold, v.Text.Italic, face.TextColor, v.Text.FontFamily, v.Text.Weight);
+                    var tc2 = TextCmd(k, lx, ly, lm[0], lm[1], label, ts.FontSize, lBold, ts.Italic, face.TextColor, ts.FontFamily, ts.Weight);
                     tc2.TextGrad = face.TextGradient;
-                    tc2.Shadow = v.Text.Shadow;
+                    tc2.Shadow = ts.Shadow;
                     cmds.Add(tc2);
                 }
                 {

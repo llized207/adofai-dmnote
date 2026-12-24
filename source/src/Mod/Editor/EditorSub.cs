@@ -308,7 +308,17 @@ namespace DMNoteKeyViewer
                 if (!create) return null;
                 owner = new Dictionary<string, object>(); el["counter"] = owner;
             }
-            var o = J.Obj(owner, "textShadow");
+            bool act = !counter && TextAct;
+            var o = act ? J.Obj(owner, "activeTextShadow") : null;
+            if (o != null) return o;
+            o = J.Obj(owner, "textShadow");
+            if (act && create) // 누르기 전 그림자를 복사해서 시작해요
+            {
+                if (o != null) o = Json.Parse(Json.Write(o)) as Dictionary<string, object>;
+                else { o = TextShadowDefaults(); o["enabled"] = false; }
+                owner["activeTextShadow"] = o;
+                return o;
+            }
             if (o == null && create) { o = TextShadowDefaults(); o["enabled"] = false; owner["textShadow"] = o; }
             return o;
         }

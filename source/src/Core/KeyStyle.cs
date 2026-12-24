@@ -58,7 +58,6 @@ namespace DMNoteKeyViewer.Core
     public sealed class TextStyle
     {
         public string Text;
-        public string ActiveText;  // 누르고 있는 동안의 글자 (이 모드 전용: activeDisplayText). null = Text 그대로
         public float FontSize;
         public int Weight;
         public bool Italic, Underline, Strikethrough;
@@ -194,27 +193,42 @@ namespace DMNoteKeyViewer.Core
             return f;
         }
 
-        public static TextStyle ResolveText(KeyElement k)
+        /// <summary>글자 설정 이름 → 누르고 있는 동안의 이름 (이 모드 전용: fontSize → activeFontSize). 색은 DM Note 이름 그대로예요.</summary>
+        public static string ActiveName(string key) { return "active" + char.ToUpperInvariant(key[0]) + key.Substring(1); }
+
+        /// <summary>눌렀을 때 따로 정할 수 있는 글자 설정 (없으면 누르기 전 값을 따라가요).</summary>
+        public static readonly string[] TextKeys = { "displayText", "fontFamily", "fontSize", "fontWeight", "fontBold", "fontItalic", "fontUnderline", "fontStrikethrough", "textShadow" };
+
+        public static TextStyle ResolveText(KeyElement k) { return ResolveText(k, false); }
+
+        /// <summary>눌렀을 때 글자 설정. 따로 정한 게 하나도 없으면 null.</summary>
+        public static TextStyle ResolveActiveText(KeyElement k)
+        {
+            foreach (var n in TextKeys) if (J.Raw(k.Raw, ActiveName(n)) != null) return ResolveText(k, true);
+            return null;
+        }
+
+        static TextStyle ResolveText(KeyElement k, bool active)
         {
             var r = k.Raw;
+            Func<string, string> at = key => { if (!active) return key; string a = ActiveName(key); return J.Raw(r, a) != null ? a : key; };
             var t = new TextStyle();
-            string dt = J.Str(r, "displayText");
+            string dt = active ? J.Str(r, ActiveName("displayText")) : null; // 빈칸만 적으면 누르는 동안 글자가 사라져요
+            if (string.IsNullOrEmpty(dt)) dt = J.Str(r, "displayText");
             t.Text = !string.IsNullOrEmpty(dt) ? dt : KeyLabels.DisplayFor(k);
-            string at = J.Str(r, "activeDisplayText");
-            if (!string.IsNullOrEmpty(at)) t.ActiveText = at; // 빈칸만 적으면 누르는 동안 글자가 사라져요
-            t.FontSize = J.Num(r, "fontSize", 16);
-            float w = J.Num(r, "fontWeight", 400);
-            bool? bold = J.BoolOpt(r, "fontBold");
+            t.FontSize = J.Num(r, at("fontSize"), 16);
+            float w = J.Num(r, at("fontWeight"), 400);
+            bool? bold = J.BoolOpt(r, at("fontBold"));
             if (!bold.HasValue && Math.Abs(w - 700) < 0.5f) w = 400; // 예전 파일: fontWeight 700 = 400 + 굵게
             bool isBold = bold ?? true;
             t.Weight = (int)Math.Min(1000, w + (isBold ? 300 : 0));
-            t.Italic = J.Bool(r, "fontItalic", false);
-            t.Underline = J.Bool(r, "fontUnderline", false);
-            t.Strikethrough = J.Bool(r, "fontStrikethrough", false);
-            t.FontFamily = J.Str(r, "fontFamily");
+            t.Italic = J.Bool(r, at("fontItalic"), false);
+            t.Underline = J.Bool(r, at("fontUnderline"), false);
+            t.Strikethrough = J.Bool(r, at("fontStrikethrough"), false);
+            t.FontFamily = J.Str(r, at("fontFamily"));
             if (string.IsNullOrEmpty(t.FontFamily)) t.FontFamily = null;
             bool sp;
-            t.Shadow = ParseShadow(J.Raw(r, "textShadow"), out sp);
+            t.Shadow = ParseShadow(J.Raw(r, at("textShadow")), out sp);
             return t;
         }
     }

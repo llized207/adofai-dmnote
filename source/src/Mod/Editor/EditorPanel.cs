@@ -130,6 +130,23 @@ namespace DMNoteKeyViewer
             };
         }
 
+        /// <summary>글자 설정이 지금 '눌림 상태'를 고치는지 (키만. 통계 칸은 상태가 없어요).</summary>
+        bool TextAct { get { return activeState && selKind == 0; } }
+
+        /// <summary>지금 상태에서 읽을 설정 이름. 눌림 값을 따로 안 정했으면 누르기 전 것.</summary>
+        string TextKey(Dictionary<string, object> el, string key)
+        {
+            if (!TextAct) return key;
+            string a = KeyStyle.ActiveName(key);
+            return J.Raw(el, a) != null ? a : key;
+        }
+
+        static bool AnyActiveText(Dictionary<string, object> el)
+        {
+            foreach (var n in KeyStyle.TextKeys) if (J.Raw(el, KeyStyle.ActiveName(n)) != null) return true;
+            return false;
+        }
+
         /// <summary>픽셀 모양: 모서리·테두리·그림자를 네모 칸으로 (도트 그림처럼).</summary>
         void PixelRows(CardDef c, Dictionary<string, object> el)
         {
@@ -322,24 +339,41 @@ namespace DMNoteKeyViewer
             cards.Add(sh);
 
             var text = new CardDef();
-            text.Rows.Add(new Row { Kind = RK.TextIn, Id = "text", Label = "텍스트", GetS = () => J.Str(el, "displayText", ""), SetS = v => { el["displayText"] = v; Changed(); }, Placeholder = DefaultKeyText });
             Func<string> idleText = () => { string t = J.Str(el, "displayText", ""); return t.Length > 0 ? t : DefaultKeyText(); };
             if (!stat)
+                text.Rows.Add(new Row
+                {
+                    Kind = RK.Segment, Label = "상태", Options = Opts("기본", "idle", "눌림", "active"),
+                    GetS = () => activeState ? "active" : "idle", SetS = v => activeState = v == "active",
+                });
+            if (act)
                 text.Rows.Add(new Row
                 {
                     Kind = RK.TextIn, Id = "acttext", Label = "눌렀을 때 텍스트", GetS = () => J.Str(el, "activeDisplayText", ""),
                     SetS = v => { if (string.IsNullOrEmpty(v) || v == idleText()) el.Remove("activeDisplayText"); else el["activeDisplayText"] = v; Changed(); },
                     Placeholder = idleText, // 비우면 누르기 전과 같아요
                 });
+            else
+                text.Rows.Add(new Row { Kind = RK.TextIn, Id = "text", Label = "텍스트", GetS = () => J.Str(el, "displayText", ""), SetS = v => { el["displayText"] = v; Changed(); }, Placeholder = DefaultKeyText });
             text.Rows.Add(FontBtn("폰트", false));
-            text.Rows.Add(Num("fs", "폰트 크기", "fontSize", 16, "px", el, 1, 300));
-            text.Rows.Add(Drop("폰트 굵기", "fontWeight", "400", el, Opts("100", "100", "200", "200", "300", "300", "400", "400", "500", "500", "600", "600", "700", "700", "800", "800", "900", "900")));
-            text.Rows[text.Rows.Count - 1].GetS = () => Fmt(J.Num(el, "fontWeight", 400));
-            text.Rows[text.Rows.Count - 1].SetS = v => { el["fontWeight"] = double.Parse(v, CultureInfo.InvariantCulture); Changed(); };
+            string sizeKey = act ? "activeFontSize" : "fontSize", weightKey = act ? "activeFontWeight" : "fontWeight";
+            var fsz = Num(act ? "afs" : "fs", "폰트 크기", sizeKey, 16, "px", el, 1, 300);
+            fsz.GetN = () => J.Num(el, TextKey(el, "fontSize"), 16);
+            text.Rows.Add(fsz);
+            var fwt = Drop("폰트 굵기", weightKey, "400", el, Opts("100", "100", "200", "200", "300", "300", "400", "400", "500", "500", "600", "600", "700", "700", "800", "800", "900", "900"));
+            fwt.GetS = () => Fmt(J.Num(el, TextKey(el, "fontWeight"), 400));
+            fwt.SetS = v => { el[weightKey] = double.Parse(v, CultureInfo.InvariantCulture); Changed(); };
+            text.Rows.Add(fwt);
             text.Rows.Add(FaceColor("폰트 색상", el, "fontColor", "fontGradient", "activeFontColor", "activeFontGradient", Css.Rgba(237, 238, 242, 0.78f), Css.Rgba(20, 20, 24, 0.9f), !stat));
             text.Rows.Add(new Row { Kind = RK.FontStyle, Label = "폰트 스타일", Id = "" });
             text.Rows.Add(TextShadowToggle(el, false));
             text.Rows.Add(SubBtn("글자 그림자", SubPop.TextShadow));
+            if (act && AnyActiveText(el))
+                text.Rows.Add(new Row
+                {
+                    Kind = RK.Button, Label = "누르기 전과 같게", Suffix = "초기화",
+                    Click = () => { CloseSub(); foreach (var n in KeyStyle.TextKeys) el.Remove(KeyStyle.ActiveName(n)); Changed(); Toast("누르기 전 글자 설정을 그대로 써요 (색은 그대로)"); },
+                });
             cards.Add(text);
 
             if (!stat)
@@ -871,12 +905,13 @@ namespace DMNoteKeyViewer
                         {
                             var r = Ui.R(right - 96 + i * 24, y + 5, 22, 22);
                             bool def = i == 0 && row.Id != "counter";
-                            bool on = J.Bool(target, keys[i], def);
+                            bool ta = row.Id != "counter" && TextAct;
+                            bool on = J.Bool(target, ta ? TextKey(el, keys[i]) : keys[i], def);
                             if (on) Ui.Box(r, Ui.TabSel, 5);
                             Ui.Text(r, marks[i], 12, on ? Ui.Value : Ui.Dim, TextAnchor.MiddleCenter, i == 0);
                             if (i == 2) Ui.Fill(Ui.R(right - 96 + i * 24 + 7, y + 21, 8, 1), on ? Ui.Value : Ui.Dim);
                             if (i == 3) Ui.Fill(Ui.R(right - 96 + i * 24 + 6, y + 16, 10, 1), on ? Ui.Value : Ui.Dim);
-                            if (Ui.Click(r)) { target[keys[i]] = !on; Changed(); }
+                            if (Ui.Click(r)) { target[ta ? KeyStyle.ActiveName(keys[i]) : keys[i]] = !on; Changed(); }
                         }
                         break;
                     }
