@@ -732,3 +732,27 @@ Ctrl+클릭: 모서리 고르기	Ctrl+click: pick corners	Ctrl+点击：选择�
 걸리는 시간	Duration	持续时间	かかる時間
 미리보기	Preview	预览	プレビュー
 재생	Play	播放	再生
+꾸미기	Decorate	装饰	飾り
+키 꾸미기	Decorate key	装饰按键	キーを飾る
+키에 붙일 그림	Drawing for key	按键附加图画	キーに付ける絵
+그린 그림을 키에 붙였어요	Drawing attached to the key	已将图画附加到按键	描いた絵をキーに付けました
+키에 붙이기	Attach to key	附加到按键	キーに付ける
+키에서 떼기	Detach from key	从按键分离	キーから外す
+붙일 키가 없어요	No key to attach to	没有可附加的按键	付けるキーがありません
+{0} 키에 붙였어요. 이제 키랑 같이 움직여요	Attached to {0}. It now moves with the key	已附加到 {0}，会随按键一起动	{0}キーに付けました。キーと一緒に動きます
+{0}개를 키에 붙였어요	Attached {0} items to keys	已将 {0} 个附加到按键	{0}個をキーに付けました
+키에서 뗐어요	Detached from key	已从按键分离	キーから外しました
+이미지 붙이기	Attach image	附加图片	画像を付ける
+그림 그려 붙이기	Draw and attach	绘制并附加	描いて付ける
+그리기	Draw	绘制	描く
+글자 붙이기	Attach text	附加文字	文字を付ける
+편집	Edit	编辑	編集
+키에 이미지를 붙였어요	Image attached to the key	已将图片附加到按键	キーに画像を付けました
+가까운 키에	Nearest key	最近的按键	近くのキーに
+붙이기	Attach	附加	付ける
+{0} 키에 붙음	Attached to {0}	已附加到 {0}	{0}キーに付いています
+키 보기	Show key	查看按键	キーを見る
+보일 때	Visible	显示时机	表示
+누를 때만	While pressed	仅按下时	押した時だけ
+안 누를 때만	While released	仅松开时	離した時だけ
+떼기	Detach	分离	外す

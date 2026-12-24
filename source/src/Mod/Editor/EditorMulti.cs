@@ -187,7 +187,7 @@ namespace DMNoteKeyViewer
         // ── 패널 값 → 같이 고른 요소 ──
         string propSnapshot;
         int propKind = -1, propIndex = -1;
-        static readonly HashSet<string> NoCopy = new HashSet<string> { "id", "dx", "dy", "zIndex", "layerName", "groupId", "layerLocked", "textStyle" };
+        static readonly HashSet<string> NoCopy = new HashSet<string> { "id", "dx", "dy", "zIndex", "layerName", "groupId", "layerLocked", "textStyle", "attachKey" };
 
         void SnapshotPrimary()
         {
@@ -235,7 +235,7 @@ namespace DMNoteKeyViewer
         /// <summary>고른 것 모두 지우기 (번호가 큰 것부터).</summary>
         void DeleteMany()
         {
-            var list = new List<int>(Selected());
+            var list = WithAttached(new List<int>(Selected())); // 키를 지우면 붙은 것도
             list.Sort((a, b) => b.CompareTo(a));
             var keys = J.Arr(J.Obj(ov.CurrentPreset.Root, "keys"), Tab);
             foreach (var e in list)

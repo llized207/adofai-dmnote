@@ -27,16 +27,17 @@ namespace DMNoteKeyViewer
             return t.Length > 14 ? t.Substring(0, 14) + "…" : t.Length > 0 ? t : Loc.T("텍스트");
         }
 
-        void AddTextElement(float cx, float cy)
+        void AddTextElement(float cx, float cy, Dictionary<string, object> host = null)
         {
             var ts = new Dictionary<string, object>
             {
                 { "kind", "text" }, { "text", Loc.T("텍스트") }, { "font", "Pretendard Variable" }, { "weight", 700.0 }, { "size", 40.0 }, { "spacing", 0.0 }, { "color", "#FFFFFF" },
             };
+            if (host != null) ts["size"] = Math.Round((double)Mathf.Clamp(J.Num(host, "height", 60) * 0.35f, 8, 200));
             byte[] png; int w, h; float k;
             if (!BakeText(ts, 1, 1, out png, out w, out h, out k)) { Toast("텍스트를 그리지 못했어요"); return; }
             string rf = ov.AddImage(png, "png", true);
-            AddSpriteWith(rf, w, h, cx, cy, w / k, h / k, "텍스트를 추가했어요");
+            AddSpriteWith(rf, w, h, cx, cy, w / k, h / k, "텍스트를 추가했어요", null, host);
             var el = El();
             if (el == null) return;
             ts["image"] = rf; ts["boxW"] = J.Num(el, "width", 1); ts["boxH"] = J.Num(el, "height", 1);

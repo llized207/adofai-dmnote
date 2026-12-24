@@ -43,7 +43,7 @@ namespace DMNoteKeyViewer
         {
             snapTargets.Clear(); guides.Clear(); sizeMatches.Clear(); sizeBadge = null;
             moveDX = moveDY = 0;
-            var selected = new HashSet<int>(Selected());
+            var selected = new HashSet<int>(WithAttached(new List<int>(Selected()))); // 따라 움직이는 것에는 안 붙게
             for (int kind = 0; kind < KindCount; kind++)
             {
                 var arr = ElemList(kind);

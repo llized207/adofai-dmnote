@@ -208,6 +208,7 @@ namespace DMNoteKeyViewer.Core
         {
             public SpriteRuntime Rt;
             public float Alpha = 1;          // 이미지 투명도
+            public KeyVis Host; public string Show; // 붙은 키 (attachKey): 키의 누르는 애니메이션을 같이 해요. Show: held 누를 때만, idle 안 누를 때만
             public float Outline;            // 외곽선 두께 (px)
             public Dictionary<string, float[]> Pad; // 외곽선 자리: 텍스처가 이미지 상자보다 사방으로 큰 만큼 (px)
             public readonly Dictionary<string, object> Tex = new Dictionary<string, object>();
@@ -763,10 +764,16 @@ namespace DMNoteKeyViewer.Core
                     if (raw == null || J.Bool(raw, "hidden", false)) continue;
                     var def = SpriteDef.Parse(raw, i);
                     if (def.W <= 0 || def.H <= 0) continue;
+                    KeyVis host = null; string at = J.Str(raw, "attachKey");
+                    if (!string.IsNullOrEmpty(at))
+                    {
+                        host = keys.Find(q => q.Key.Id == at);
+                        if (host == null && KeyHidden(preset, tabId, at)) continue; // 붙은 키를 숨기면 같이
+                    }
                     def.X -= Layout.OffsetX;
                     def.Y -= Layout.OffsetY;
                     var adj = ImageAdjust.Parse(raw);
-                    var sv = new SpriteVis { Rt = new SpriteRuntime(def), Alpha = adj.Alpha, Outline = adj.OutlineW };
+                    var sv = new SpriteVis { Rt = new SpriteRuntime(def), Alpha = adj.Alpha, Outline = adj.OutlineW, Host = host, Show = J.Str(raw, "attachShow") };
                     // 쓰일 수 있는 이미지마다 텍스처 (보이는 크기 × 배율에 맞춤)
                     var targets = new List<SpriteDef.Target> { def.Resolve(new HashSet<string>()) };
                     foreach (var pose in def.Poses)
@@ -970,7 +977,7 @@ namespace DMNoteKeyViewer.Core
         /// <summary>누를 때 움직임: 이 키가 방금 넣은 그리기 명령을 키 가운데 기준으로 줄이거나 키워요.</summary>
         void PressScale(Elem el, double now, int before, List<DrawCmd> cmds)
         {
-            var v = el.Key;
+            var v = el.Key ?? (el.Sprite != null ? el.Sprite.Host : null);
             if (v == null || v.AnimAmt == 0) return;
             float p = PressVisible ? PressCurve(v, now) : PreviewAnimKeys != null && PreviewAnimKeys.Contains(v.Key.Index) ? PressCurve(PreviewAnimAt, 0, v.AnimSec, now) : 0;
             if (p == 0) return;
@@ -979,7 +986,12 @@ namespace DMNoteKeyViewer.Core
             for (int i = before; i < cmds.Count; i++)
             {
                 var c = cmds[i];
-                if (c.Kind == CmdKind.Text)
+                if (c.Affine)
+                {
+                    c.A *= f; c.B *= f; c.C *= f; c.D *= f;
+                    c.E = cx + (c.E - cx) * f; c.F = cy + (c.F - cy) * f;
+                }
+                else if (c.Kind == CmdKind.Text)
                 {
                     // 글자는 크기를 바꾸지 않고 그림 배율로 (글꼴을 다시 굽지 않게). 키 밖의 카운터는 그대로
                     float mx = c.X + c.W / 2, my = c.Y + c.H / 2;
@@ -997,7 +1009,12 @@ namespace DMNoteKeyViewer.Core
             if (OffKind < 0 && OffMany == null) return;
             int kind = el.Cam != null ? 3 : el.Sprite != null ? 2 : el.Key.ElemKind != 0 ? el.Key.ElemKind : (el.Key.IsStat ? 1 : 0);
             int idx = el.Cam != null ? el.Cam.Order : el.Sprite != null ? el.Sprite.Rt.Def.Order : el.Key.Key.Index;
-            if (!((kind == OffKind && idx == OffIndex) || (OffMany != null && OffMany.Contains(kind * 1000000 + idx)))) return;
+            if (!((kind == OffKind && idx == OffIndex) || (OffMany != null && OffMany.Contains(kind * 1000000 + idx))))
+            {
+                // 키를 끌면 붙은 것도 같이
+                var host = el.Sprite != null ? el.Sprite.Host : null;
+                if (host == null || !(OffKind == 0 && OffIndex == host.Key.Index || OffMany != null && OffMany.Contains(host.Key.Index))) return;
+            }
             for (int i = before; i < cmds.Count; i++)
             {
                 var c = cmds[i];
@@ -1687,9 +1704,22 @@ namespace DMNoteKeyViewer.Core
             cmds.Add(c);
         }
 
+        static bool KeyHidden(Preset preset, string tab, string id)
+        {
+            var list = J.Arr(J.Obj(preset.Root, "keyPositions"), tab);
+            if (list != null) foreach (var o in list) if (J.Str(o, "id") == id) return J.Bool(o, "hidden", false);
+            return false;
+        }
+
         void AddSprite(SpriteVis sv, double now, List<DrawCmd> cmds)
         {
             var rt = sv.Rt;
+            float alpha = sv.Alpha;
+            if (sv.Host != null && (sv.Show == "held" && !Down(sv.Host) || sv.Show == "idle" && Down(sv.Host)))
+            {
+                if (PressVisible) return;
+                alpha *= 0.35f; // 편집 창에선 고를 수 있게 흐리게
+            }
             var tf = PressVisible ? rt.TfAt(now) : rt.IdleTarget.Tf;
             var t = PressVisible ? rt.Current : rt.IdleTarget;
             object tex;
@@ -1710,7 +1740,7 @@ namespace DMNoteKeyViewer.Core
             {
                 Kind = CmdKind.Texture, Tex = tex,
                 X = 0, Y = 0, W = rw, H = rh, U = 0, V = 0, UW = 1, VH = 1,
-                Tint = new RGBA(1, 1, 1, sv.Alpha),
+                Tint = new RGBA(1, 1, 1, alpha),
                 Affine = true, A = ma, B = mb, C = mc, D = md, E = me, F = mf,
             });
         }

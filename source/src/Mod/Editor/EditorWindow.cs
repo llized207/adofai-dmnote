@@ -170,6 +170,7 @@ namespace DMNoteKeyViewer
 
             TrackPrimary();
             UndoTick();
+            HostTick();
             TextTick(e);
             FolderTick();
             VideoTick();
@@ -452,10 +453,17 @@ namespace DMNoteKeyViewer
                         {
                             var el = elems[hit];
                             int enc = Enc(el.Kind, el.Index);
-                            if (ctrl) ToggleSelect(el.Kind, el.Index);
+                            // 키에 붙은 것: 처음 누르면 키가 골라지고, 키를 고른 채 한 번 더 누르면 그것만 (끌면 키째로)
+                            int host = !ctrl && !(selKind == el.Kind && selIndex == el.Index) && !sel.Contains(enc) ? HostIndex(ElAt(enc)) : -1;
+                            if (host >= 0 && LockedAt(Enc(0, host))) host = -1;
+                            if (host >= 0) enc = Enc(0, host);
+                            if (host >= 0 && selKind == 0 && selIndex == host && !Multi) collapseOnUp = Enc(el.Kind, el.Index);
+                            else if (host >= 0 && Multi && sel.Contains(enc)) collapseOnUp = enc;
+                            else if (host >= 0) SelectWithGroup(0, host);
+                            else if (ctrl) ToggleSelect(el.Kind, el.Index);
                             else if (Multi && sel.Contains(enc)) collapseOnUp = enc; // 안 끌고 떼면 이것만 선택
                             else SelectWithGroup(el.Kind, el.Index); // 그룹이면 그룹 전체
-                            if (selKind >= 0 && (Multi ? sel.Contains(enc) : (selKind == el.Kind && selIndex == el.Index)))
+                            if (selKind >= 0 && (Multi ? sel.Contains(enc) : Enc(selKind, selIndex) == enc))
                             {
                                 if (Multi) GroupBox(out d0x, out d0y, out d0w, out d0h);
                                 else { float rot; SelBox(out d0x, out d0y, out d0w, out d0h, out rot); }

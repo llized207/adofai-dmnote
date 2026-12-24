@@ -60,6 +60,7 @@ namespace DMNoteKeyViewer
         void Changed(bool propagate = true)
         {
             if (propagate) Propagate(); else SnapshotPrimary();
+            FollowHosts();
             Preset.KeepBuiltin(ov.CurrentPreset.Root, Tab);
             MarkUndo();
             ov.HasUnsavedEdits = true;
@@ -221,7 +222,7 @@ namespace DMNoteKeyViewer
         // ── 선택한 요소의 탭·카드 ──
         string[] PanelTabs()
         {
-            if (selKind == 0) return new[] { "키", "노트", "카운터" };
+            if (selKind == 0) return new[] { "키", "노트", "카운터", "꾸미기" };
             if (selKind == 1) return new[] { "칸", "카운터" };
             if (selKind == 3) return new[] { CamRef.IsVideo(El()) ? "영상" : "캠" };
             if (selKind == 4) return new[] { "그래프" };
@@ -259,6 +260,7 @@ namespace DMNoteKeyViewer
             var built = new List<CardDef>();
             if (tab == "키" || tab == "칸") BuildFaceCards(built, el, selKind == 1);
             else if (tab == "노트") BuildNoteCards(built, el);
+            else if (tab == "꾸미기") BuildDecoCards(built, el);
             else if (tab == "카운터") BuildCounterCards(built, el, selKind == 1);
             else if (tab == "캠" || tab == "영상") BuildCamCards(built, el);
             else if (tab == "그래프") BuildGraphCards(built, el);
@@ -417,24 +419,7 @@ namespace DMNoteKeyViewer
 
             if (!stat)
             {
-                // 누르는 순간 살짝 작아졌다 돌아오기 (음수면 커졌다 돌아오기)
-                var pa = new CardDef();
-                pa.Rows.Add(new Row
-                {
-                    Kind = RK.Toggle, Label = "누르는 애니메이션", GetB = () => J.Raw(el, "pressAnim") != null,
-                    SetB = v => { if (v) { el["pressAnim"] = 10.0; PlayPress(); } else { el.Remove("pressAnim"); el.Remove("pressAnimMs"); } Changed(); },
-                });
-                if (J.Raw(el, "pressAnim") != null)
-                {
-                    var am = Num("pam", "강도 (- 는 커지기)", "pressAnim", 10, "%", el, -100, 90);
-                    var am0 = am.SetN; am.SetN = v => { am0(v); PlayPress(); };
-                    pa.Rows.Add(am);
-                    var ms = Num("pams", "걸리는 시간", "pressAnimMs", 150, "ms", el, 30, 2000);
-                    var ms0 = ms.SetN; ms.SetN = v => { ms0(v); PlayPress(); };
-                    pa.Rows.Add(ms);
-                    pa.Rows.Add(new Row { Kind = RK.Button, Label = "미리보기", Suffix = "재생", Click = PlayPress });
-                }
-                cards.Add(pa);
+                BuildPressCard(cards, el);
 
                 var snd = new CardDef();
                 snd.Rows.Add(Tog("키 사운드 사용", "soundEnabled", false, el));
@@ -442,6 +427,29 @@ namespace DMNoteKeyViewer
                 snd.Rows.Add(Num("vol", "사운드 볼륨", "soundVolume", 100, "%", el, 0, 100));
                 cards.Add(snd);
             }
+        }
+
+        /// <summary>누르는 애니메이션 카드 (키 탭과 꾸미기 탭).</summary>
+        void BuildPressCard(List<CardDef> cards, Dictionary<string, object> el)
+        {
+            // 누르는 순간 살짝 작아졌다 돌아오기 (음수면 커졌다 돌아오기)
+            var pa = new CardDef();
+            pa.Rows.Add(new Row
+            {
+                Kind = RK.Toggle, Label = "누르는 애니메이션", GetB = () => J.Raw(el, "pressAnim") != null,
+                SetB = v => { if (v) { el["pressAnim"] = 10.0; PlayPress(); } else { el.Remove("pressAnim"); el.Remove("pressAnimMs"); } Changed(); },
+            });
+            if (J.Raw(el, "pressAnim") != null)
+            {
+                var am = Num("pam", "강도 (- 는 커지기)", "pressAnim", 10, "%", el, -100, 90);
+                var am0 = am.SetN; am.SetN = v => { am0(v); PlayPress(); };
+                pa.Rows.Add(am);
+                var ms = Num("pams", "걸리는 시간", "pressAnimMs", 150, "ms", el, 30, 2000);
+                var ms0 = ms.SetN; ms.SetN = v => { ms0(v); PlayPress(); };
+                pa.Rows.Add(ms);
+                pa.Rows.Add(new Row { Kind = RK.Button, Label = "미리보기", Suffix = "재생", Click = PlayPress });
+            }
+            cards.Add(pa);
         }
 
         /// <summary>캔버스에서 고른 키를 한 번 눌러 봐요 (값을 끄는 중이면 앞의 것이 끝난 뒤에).</summary>
@@ -755,6 +763,7 @@ namespace DMNoteKeyViewer
         void BuildSpriteCards(List<CardDef> cards, Dictionary<string, object> el)
         {
             BuildTransformCard(cards, el);
+            BuildAttachCard(cards, el);
             bool text = TextStyle(el) != null;
             if (text) BuildTextCards(cards, el);
             var a = new CardDef();

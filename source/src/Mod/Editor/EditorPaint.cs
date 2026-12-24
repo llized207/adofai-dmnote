@@ -19,6 +19,7 @@ namespace DMNoteKeyViewer
         float paintCx, paintCy;             // 새 그림을 놓을 자리
         float paintNat = 1;                 // 원본 px ÷ 작업 px (아주 큰 이미지는 줄여서 작업)
         const int PaintMax = 2048;
+        Dictionary<string, object> paintHost; float paintNewS = PaintNewScale; // 새 그림을 붙일 키 (뒤에 비쳐 보여요), 작업 px당 키뷰어 px
         const float PaintNewScale = 0.5f;   // 새 그림: 캔버스 2px = 키뷰어 1px (또렷하게)
 
         enum PT { Pen, Eraser, Restore, Cut, Pick, Move, Blur, Mosaic, Shape, Text, Pixel, Nukki }
@@ -54,6 +55,32 @@ namespace DMNoteKeyViewer
             StartPaint(OneLayer(800, 500, null), null, -1, 1);
             paintCx = cx; paintCy = cy;
             ptool = PT.Pen;
+        }
+
+        /// <summary>키에 붙일 그림: 키보다 넓은 캔버스에, 뒤로 지금 키뷰어가 비쳐 보여요.</summary>
+        void OpenPaintFor(Dictionary<string, object> host)
+        {
+            float w = J.Num(host, "width", 60), h = J.Num(host, "height", 60), big = Mathf.Max(w, h);
+            float k = Mathf.Clamp(500 / big, 1, 6), m = big * 0.4f;
+            k = Mathf.Min(k, PaintMax / (big + m * 2));
+            StartPaint(OneLayer(Mathf.Max(8, Mathf.RoundToInt((w + m * 2) * k)), Mathf.Max(8, Mathf.RoundToInt((h + m * 2) * k)), null), null, -1, 1);
+            paintCx = J.Num(host, "dx", 0) + w / 2; paintCy = J.Num(host, "dy", 0) + h / 2;
+            paintHost = host; paintNewS = 1 / k;
+            ptool = PT.Pen;
+        }
+
+        /// <summary>그림판 뒤에 지금 키뷰어를 흐리게.</summary>
+        void PaintBack(Rect clip)
+        {
+            var sc = Sc;
+            if (sc == null || paintHost == null) return;
+            var o = PToScr((sc.Layout.OffsetX - paintCx) / paintNewS + paint.W / 2f, (sc.Layout.OffsetY - paintCy) / paintNewS + paint.H / 2f);
+            bool notes = sc.NotesEnabled;
+            sc.NotesEnabled = false; sc.PressVisible = false;
+            GUI.BeginClip(clip);
+            renderer.ScreenOffset = clip.position; renderer.ScreenClip = clip;
+            try { renderer.Draw(sc, InputHook.Now, o.x - clip.x, o.y - clip.y, pz / paintNewS, 0.6f); }
+            finally { sc.NotesEnabled = notes; sc.PressVisible = true; GUI.EndClip(); }
         }
 
         void OpenPaint(Dictionary<string, object> el, int pose)
@@ -209,7 +236,7 @@ namespace DMNoteKeyViewer
         {
             if (paintPicking) StopPaintPicker();
             StopNukki(); nukLast = null; nukNet = null; nukAi = null; nukAiOf = null; nukPts = null;
-            paint = null; paintEl = null; cutPts = null; pDrag = 0; pAsk = false;
+            paint = null; paintEl = null; paintHost = null; paintNewS = PaintNewScale; cutPts = null; pDrag = 0; pAsk = false;
             if (paintTex != null) { Destroy(paintTex); paintTex = null; }
         }
 
@@ -234,13 +261,15 @@ namespace DMNoteKeyViewer
             if (el == null)
             {
                 string nr = ov.AddImage(flat.Encode(x0, y0, x1, y1), "png", true);
-                float s = PaintNewScale;
+                float s = paintNewS; var host = paintHost;
                 float cx = paintCx + ((x0 + x1) / 2f - paint.W / 2f) * s, cy = paintCy + ((y0 + y1) / 2f - paint.H / 2f) * s;
                 int iw = x1 - x0, ih = y1 - y0;
                 var pl = SaveLayers(nr, x0, y0, x1, y1);
                 ClosePaint();
                 if (asKey) { MakeKey(nr, null, cx, cy, Mathf.Max(1, iw * s), Mathf.Max(1, ih * s), 0, pl, null); return; }
-                AddSpriteWith(nr, iw, ih, cx, cy, Mathf.Max(1, iw * s), Mathf.Max(1, ih * s), "그린 그림을 스프라이트로 만들었어요", pl);
+                var kl = ElemList(0);
+                if (host != null && (kl == null || !kl.Contains(host))) host = null;
+                AddSpriteWith(nr, iw, ih, cx, cy, Mathf.Max(1, iw * s), Mathf.Max(1, ih * s), host != null ? "그린 그림을 키에 붙였어요" : "그린 그림을 스프라이트로 만들었어요", pl, host, false); // 그린 그대로 (키가 돌아가 있어도 안 돌려요)
                 return;
             }
             var arr = ElemList(2);
@@ -337,13 +366,13 @@ namespace DMNoteKeyViewer
             Ui.Fill(Ui.R(78, WH - 30, WW - 290 - LayW, 29), Ui.PanelBg);
 
             // 위: 제목·되돌리기·저장
-            Ui.Text(Ui.R(16, 0, 260, 46), paintEl == null ? "그림 그리기" : paintKey == 1 ? "눌린 모습 그리기" : paintKey == 0 ? "키 그림 그리기" : "이미지 그리기·자르기", 14, Ui.Value, TextAnchor.MiddleLeft, true);
-            float bx = paintEl == null ? 104 : 0; // 새 그림이면 [키로 만들기]도
+            Ui.Text(Ui.R(16, 0, 260, 46), paintHost != null ? "키에 붙일 그림" : paintEl == null ? "그림 그리기" : paintKey == 1 ? "눌린 모습 그리기" : paintKey == 0 ? "키 그림 그리기" : "이미지 그리기·자르기", 14, Ui.Value, TextAnchor.MiddleLeft, true);
+            float bx = paintEl == null && paintHost == null ? 104 : 0; // 새 그림이면 [키로 만들기]도
             if (PBtn(WW - 390 - bx, 9, 64, 28, "되돌리기", false, paint.CanUndo)) paint.Undo();
             if (PBtn(WW - 320 - bx, 9, 74, 28, "다시 실행", false, paint.CanRedo)) paint.Redo();
             if (PBtn(WW - 204 - bx, 9, 64, 28, "취소", false, true)) { AskClosePaint(); if (paint == null) return; }
-            if (paintEl == null && PBtn(WW - 236, 9, 98, 28, "키로 만들기", true, true)) { SavePaint(true); if (paint == null) return; }
-            if (PBtn(WW - 132, 9, 120, 28, paintEl == null ? "이미지로 만들기" : "적용", true, true)) { SavePaint(); if (paint == null) return; }
+            if (bx > 0 && PBtn(WW - 236, 9, 98, 28, "키로 만들기", true, true)) { SavePaint(true); if (paint == null) return; }
+            if (PBtn(WW - 132, 9, 120, 28, paintHost != null ? "키에 붙이기" : paintEl == null ? "이미지로 만들기" : "적용", true, true)) { SavePaint(); if (paint == null) return; }
 
             // 왼쪽: 도구
             float ty = 54;
@@ -902,6 +931,7 @@ namespace DMNoteKeyViewer
             float w = b.x - a.x, h = b.y - a.y;
             EnsureChecker();
             GUI.DrawTextureWithTexCoords(r, checker, new Rect(0, 0, r.width / (10 * K), r.height / (10 * K)));
+            PaintBack(r);
             float v0 = (y0 - a.y) / h, v1 = (y1 - a.y) / h;
             GUI.DrawTextureWithTexCoords(r, paintTex, new Rect((x0 - a.x) / w, v1, (x1 - x0) / w, v0 - v1));
         }

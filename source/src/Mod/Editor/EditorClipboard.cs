@@ -31,7 +31,7 @@ namespace DMNoteKeyViewer
 
         void CopySelected()
         {
-            var items = new List<int>(Selected());
+            var items = WithAttached(new List<int>(Selected())); // 키에 붙은 것도 같이
             if (items.Count == 0) return;
             var root = ov.CurrentPreset.Root;
             clip.Clear(); clipImages.Clear(); clipSounds.Clear(); clipFonts.Clear(); clipLocalFonts.Clear(); clipVideos.Clear();
@@ -128,13 +128,15 @@ namespace DMNoteKeyViewer
             var bound = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var k in keysArr) foreach (var n in MapNames(k)) bound.Add(n);
 
-            var pasted = new List<int>();
+            var pasted = new List<int>(); var ids = new Dictionary<string, string>(); var made = new List<Dictionary<string, object>>();
             int cleared = 0;
             foreach (var it in clip)
             {
                 var el = Json.Parse(it.Json) as Dictionary<string, object>;
                 if (el == null) continue;
-                el["id"] = Guid.NewGuid().ToString();
+                string oldId = J.Str(el, "id"), newId = Guid.NewGuid().ToString();
+                if (!string.IsNullOrEmpty(oldId)) ids[oldId] = newId;
+                el["id"] = newId; made.Add(el);
                 el.Remove("layerLocked");
                 el["dx"] = Round(J.Num(el, "dx", 0) + shift);
                 el["dy"] = Round(J.Num(el, "dy", 0) + shift);
@@ -159,6 +161,14 @@ namespace DMNoteKeyViewer
                 }
             }
             if (pasted.Count == 0) return;
+            foreach (var el in made)
+            {
+                // 붙은 키도 같이 복사했으면 새 키에, 아니면 이 탭에 있는 키에만
+                string at = J.Str(el, "attachKey"), to;
+                if (string.IsNullOrEmpty(at)) continue;
+                if (ids.TryGetValue(at, out to)) el["attachKey"] = to;
+                else if (HostIndex(el) < 0) Detach(el);
+            }
             SelectSingle(KindOf(pasted[0]), IndexOf(pasted[0]));
             foreach (var p in pasted) sel.Add(p);
             Changed();

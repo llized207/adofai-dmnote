@@ -23,6 +23,7 @@ namespace DMNoteKeyViewer
                 opts.Add(new KeyValuePair<string, string>("맨 위로", "top"));
                 opts.Add(new KeyValuePair<string, string>("맨 아래로", "bottom"));
                 opts.Add(new KeyValuePair<string, string>("그룹으로 묶기", "group"));
+                if (PickedSprites().Count > 0) opts.Add(new KeyValuePair<string, string>("키에 붙이기", "attach"));
                 opts.Add(LockOpt(false));
                 if (SelectionHasGroup()) opts.Add(new KeyValuePair<string, string>("그룹 풀기", "ungroup"));
                 if (PickedTexts().Count > 1) opts.Add(new KeyValuePair<string, string>("텍스트 연결", "textjoin"));
@@ -38,6 +39,7 @@ namespace DMNoteKeyViewer
                 if (el.Kind == 0)
                 {
                     opts.Add(new KeyValuePair<string, string>("키 매핑 바꾸기", "map"));
+                    opts.Add(new KeyValuePair<string, string>("키 꾸미기", "deco"));
                     opts.Add(new KeyValuePair<string, string>("키 그림 그리기", "drawidle"));
                     opts.Add(new KeyValuePair<string, string>("눌린 모습 그리기", "drawactive"));
                     opts.Add(new KeyValuePair<string, string>("복제", "dup"));
@@ -47,6 +49,7 @@ namespace DMNoteKeyViewer
                 else
                 {
                     if (el.Kind == 2) opts.Add(new KeyValuePair<string, string>("키로 만들기", "tokey"));
+                    if (el.Kind == 2) opts.Add(HostIndex(El()) >= 0 ? new KeyValuePair<string, string>("키에서 떼기", "detach") : new KeyValuePair<string, string>("키에 붙이기", "attach"));
                     if (el.Kind == 2 && TextStyle(El()) != null) opts.Add(new KeyValuePair<string, string>("글자 분리", "textpick"));
                     opts.Add(new KeyValuePair<string, string>("복제", "dup"));
                     opts.Add(new KeyValuePair<string, string>(el.Kind == 1 ? "칸 삭제" : el.Kind == 3 ? (CamRef.IsVideo(El()) ? "영상 삭제" : "캠 삭제") : el.Kind == 4 ? "그래프 삭제" : el.Kind == 5 ? "노브 삭제" : el.Kind == 6 ? "커서 트래커 삭제" : TextStyle(El()) != null ? "삭제" : "스프라이트 삭제", "del"));
@@ -93,6 +96,9 @@ namespace DMNoteKeyViewer
                 case "addcam": AddCam(rx, ry); break;
                 case "addvideo": AddVideo(rx, ry); break;
                 case "tokey": SpriteToKey(El()); break;
+                case "attach": AttachPicked(); break;
+                case "detach": DetachPicked(); break;
+                case "deco": propTab = 3; panelOpen = true; layerPage = false; panelScroll = 0; break;
                 case "drawidle": OpenKeyPaint(El(), false); break;
                 case "drawactive": OpenKeyPaint(El(), true); break;
                 case "textpick": StartTextPick(El()); break;
@@ -183,6 +189,7 @@ namespace DMNoteKeyViewer
                 while (keys.Count < pos.Count) keys.Add("");
                 keys.Add(""); // 같은 키가 두 칸에 묶이지 않게 매핑은 비워요
                 pos.Add(copy);
+                CopyAttached(el, copy, 10);
                 SelectSingle(0, pos.Count - 1);
                 Toast("복제했어요. 키 매핑을 정해 주세요");
             }

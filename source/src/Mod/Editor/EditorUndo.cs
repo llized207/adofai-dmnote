@@ -100,6 +100,7 @@ namespace DMNoteKeyViewer
             fontPage = false;
             selKind = -1;
             sel.Clear();
+            SnapHosts();
             FontLib.Invalidate();
             ov.HasUnsavedEdits = true;
             ov.EditRebake();

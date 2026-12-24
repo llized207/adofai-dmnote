@@ -128,7 +128,7 @@ namespace DMNoteKeyViewer
         void MoveToEdge(bool top)
         {
             var picked = new HashSet<Dictionary<string, object>>();
-            foreach (var e in Selected()) { var el = ElAt(e); if (el != null) picked.Add(el); }
+            foreach (var e in WithAttached(new List<int>(Selected()))) { var el = ElAt(e); if (el != null) picked.Add(el); }
             if (picked.Count == 0) return;
             var list = Layers(); // 위 = 앞
             var mine = list.FindAll(x => picked.Contains(x.El));
@@ -557,7 +557,7 @@ namespace DMNoteKeyViewer
                 AddSpriteWith(reference, iw, ih, cx, cy, 100, iw > 0 ? Mathf.Round(100f * ih / iw) : 100, "스프라이트를 추가했어요"));
         }
 
-        void AddSpriteWith(string reference, int iw, int ih, float cx, float cy, float w, float h, string msg, Dictionary<string, object> paintLayers = null)
+        void AddSpriteWith(string reference, int iw, int ih, float cx, float cy, float w, float h, string msg, Dictionary<string, object> paintLayers = null, Dictionary<string, object> host = null, bool turn = true)
         {
                 var list = EnsureArr("spritePositions");
                 float maxZ = 0;
@@ -576,6 +576,7 @@ namespace DMNoteKeyViewer
                     { "transitionEasing", "cubic-bezier(0.4, 0, 0.2, 1)" },
                 });
                 if (paintLayers != null) ((Dictionary<string, object>)list[list.Count - 1])["paintLayers"] = paintLayers;
+                if (host != null) Attach((Dictionary<string, object>)list[list.Count - 1], host, turn);
                 SelectSingle(2, list.Count - 1);
                 panelOpen = true; layerPage = false;
                 Changed(false);
