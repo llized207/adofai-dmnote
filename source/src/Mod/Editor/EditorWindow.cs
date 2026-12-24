@@ -117,6 +117,7 @@ namespace DMNoteKeyViewer
         {
             if (cpPicking) { ScreenPicker.Cancel(); cpPicking = false; }
             ClosePaint();
+            Leave3D();
             CancelCapture();
             CancelEdit();
             pop = Pop.None;
@@ -192,8 +193,7 @@ namespace DMNoteKeyViewer
             PreEdit(e);
             Ui.Blocked = false;
             ShrinkChipInput(e);
-            GradOverlayInput(e);
-            ShadowOverlayInput(e);
+            if (!On3D) { GradOverlayInput(e); ShadowOverlayInput(e); }
             bool clickish = e.type == EventType.MouseDown || e.type == EventType.ScrollWheel;
             bool forPop = false;
             if (pop != Pop.None && clickish)
@@ -216,10 +216,15 @@ namespace DMNoteKeyViewer
             Ui.Fill(new Rect(0, 0, Screen.width, Screen.height), new Color(0, 0, 0, 0.55f));
             Ui.Box(Ui.R(0, 0, WW, WH), Ui.CanvasBg, 10, Ui.Hex("#2a2a2c"), 1);
 
-            DrawCanvas(e);
-            DrawGradOverlay();
-            DrawShadowOverlay();
-            DrawTextPick(e);
+            if (On3D) DrawCanvas3D(e);
+            else
+            {
+                DrawCanvas(e);
+                DrawGradOverlay();
+                DrawShadowOverlay();
+                DrawTextPick(e);
+            }
+            Draw3DButton();
             DrawMinimap(e);
             if ((selKind >= 0 || layerPage) && panelOpen) DrawPanel(e);
             else
@@ -275,6 +280,7 @@ namespace DMNoteKeyViewer
                 else if (sub != SubPop.None) CloseSub();
                 else if (fontPage) fontPage = false;
                 else if (selKind >= 0) selKind = -1;
+                else if (view3d) Toggle3D();
                 else RequestClose(true);
                 e.Use();
                 return;
@@ -362,7 +368,7 @@ namespace DMNoteKeyViewer
             if ((selKind >= 0 || layerPage) && panelOpen && Ui.R(PanelX, TitleH, PanelW, BarY - TitleH).Contains(m)) return true;
             if (Ui.R(0, BarY, WW, WH - BarY).Contains(m)) return true;
             if (settings.ShowMinimap && Ui.R(12, 318 + DY, 119, 102).Contains(m)) return true;
-            if (Ui.R(866 + DX, 34, 34, 34).Contains(m)) return true;
+            if (Ui.R(866 + DX, 34, 34, 34).Contains(m) || Btn3D.Contains(m)) return true;
             return false;
         }
 
@@ -579,17 +585,10 @@ namespace DMNoteKeyViewer
                 for (float gy = gy0; (gy - viewY) * Zz < clip.height; gy += step)
                     Ui.Fill(new Rect(0, (gy - viewY) * Zz, clip.width, 1), Ui.Grid);
 
-                bool notes = sc.NotesEnabled;
-                sc.NotesEnabled = false;  // 편집 캔버스에서는 노트를 안 그려요 (게임 화면에는 그대로)
-                // '눌림 상태'를 고치는 중이면 고른 키를 눌린 모습으로
-                previewDown.Clear();
-                if (activeState && panelOpen && selKind == 0) foreach (var se in Selected()) if (KindOf(se) == 0) previewDown.Add(IndexOf(se));
-                sc.PreviewPressed = previewDown.Count > 0 ? previewDown : null;
-                sc.PreviewAnimKeys = pressPlayKeys; sc.PreviewAnimAt = pressPlayAt;
-                sc.PressVisible = false;  // 키를 눌러도 눌림 모션 없음 (DM Note 편집 화면과 같음)
+                bool notes = EditLook(sc);
                 renderer.ScreenOffset = clip.position; renderer.ScreenClip = clip;
                 try { renderer.Draw(sc, InputHook.Now, (sc.Layout.OffsetX - viewX) * Zz, (sc.Layout.OffsetY - viewY) * Zz, Zz, 1f); }
-                finally { sc.NotesEnabled = notes; sc.PressVisible = true; sc.PreviewPressed = null; }
+                finally { GameLook(sc, notes); }
                 if (Multi) DrawGroupSelection();
                 else DrawSelection();
                 DrawGuides();
@@ -598,6 +597,22 @@ namespace DMNoteKeyViewer
             }
             GUI.EndClip();
         }
+
+        /// <summary>장면을 편집 화면 모습으로 (노트 없이, 눌림 모션 없이). 끝나면 GameLook.</summary>
+        bool EditLook(Scene sc)
+        {
+            bool notes = sc.NotesEnabled;
+            sc.NotesEnabled = false;  // 편집 캔버스에서는 노트를 안 그려요 (게임 화면에는 그대로)
+            // '눌림 상태'를 고치는 중이면 고른 키를 눌린 모습으로
+            previewDown.Clear();
+            if (activeState && panelOpen && selKind == 0) foreach (var se in Selected()) if (KindOf(se) == 0) previewDown.Add(IndexOf(se));
+            sc.PreviewPressed = previewDown.Count > 0 ? previewDown : null;
+            sc.PreviewAnimKeys = pressPlayKeys; sc.PreviewAnimAt = pressPlayAt;
+            sc.PressVisible = false;  // 키를 눌러도 눌림 모션 없음 (DM Note 편집 화면과 같음)
+            return notes;
+        }
+
+        static void GameLook(Scene sc, bool notes) { sc.NotesEnabled = notes; sc.PressVisible = true; sc.PreviewPressed = null; }
 
         void ResizePreview(Vector2 m)
         {

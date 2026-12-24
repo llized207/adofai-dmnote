@@ -22,6 +22,7 @@ namespace DMNoteKeyViewer
             public Vector2 ScaleCenter; public float Scale = 1f; // 튀는 효과 배율
             public Vector2 Offset; public Rect Clip;          // 화면으로 옮기기, 자르기
             public DMNoteKeyViewer.Core.Gradient Grad; public Rect Box; public float Opacity = 1f;
+            public Color Tint = Color.white; // 그라데이션이 없을 때 색
         }
 
         static Vector2 Xf(Ctx c, Vector2 p)
@@ -34,7 +35,7 @@ namespace DMNoteKeyViewer
 
         static Color At(Ctx c, Vector2 p)
         {
-            if (c.Grad == null) return new Color(1, 1, 1, c.Opacity);
+            if (c.Grad == null) return new Color(c.Tint.r, c.Tint.g, c.Tint.b, c.Tint.a * c.Opacity);
             var b = c.Box;
             var g = c.Grad.At(Mathf.Clamp(p.x - b.x, 0, b.width), Mathf.Clamp(p.y - b.y, 0, b.height), b.width, b.height);
             if (g.A <= 0.0001f) return new Color(0, 0, 0, 0);

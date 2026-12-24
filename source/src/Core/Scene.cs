@@ -1007,8 +1007,7 @@ namespace DMNoteKeyViewer.Core
         void ApplyOff(Elem el, int before, List<DrawCmd> cmds)
         {
             if (OffKind < 0 && OffMany == null) return;
-            int kind = el.Cam != null ? 3 : el.Sprite != null ? 2 : el.Key.ElemKind != 0 ? el.Key.ElemKind : (el.Key.IsStat ? 1 : 0);
-            int idx = el.Cam != null ? el.Cam.Order : el.Sprite != null ? el.Sprite.Rt.Def.Order : el.Key.Key.Index;
+            int kind, idx; IdOf(el, out kind, out idx);
             if (!((kind == OffKind && idx == OffIndex) || (OffMany != null && OffMany.Contains(kind * 1000000 + idx))))
             {
                 // 키를 끌면 붙은 것도 같이
@@ -1353,15 +1352,28 @@ namespace DMNoteKeyViewer.Core
             return new DrawCmd { Kind = CmdKind.Texture, Tex = tex, X = x, Y = y, W = w, H = h, U = 0, V = 0, UW = 1, VH = 1, Tint = tint, Rotation = rot, PivotX = px, PivotY = py };
         }
 
+        /// <summary>요소 하나의 그리기 명령이 어디부터 어디까지인지 (편집 창 3D 보기). Kind -1 = 배경색.</summary>
+        public struct CmdSpan { public int Kind, Index, Start, End; }
+        /// <summary>목록을 넣어 두면 BuildCommands가 채워요.</summary>
+        public List<CmdSpan> Spans;
+
+        static void IdOf(Elem el, out int kind, out int idx)
+        {
+            kind = el.Cam != null ? 3 : el.Sprite != null ? 2 : el.Key.ElemKind != 0 ? el.Key.ElemKind : (el.Key.IsStat ? 1 : 0);
+            idx = el.Cam != null ? el.Cam.Order : el.Sprite != null ? el.Sprite.Rt.Def.Order : el.Key.Key.Index;
+        }
+
         public void BuildCommands(double now, List<DrawCmd> cmds)
         {
             cmds.Clear();
+            if (Spans != null) Spans.Clear();
             Stats.Tick(now);
             graphNow = now;
             for (int gi = 0; gi < graphVis.Count; gi++) { var g = graphVis[gi].Graph; g.Tick(now, Stats.Value(g.StatType)); }
             // 0. 배경색 (요소들이 차지하는 상자)
             if (BackgroundEnabled && Preset.Background.HasValue)
                 cmds.Add(Tex(whiteTex, 0, 0, Layout.Width, Layout.Height, Preset.Background.Value, 0, 0, 0));
+            if (Spans != null && cmds.Count > 0) Spans.Add(new CmdSpan { Kind = -1, Start = 0, End = cmds.Count });
             // 1. 노트 트랙: 기본은 모든 요소보다 아래.
             //    다만 노트가 나오는 키보다 아래(zIndex)에 있는 스프라이트는 노트에 가려지게,
             //    그 키 아래쪽 마지막 스프라이트 바로 위에 그 키의 노트를 그려요.
@@ -1372,6 +1384,7 @@ namespace DMNoteKeyViewer.Core
             for (int ei = 0; ei < elems.Count; ei++)
             {
                 var el = elems[ei];
+                int first = cmds.Count;
                 // 그룹: 맨 아래 요소 차례에 그룹 그림자를 먼저 다 그려요 (요소 사이엔 그림자가 안 보이게)
                 if (el.Group != null && groupShadowDone.Add(el.Group))
                 {
@@ -1388,6 +1401,7 @@ namespace DMNoteKeyViewer.Core
                 BuildElement(el, now, cmds);
                 PressScale(el, now, before, cmds);
                 ApplyOff(el, before, cmds);
+                if (Spans != null) { int sk, si; IdOf(el, out sk, out si); Spans.Add(new CmdSpan { Kind = sk, Index = si, Start = first, End = cmds.Count }); }
                 if (NotesEnabled && el.Sprite != null) DrawNoteGroup(ei, now, speed, cmds);
             }
         }

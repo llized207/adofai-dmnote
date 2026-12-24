@@ -360,6 +360,81 @@ namespace DMNoteKeyViewer
             return true;
         }
 
+        /// <summary>3D 보기의 층 하나: 어느 요소를 어떻게 비틀어 그릴지 (변환은 키뷰어 배치 좌표 × s → 화면).</summary>
+        public sealed class Pose { public int Kind, Index; public Plane2 Map; public float Level, To, Shift; }
+
+        readonly List<Scene.CmdSpan> spans = new List<Scene.CmdSpan>();
+        readonly GradText.Ctx osCtx = new GradText.Ctx();
+
+        /// <summary>
+        /// 층마다 따로 비틀어서 그려요 (편집 창 3D 보기, Repaint 때만). poses 순서대로 = 뒤에서 앞으로.
+        /// after: 층 하나를 그린 뒤에 (테두리 등). GL을 못 쓰면 false.
+        /// </summary>
+        public bool DrawLayers(Scene scene, double now, float s, List<Pose> poses, Rect clip, Action before, Action<Pose> after)
+        {
+            EnsureStyle();
+            if (Math.Abs(measureScale - s) > 1e-4f || fontVersion != FontLib.Version) { measureCache.Clear(); measureScale = s; fontVersion = FontLib.Version; }
+            if (measureFn == null) measureFn = Measure;
+            scene.Measure = measureFn;
+            scene.Spans = spans;
+            try { scene.BuildCommands(now, cmds); } finally { scene.Spans = null; }
+            if (!GlBatch.Begin()) return false;
+            var off0 = ScreenOffset; var clip0 = ScreenClip;
+            ScreenOffset = Vector2.zero; ScreenClip = new Rect(-1e6f, -1e6f, 2e6f, 2e6f); // 자르기는 비튼 뒤에
+            try
+            {
+                if (before != null) before();
+                foreach (var p in poses)
+                {
+                    foreach (var sp in spans)
+                    {
+                        if (sp.Kind != p.Kind || sp.Index != p.Index) continue;
+                        GlBatch.SetMap(p.Map, clip);
+                        for (int i = sp.Start; i < sp.End; i++)
+                        {
+                            var c = cmds[i];
+                            if (c.Tex is CamRef && TexOf(c.Tex) == null)
+                            {
+                                // 캠이 없거나 켜지는 중: 자리 표시
+                                var cp = c.Extra as Scene.CamPart;
+                                if (cp != null && cp.Part == 1) continue;
+                                float rd = c.Rotation * Mathf.Deg2Rad;
+                                GlRect(Texture2D.whiteTexture, new Rect(c.X * s, c.Y * s, c.W * s, c.H * s), new Rect(0, 0, 1, 1), new Color(0.16f, 0.16f, 0.18f, 0.9f), c.Rotation != 0,
+                                    new Vector2(c.PivotX * s, c.PivotY * s), Mathf.Cos(rd), Mathf.Sin(rd), 1f, Vector2.zero);
+                            }
+                            else if (!GlDraw(ref c, 0, 0, s, 1f)) OsText(ref c, s);
+                        }
+                        break;
+                    }
+                    GlBatch.ClearMap();
+                    if (after != null) after(p);
+                }
+            }
+            finally { GlBatch.ClearMap(); GlBatch.End(); ScreenOffset = off0; ScreenClip = clip0; }
+            return true;
+        }
+
+        /// <summary>OS 글꼴 글자를 GL로 (보통은 IMGUI로 그리지만 비틀 때는 못 써서). 글꼴은 GlDraw가 이미 맞춰 뒀어요.</summary>
+        void OsText(ref DrawCmd c, float s)
+        {
+            var x = osCtx;
+            var rect = new Rect(c.X * s, c.Y * s, c.W * s, c.H * s);
+            float rad = c.Rotation * Mathf.Deg2Rad;
+            x.Cos = Mathf.Cos(rad); x.Sin = Mathf.Sin(rad);
+            x.Pivot = new Vector2(c.PivotX * s, c.PivotY * s);
+            x.Scale = c.TextScale > 0 ? c.TextScale : 1f; x.ScaleCenter = rect.center;
+            x.Offset = Vector2.zero; x.Clip = ScreenClip;
+            var f = textStyle.font ?? GUI.skin.font;
+            if (c.Shadow != null)
+            {
+                var sh = c.Shadow;
+                x.Grad = null; x.Tint = new Color(sh.Color.R, sh.Color.G, sh.Color.B, sh.Color.A * (sh.Blur > 1 ? 0.5f : 1f));
+                GradText.DrawOs(x, f, c.Text, textStyle.fontSize, textStyle.fontStyle, new Rect(rect.x + sh.OffsetX * s, rect.y + sh.OffsetY * s, rect.width, rect.height));
+            }
+            x.Grad = c.TextGrad; x.Tint = new Color(c.Tint.R, c.Tint.G, c.Tint.B, c.Tint.A);
+            GradText.DrawOs(x, f, c.Text, textStyle.fontSize, textStyle.fontStyle, rect);
+        }
+
         /// <summary>Repaint 때만 부르세요.</summary>
         public void Draw(Scene scene, double now, float baseX, float baseY, float s, float opacity)
         {

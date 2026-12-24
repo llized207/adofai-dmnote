@@ -320,7 +320,6 @@ Presets 폴더에 .json 파일이 없어요. [파일 선택]으로 골라도 돼
 편집 단축키	Editor hotkey	编辑快捷键	エディターのショートカット
 바꿀 키를 누르세요 (Ctrl·Shift·Alt 같이 가능, Esc = 취소)	Press the new key (Ctrl/Shift/Alt allowed, Esc = cancel)	请按新的按键（可配合 Ctrl·Shift·Alt，Esc = 取消）	変更するキーを押してください（Ctrl・Shift・Altも可、Esc = キャンセル）
 누르고 원하는 키를 누르면 바뀌어요.	Click it, then press the key you want.	点击后按下想要的按键即可更改。	クリックして好きなキーを押すと変更されます。
-키를 누르세요…	Press a key…	请按键…	キーを押してください…
 보여줄 때	When to show	显示时机	表示するタイミング
 레벨을 플레이하는 동안에만 보여요. 에디터에서는 플레이 모드일 때만.	Shown only while playing a level. In the editor, only in play mode.	仅在游玩关卡时显示。在编辑器中仅在游玩模式下显示。	レベルをプレイ中のみ表示します。エディターではプレイモードのときだけ。
 메뉴·에디터를 포함해 항상 보여요.	Always shown, including menus and the editor.	始终显示，包括菜单和编辑器。	メニューやエディターを含め常に表示します。
@@ -377,7 +376,6 @@ Presets 폴더에 .json 파일이 없어요. [파일 선택]으로 골라도 돼
 폴링 (훅 실패)	Polling (hook failed)	轮询（钩子失败）	ポーリング（フック失敗）
 키보드 훅 + 마우스 폴링	Keyboard hook + mouse polling	键盘钩子 + 鼠标轮询	キーボードフック + マウスポーリング
 게임 상태를 못 읽어서 항상 표시해요 (scrController {0})	Couldn't read the game state, so it's always shown (scrController {0})	无法读取游戏状态，因此始终显示 (scrController {0})	ゲーム状態を読み取れないため常に表示します (scrController {0})
-없음	None	无	なし
 멤버 못 찾음	member not found	找不到成员	メンバーが見つかりません
 연결된 캠이 없어요	No cam connected	没有已连接的摄像头	接続されたカメラがありません
 캠 없음	No cam	无摄像头	カメラなし
@@ -466,7 +464,6 @@ HID 장치 (얼불춤에선 못 읽어요)	HID device (not readable in ADOFAI)	H
 그룹으로 묶기	Group	编组	グループ化
 그룹 풀기	Ungroup	取消编组	グループ解除
 그룹 전체 선택	Select whole group	选择整个分组	グループ全体を選択
-이름 바꾸기	Rename	重命名	名前を変更
 그룹을 풀었어요	Ungrouped	已取消编组	グループを解除しました
 {0}(으)로 묶었어요	Grouped as {0}	已编组为 {0}	{0} にまとめました
 두 개 이상 골라 주세요	Select two or more	请选择两个以上	2つ以上選んでください
@@ -756,3 +753,10 @@ Ctrl+클릭: 모서리 고르기	Ctrl+click: pick corners	Ctrl+点击：选择�
 누를 때만	While pressed	仅按下时	押した時だけ
 안 누를 때만	While released	仅松开时	離した時だけ
 떼기	Detach	分离	外す
+3D 보기	3D view	3D 视图	3D表示
+3D 끄기	Exit 3D	退出 3D	3D終了
+끌기: 돌리기 · 클릭: 고르기 · 휠: 확대 · 휠 누르고 끌기: 옮기기 · Shift+휠: 층 간격	Drag: rotate · Click: select · Wheel: zoom · Middle-drag: pan · Shift+wheel: layer gap	拖动：旋转 · 点击：选择 · 滚轮：缩放 · 按住滚轮拖动：平移 · Shift+滚轮：层间距	ドラッグ: 回転 · クリック: 選択 · ホイール: 拡大 · ホイール押しドラッグ: 移動 · Shift+ホイール: 層の間隔
+이 컴퓨터에서는 3D 보기를 쓸 수 없어요	3D view isn't available on this computer	此电脑无法使用 3D 视图	このPCでは3D表示を使えません
+{0}층 / {1}	Layer {0} / {1}	第 {0} 层 / {1}	{0}層 / {1}
+위로	Up	上移	上へ
+아래로	Down	下移	下へ
