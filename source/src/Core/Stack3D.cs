@@ -20,13 +20,13 @@ namespace DMNoteKeyViewer.Core
         }
     }
 
-    /// <summary>방향 (단위 사원수). 화면 기준 축으로 이어서 돌려도 걸리거나 뒤집히는 각도가 없어요.</summary>
+    /// <summary>방향 (단위 사원수).</summary>
     public struct Spin
     {
         public double W, X, Y, Z;
         public static readonly Spin None = new Spin { W = 1 };
 
-        /// <summary>좌우로 yaw도, 그다음 위아래로 pitch도.</summary>
+        /// <summary>좌우로 yaw도 (키뷰어의 세로축), 그다음 위아래로 pitch도 (화면의 가로축). 이렇게만 돌리면 세로선이 화면에서 늘 똑바로 서 있어요.</summary>
         public static Spin Of(float yaw, float pitch)
         {
             double a = yaw * Math.PI / 360, b = pitch * Math.PI / 360;
@@ -46,16 +46,6 @@ namespace DMNoteKeyViewer.Core
         {
             double n = Math.Sqrt(W * W + X * X + Y * Y + Z * Z);
             return n < 1e-9 ? None : new Spin { W = W / n, X = X / n, Y = Y / n, Z = Z / n };
-        }
-
-        /// <summary>a에서 b로 t만큼 (짧은 쪽으로).</summary>
-        public static Spin Between(Spin a, Spin b, double t)
-        {
-            double dot = a.W * b.W + a.X * b.X + a.Y * b.Y + a.Z * b.Z, s = dot < 0 ? -1 : 1, u = 1 - t, v = t;
-            dot = Math.Min(1, Math.Abs(dot));
-            if (dot < 0.9995) { double h = Math.Acos(dot), q = Math.Sin(h); u = Math.Sin(u * h) / q; v = Math.Sin(v * h) / q; }
-            v *= s;
-            return new Spin { W = a.W * u + b.W * v, X = a.X * u + b.X * v, Y = a.Y * u + b.Y * v, Z = a.Z * u + b.Z * v }.Unit();
         }
     }
 

@@ -17,8 +17,9 @@ namespace DMNoteKeyViewer
         sealed class Lift { public float From, To, Side, Amp, Sec; public double At; public int Stamp; public SceneRenderer.Pose Pose; public ElemInfo Info; public bool Has; public string Name; }
 
         bool view3d; float v3t;                  // 켰는지, 펼쳐진 정도 0~1
-        static readonly Spin Dir0 = Spin.Of(35, 25);
-        Spin dir3 = Dir0, turn3; double turnAt3 = -10; // 보는 방향, 처음 각도로 돌아가는 중이면 그 시작
+        const float Yaw0 = 35, Pitch0 = 25;
+        float yaw3 = Yaw0, pitch3 = Pitch0;      // 보는 각도: 좌우는 끝없이, 위아래는 바로 위·바로 아래까지 (옆으로는 안 기울어요)
+        float yawFrom3, pitchFrom3; double turnAt3 = -10; // 처음 각도로 돌아가는 중이면 그 시작
         float gap3 = 1;                          // 층 간격 배율
         double empty3 = -10;                     // 빈 곳을 마지막으로 누른 때 (두 번 누르기)
         bool panel3;                             // 켜기 전에 패널이 열려 있었는지
@@ -53,7 +54,7 @@ namespace DMNoteKeyViewer
             if (Multi) SelectSingle(selKind, selIndex); // 3D에서는 하나씩
             panel3 = panelOpen; panelOpen = false;      // 층이 잘 보이게 패널은 접어 둬요 (오른쪽 위 단추로 열 수 있어요)
             view3d = true; hover3 = -1; lifts.Clear();
-            dir3 = Dir0; turnAt3 = -10;
+            yaw3 = Yaw0; pitch3 = Pitch0; turnAt3 = -10;
         }
 
         void Leave3D() { if (view3d) panelOpen = panel3; view3d = false; v3t = 0; drag3 = 0; order3On = false; lifts.Clear(); }
@@ -74,9 +75,13 @@ namespace DMNoteKeyViewer
 
             float open = v3t * v3t * (3 - 2 * v3t);
             float back = Mathf.Clamp01((float)((now - turnAt3) / 0.4));
-            if (back < 1) dir3 = Spin.Between(turn3, Dir0, back * back * (3 - 2 * back));
-            else if (turnAt3 > 0) { dir3 = Dir0; turnAt3 = -10; }
-            stack.Dir = Spin.Between(Spin.None, dir3, open);
+            if (turnAt3 > 0)
+            {
+                float t = back * back * (3 - 2 * back);
+                yaw3 = Mathf.Lerp(yawFrom3, Yaw0, t); pitch3 = Mathf.Lerp(pitchFrom3, Pitch0, t);
+                if (back >= 1) turnAt3 = -10;
+            }
+            stack.Dir = Spin.Of(yaw3 * open, pitch3 * open);
             stack.Cx = (minX + maxX) / 2; stack.Cy = (minY + maxY) / 2; stack.Zoom = Z;
             stack.Sx = canvasRect.x + (stack.Cx - viewX) * Z; stack.Sy = canvasRect.y + (stack.Cy - viewY) * Z;
 
@@ -184,7 +189,12 @@ namespace DMNoteKeyViewer
                 var d = m - last3;
                 if (moved3)
                 {
-                    if (drag3 == 1) { dir3 = Spin.Of(d.x * 0.45f / K, -d.y * 0.45f / K) * dir3; turnAt3 = -10; }
+                    if (drag3 == 1) 
+                    {
+                        yaw3 = Mathf.Repeat(yaw3 + d.x * 0.45f / K + 180, 360) - 180; // -180~180 (되돌아갈 때 짧은 쪽으로)
+                        pitch3 = Mathf.Clamp(pitch3 - d.y * 0.45f / K, -90, 90);
+                        turnAt3 = -10;
+                    }
                     else { viewX -= d.x / Z; viewY -= d.y / Z; }
                     last3 = m;
                 }
@@ -199,7 +209,7 @@ namespace DMNoteKeyViewer
                     {
                         selKind = -1; sel.Clear();
                         // 빈 곳을 두 번 누르면 처음 각도로
-                        if (InputHook.Now - empty3 < 0.35) { turn3 = dir3; turnAt3 = InputHook.Now; empty3 = -10; }
+                        if (InputHook.Now - empty3 < 0.35) { yawFrom3 = yaw3 < Yaw0 - 180 ? yaw3 + 360 : yaw3; pitchFrom3 = pitch3; turnAt3 = InputHook.Now; empty3 = -10; }
                         else empty3 = InputHook.Now;
                     }
                     panelOpen = open;
