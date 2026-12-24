@@ -9,7 +9,7 @@ namespace DMNoteKeyViewer
 {
     /// <summary>
     /// 3D 보기 (편집 창에서만): 요소들을 겹침 순서대로 층층이 띄우고 돌려 봐요.
-    /// 끌면 돌아가고, 요소를 누르면 옆에 [맨 위로·위로·아래로·맨 아래로]가 떠요. 게임 화면은 그대로예요.
+    /// 끌면 돌아가고, 요소를 누르면 왼쪽에 [맨 위로·위로·아래로·맨 아래로]가 떠요. 게임 화면은 그대로예요.
     /// </summary>
     public sealed partial class EditorWindow
     {
@@ -240,7 +240,7 @@ namespace DMNoteKeyViewer
 
             Lift f;
             if (hover3 >= 0 && lifts.TryGetValue(hover3, out f)) Tag3D(m, f);
-            DrawOrder3D(clip);
+            DrawOrder3D();
         }
 
         /// <summary>맨 아래 층 밑의 바닥 격자.</summary>
@@ -291,30 +291,20 @@ namespace DMNoteKeyViewer
             return f.Mates > 1 ? Order3Split : Order3;
         }
 
-        Rect OrderBtn(int i) { return new Rect(order3.x + 5 * K, order3.y + (30 + i * 27) * K, order3.width - 10 * K, 24 * K); }
+        Rect OrderBtn(int i) { return new Rect(order3.x + 5 * K, order3.y + (46 + i * 27) * K, order3.width - 10 * K, 24 * K); }
 
-        void DrawOrder3D(Rect clip)
+        void DrawOrder3D()
         {
             Lift f = null;
-            order3On = view3d && v3t > 0.6f && selKind >= 0 && lifts.TryGetValue(Enc(selKind, selIndex), out f) && Corners(f);
+            order3On = view3d && v3t > 0.6f && selKind >= 0 && lifts.TryGetValue(Enc(selKind, selIndex), out f);
             if (!order3On) return;
-            var ops = Order3Now(f); float h = (35 + 27 * ops.Length / 2) * K;
-            // 단추를 누르는 동안은 요소가 움직여도 단추는 그 자리에 (잇달아 누를 수 있게)
-            if (!order3.Contains(Event.current.mousePosition) || order3.width <= 0 || order3Of != Enc(selKind, selIndex))
-            {
-                order3Of = Enc(selKind, selIndex);
-                float x0 = float.MaxValue, x1 = float.MinValue, y0 = float.MaxValue, y1 = float.MinValue;
-                foreach (var c in corner3) { x0 = Mathf.Min(x0, c.x); x1 = Mathf.Max(x1, c.x); y0 = Mathf.Min(y0, c.y); y1 = Mathf.Max(y1, c.y); }
-                float w = 104 * K, right = panelOpen ? Ui.R(PanelX, 0, 0, 0).x : clip.xMax;
-                float x = x1 + 10 * K;
-                if (x + w > right - 6 * K) x = x0 - 10 * K - w; // 오른쪽이 좁으면 왼쪽에
-                x = Mathf.Clamp(x, clip.x + 6 * K, Mathf.Max(clip.x + 6 * K, right - w - 6 * K));
-                float y = Mathf.Clamp((y0 + y1) / 2 - h / 2, clip.y + 40 * K, Mathf.Max(clip.y + 40 * K, clip.yMax - h - 8 * K));
-                order3 = new Rect(x, y, w, h);
-            }
-            order3.height = h;
+            var ops = Order3Now(f); float h = (51 + 27 * ops.Length / 2) * K;
+            // 늘 왼쪽 위, [3D 끄기] 아래 (창이 아주 낮아서 미니맵과 겹치면 그 옆)
+            bool low = settings.ShowMinimap && TitleH + 41 + h / K > 314 + DY;
+            order3 = Ui.R(low ? 138 : 12, TitleH + 41, 112, h / K);
             Ui.Box(order3, Ui.Popup, 8, Ui.PopupBorder, 1);
-            Ui.Text(new Rect(order3.x, order3.y + 4 * K, order3.width, 22 * K), Place3D(f), 11, Ui.Dim, TextAnchor.MiddleCenter);
+            Ui.Text(new Rect(order3.x + 8 * K, order3.y + 5 * K, order3.width - 16 * K, 20 * K), Multi ? Loc.F("{0}개", sel.Count) : f.Name, 12, Ui.Value, TextAnchor.MiddleCenter, true);
+            Ui.Text(new Rect(order3.x, order3.y + 23 * K, order3.width, 18 * K), Place3D(f), 11, Ui.Dim, TextAnchor.MiddleCenter);
             for (int i = 0; i * 2 < ops.Length; i++)
             {
                 var r = OrderBtn(i); bool can = CanOrder(f, ops[i * 2 + 1]);
@@ -322,8 +312,6 @@ namespace DMNoteKeyViewer
                 Ui.Text(r, ops[i * 2], 12, can ? Ui.Value : Ui.Hex("#5a5a5e"), TextAnchor.MiddleCenter);
             }
         }
-
-        int order3Of = -1;
 
         bool CanOrder(Lift f, string op) { return op == "merge" || op == "split" || (op == "top" || op == "up" ? f.To < count3 - 1 : f.To > 0); }
 
