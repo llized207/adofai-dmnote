@@ -22,7 +22,7 @@ namespace DMNoteKeyViewer
         Dictionary<string, object> paintHost; float paintNewS = PaintNewScale; // 새 그림을 붙일 키 (뒤에 비쳐 보여요), 작업 px당 키뷰어 px
         const float PaintNewScale = 0.5f;   // 새 그림: 캔버스 2px = 키뷰어 1px (또렷하게)
 
-        enum PT { Pen, Eraser, Restore, Cut, Pick, Move, Blur, Mosaic, Shape, Text, Pixel, Nukki, Fill, Select }
+        enum PT { Pen, Eraser, Restore, Cut, Pick, Move, Blur, Mosaic, Shape, Text, Pixel, Nukki, Fill, Select, Back }
         PT ptool = PT.Pen;
         // 도구 설정은 다음에 열 때도 그대로
         static float penSize = 12, eraseSize = 40, penHard = 1, eraseHard = 0.8f, penOpacity = 1;
@@ -237,7 +237,7 @@ namespace DMNoteKeyViewer
         void ClosePaint()
         {
             if (paintPicking) StopPaintPicker();
-            ClearSel(); StopNukki(); nukLast = null; nukNet = null; nukAi = null; nukAiOf = null; nukPts = null;
+            SaveBack(); ClearSel(); DropBack(); StopNukki(); nukLast = null; nukNet = null; nukAi = null; nukAiOf = null; nukPts = null;
             paint = null; paintEl = null; paintHost = null; paintNewS = PaintNewScale; cutPts = null; pDrag = 0; pAsk = false;
             if (paintTex != null) { Destroy(paintTex); paintTex = null; }
         }
@@ -378,15 +378,15 @@ namespace DMNoteKeyViewer
 
             // 왼쪽: 도구
             float ty = 54;
-            ptStep = Mathf.Min(38, (WH - 58) / (paint.Cur.Doc.HasOriginal ? 15 : 14)); // 창이 낮으면 촘촘하게
+            ptStep = Mathf.Min(38, (WH - 58) / (paint.Cur.Doc.HasOriginal ? 16 : 15)); // 창이 낮으면 촘촘하게
             PTool(ref ty, PT.Pen, "펜"); PTool(ref ty, PT.Fill, "페인트"); PTool(ref ty, PT.Pixel, "픽셀"); PTool(ref ty, PT.Eraser, "지우개");
             if (paint.Cur.Doc.HasOriginal) PTool(ref ty, PT.Restore, "되살리기");
             PTool(ref ty, PT.Shape, "도형"); PTool(ref ty, PT.Text, "텍스트"); PTool(ref ty, PT.Blur, "흐림"); PTool(ref ty, PT.Mosaic, "모자이크");
-            PTool(ref ty, PT.Nukki, "누끼"); PTool(ref ty, PT.Cut, "자르기"); PTool(ref ty, PT.Select, "선택"); PTool(ref ty, PT.Move, "옮기기"); PTool(ref ty, PT.Pick, "스포이트");
+            PTool(ref ty, PT.Nukki, "누끼"); PTool(ref ty, PT.Cut, "자르기"); PTool(ref ty, PT.Select, "선택"); PTool(ref ty, PT.Move, "옮기기"); PTool(ref ty, PT.Pick, "스포이트"); PTool(ref ty, PT.Back, "배경");
 
             // 아래: 도움말
             string tip = ptool == PT.Cut ? (cutPts == null ? (cutShape == "lasso" ? "원하는 모양을 따라 그려 주세요" : "끌어서 모양을 그려 주세요 (Shift: 가로세로 같게)") : "안쪽을 끌면 옮겨져요. 오른쪽에서 남길지 지울지 골라 주세요")
-                : ptool == PT.Nukki ? NukkiTip() : ptool == PT.Select ? SelTip() : ptool == PT.Fill ? "누른 곳과 이어진 같은 색이 한 번에 채워져요 · Alt+클릭: 색 뽑기 · 휠: 확대" : ptool == PT.Pixel ? "누르거나 끌면 칸에 맞춰 찍혀요 · Alt+클릭: 색 뽑기 · [ ]: 칸 크기 · 휠: 확대" : ptool == PT.Move ? "끌면 고른 레이어가 옮겨져요" : ptool == PT.Text ? TextTip() : ptool == PT.Shape ? "끌면 도형이 생겨요 · Ctrl+모서리 클릭: 그 모서리만 라운딩 · Shift: 가로세로 같게" : ptool == PT.Mosaic ? "칠한 곳만 픽셀로 바뀌어요 · 강도가 셀수록 픽셀이 커져요 · [ ]: 굵기" : ptool == PT.Blur ? "칠한 곳만 흐려져요 · 다시 칠하면 더 흐려져요 · [ ]: 굵기" : ptool == PT.Restore ? "지운 곳을 원래대로 되살려요" : ptool == PT.Pick ? (paintPicking ? "화면 아무 곳이나 클릭하면 그 색을 가져와요 (오른쪽 클릭·Esc 취소)" : "그림에서 색을 눌러 뽑아요") : "휠: 확대 · 오른쪽 버튼 끌기: 옮겨 보기 · [ ]: 굵기";
+                : ptool == PT.Nukki ? NukkiTip() : ptool == PT.Select ? SelTip() : ptool == PT.Back ? "그림 뒤에 깔 색이나 이미지를 골라요 · 휠: 확대 · 오른쪽 버튼 끌기: 옮겨 보기" : ptool == PT.Fill ? "누른 곳과 이어진 같은 색이 한 번에 채워져요 · Alt+클릭: 색 뽑기 · 휠: 확대" : ptool == PT.Pixel ? "누르거나 끌면 칸에 맞춰 찍혀요 · Alt+클릭: 색 뽑기 · [ ]: 칸 크기 · 휠: 확대" : ptool == PT.Move ? "끌면 고른 레이어가 옮겨져요" : ptool == PT.Text ? TextTip() : ptool == PT.Shape ? "끌면 도형이 생겨요 · Ctrl+모서리 클릭: 그 모서리만 라운딩 · Shift: 가로세로 같게" : ptool == PT.Mosaic ? "칠한 곳만 픽셀로 바뀌어요 · 강도가 셀수록 픽셀이 커져요 · [ ]: 굵기" : ptool == PT.Blur ? "칠한 곳만 흐려져요 · 다시 칠하면 더 흐려져요 · [ ]: 굵기" : ptool == PT.Restore ? "지운 곳을 원래대로 되살려요" : ptool == PT.Pick ? (paintPicking ? "화면 아무 곳이나 클릭하면 그 색을 가져와요 (오른쪽 클릭·Esc 취소)" : "그림에서 색을 눌러 뽑아요") : "휠: 확대 · 오른쪽 버튼 끌기: 옮겨 보기 · [ ]: 굵기";
             Ui.Text(Ui.R(88, WH - 30, WW - 400 - LayW, 29), tip, 11, Ui.Dim);
             Ui.Text(Ui.R(WW - 330 - LayW, WH - 30, 108, 29), paint.W + "×" + paint.H + " · " + Mathf.RoundToInt(pz * 100) + "%", 11, Ui.Dim, TextAnchor.MiddleRight);
 
@@ -460,6 +460,7 @@ namespace DMNoteKeyViewer
             }
             if (ptool == PT.Move) return;
             if (ptool == PT.Select) { SelectPanel(x, y, w); return; }
+            if (ptool == PT.Back || ptool == PT.Pick && pickBack == PT.Back) { BackPanel(e, x, y, w); return; }
             if (ptool == PT.Nukki) { NukkiPanel(e, x, y, w); return; }
             if (ptool == PT.Text || ptool == PT.Pick && pickBack == PT.Text) { TextPanel(e, x, y, w); return; }
             if (ptool == PT.Shape || ptool == PT.Pick && pickBack == PT.Shape) { ShapePanel(e, x, y, w); return; }
@@ -874,6 +875,7 @@ namespace DMNoteKeyViewer
                     else { cutPts = new List<float> { q.x, q.y }; pDrag = 3; }
                 }
                 else if (ptool == PT.Select) SelDown(e, q);
+                else if (ptool == PT.Back) { }
                 else if (ptool == PT.Shape) ShapeDown(e, m, q);
                 else if (ptool == PT.Text) TextDown(e, m, q);
                 else if (!(IsBrush(ptool) && EveryLayer) && !LayerOn()) { }
@@ -971,6 +973,7 @@ namespace DMNoteKeyViewer
             float w = b.x - a.x, h = b.y - a.y;
             EnsureChecker();
             GUI.DrawTextureWithTexCoords(r, checker, new Rect(0, 0, r.width / (10 * K), r.height / (10 * K)));
+            BackDraw(r);
             PaintBack(r);
             float v0 = (y0 - a.y) / h, v1 = (y1 - a.y) / h;
             GUI.DrawTextureWithTexCoords(r, paintTex, new Rect((x0 - a.x) / w, v1, (x1 - x0) / w, v0 - v1));

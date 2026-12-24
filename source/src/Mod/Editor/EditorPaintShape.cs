@@ -239,7 +239,7 @@ namespace DMNoteKeyViewer
 
         void UsePicker()
         {
-            if (ptool != PT.Pick) pickBack = ptool == PT.Shape || ptool == PT.Text || ptool == PT.Pixel || ptool == PT.Fill ? ptool : PT.Pen;
+            if (ptool != PT.Pick) pickBack = ptool == PT.Shape || ptool == PT.Text || ptool == PT.Pixel || ptool == PT.Fill || ptool == PT.Back ? ptool : PT.Pen;
             ptool = PT.Pick;
             // Windows에서는 화면 아무 데서나. 안 되면 그림 안에서만
             if (!ScreenPicker.Start()) return;
@@ -298,6 +298,7 @@ namespace DMNoteKeyViewer
         void Picked(Color32 c)
         {
             if (ptool == PT.Pick) ptool = pickBack;
+            if (ptool == PT.Back) { float h0, s0, v0; Color.RGBToHSV(c, out h0, out s0, out v0); SetBack(h0, s0, v0); return; }
             var s = ptool == PT.Text ? CurText : ptool == PT.Shape ? CurShape : null;
             if (s != null)
             {

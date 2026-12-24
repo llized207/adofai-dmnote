@@ -91,6 +91,16 @@ namespace DMNoteKeyViewer.Core
             return r;
         }
 
+        /// <summary>캔버스 크기 그대로 뽑아요 (밖은 투명).</summary>
+        public byte[] DrawFull(int[] box, int cw, int ch, bool crisp)
+        {
+            var r = new byte[cw * ch * 4]; int[] c; var d = Draw(box, cw, ch, crisp, out c);
+            if (d == null) return r;
+            int w = c[2] - c[0];
+            for (int y = c[1]; y < c[3]; y++) Buffer.BlockCopy(d, (y - c[1]) * w * 4, r, (y * cw + c[0]) * 4, w * 4);
+            return r;
+        }
+
         static byte B(float v) { return (byte)Math.Min(255, v + 0.5f); }
 
         public static int[] Clip(int[] b, int cw, int ch) { return new[] { Math.Max(0, b[0]), Math.Max(0, b[1]), Math.Min(cw, b[2]), Math.Min(ch, b[3]) }; }

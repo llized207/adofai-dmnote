@@ -790,3 +790,14 @@ Ctrl+클릭: 모서리 고르기	Ctrl+click: pick corners	Ctrl+点击：选择�
 ½배	½×	½倍	½倍
 2배	2×	2倍	2倍
 픽셀 또렷하게	Keep pixels sharp	保持像素清晰	ドットをくっきり
+배경	Backdrop	背景	背景
+꽉 채우기	Fill	填满	全体を埋める
+전부 보이기	Fit	完整显示	全体を表示
+진하기	Strength	浓度	濃さ
+다른 이미지 고르기	Choose another image	选择其他图片	別の画像を選ぶ
+이미지 파일을 찾을 수 없어요	Can't find the image file	找不到图片文件	画像ファイルが見つかりません
+투명한 곳이 체크무늬로 보여요	Transparent areas show a checkerboard	透明处显示为棋盘格	透明な所は市松模様で表示
+그림에 넣기	Add to drawing	加入图画	絵に入れる
+안 넣으면 여기서만 보여요	Otherwise it's only visible here	不加入则仅在此处可见	入れなければここだけで表示
+배경을 맨 아래 레이어로 넣었어요	Added the backdrop as the bottom layer	已将背景加为最底层	背景を一番下のレイヤーに入れました
+그림 뒤에 깔 색이나 이미지를 골라요 · 휠: 확대 · 오른쪽 버튼 끌기: 옮겨 보기	Pick a color or image to show behind the drawing · Wheel: zoom · Right-drag: pan	选择图画背后的颜色或图片 · 滚轮：缩放 · 右键拖动：平移	絵の後ろに敷く色や画像を選びます · ホイール: 拡大 · 右ドラッグ: 移動

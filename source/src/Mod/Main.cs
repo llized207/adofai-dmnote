@@ -27,6 +27,7 @@ namespace DMNoteKeyViewer
         public bool ShowBackground = true;
         public bool FastDraw = true; // 같은 텍스처를 모아 한 번에 그리기
         // 편집 창 캔버스 (그리드 탭)
+        public int PaintBackKind, PaintBackFit; public string PaintBackColor = "#FFFFFF", PaintBackImage = ""; public float PaintBackAlpha = 1f; // 그림판 배경: 0 없음 1 색 2 이미지
         public float EditorW = 905f, EditorH = 490f; // 편집 창 크기 (설계 px)
         public float EditorScale = 0.85f; // 편집 창 글자·버튼 배율
         public string EditorKey = "F9";     // 편집 창 열고 닫는 단축키
