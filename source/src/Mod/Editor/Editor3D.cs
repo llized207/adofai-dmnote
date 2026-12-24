@@ -16,8 +16,8 @@ namespace DMNoteKeyViewer
         /// <summary>층 하나의 움직임: From → To 층으로, 가는 동안 Side 쪽으로 비켜요 (지나치는 게 보이게).</summary>
         sealed class Lift { public float From, To, Side, Amp, Sec; public double At; public int Stamp; public SceneRenderer.Pose Pose; public ElemInfo Info; public bool Has; public int Mates; public string Name; }
 
-        bool view3d; float v3t;                  // 켰는지, 펼쳐진 정도 0~1
-        const float Yaw0 = 35, Pitch0 = 25;
+        bool view3d; float v3t;                  // 켰는지, 펼쳐진 정도 (켜면 바로 1)
+        const float Yaw0 = 0, Pitch0 = 0;        // 켜면 정면 그대로. 끌어야 돌아가요
         float yaw3 = Yaw0, pitch3 = Pitch0;      // 보는 각도: 좌우는 끝없이, 위아래는 바로 위·바로 아래까지 (옆으로는 안 기울어요)
         float yawFrom3, pitchFrom3; double turnAt3 = -10; // 처음 각도로 돌아가는 중이면 그 시작
         float gap3 = 1;                          // 층 간격 배율
@@ -41,18 +41,18 @@ namespace DMNoteKeyViewer
             var r = Btn3D;
             Ui.Box(r, view3d ? Ui.Accent : Ui.Hover(r) ? Ui.PillHover : Ui.Group, 6, view3d ? Ui.Accent : Ui.Hex("#2c2c2f"), 1);
             Ui.Text(r, view3d ? "3D 끄기" : "3D 보기", 11.5f, Ui.Value, TextAnchor.MiddleCenter, true);
-            if (view3d) Ui.Text(Ui.R(86, TitleH + 9, 640, 24), "끌기: 돌리기 · 클릭: 고르기 · Ctrl+클릭: 여러 개 · 빈 곳 두 번: 처음 각도 · 휠: 확대 · 휠 누르고 끌기: 옮기기 · Shift+휠: 층 간격", 10.5f, Ui.Dim);
+            if (view3d) Ui.Text(Ui.R(86, TitleH + 9, 640, 24), "끌기: 돌리기 · 클릭: 고르기 · Ctrl+클릭: 여러 개 · 빈 곳 두 번: 정면 · 휠: 확대 · 휠 누르고 끌기: 옮기기 · Shift+휠: 층 간격", 10.5f, Ui.Dim);
             if (pop == Pop.None && Ui.Click(r)) Toggle3D();
         }
 
         void Toggle3D()
         {
             CommitEditIfAny();
-            if (view3d) { view3d = false; panelOpen = panel3; drag3 = 0; order3On = false; return; }
+            if (view3d) { view3d = false; v3t = 0; panelOpen = panel3; drag3 = 0; order3On = false; return; }
             if (!GlBatch.Available) { Toast("이 컴퓨터에서는 3D 보기를 쓸 수 없어요"); return; }
             CloseSub(); fontPage = false; layerPage = false; pickEl = null; drag = DragMode.None;
             panel3 = panelOpen; panelOpen = false;      // 층이 잘 보이게 패널은 접어 둬요 (오른쪽 위 단추로 열 수 있어요)
-            view3d = true; hover3 = -1; lifts.Clear();
+            view3d = true; v3t = 1; hover3 = -1; lifts.Clear();
             yaw3 = Yaw0; pitch3 = Pitch0; turnAt3 = -10;
         }
 
@@ -173,7 +173,6 @@ namespace DMNoteKeyViewer
             var m = e.mousePosition;
             if (e.type == EventType.Repaint)
             {
-                v3t = Mathf.Clamp01(v3t + (view3d ? 1 : -1) * Mathf.Min(Time.unscaledDeltaTime, 0.05f) / 0.45f);
                 Update3D();
             }
             bool free = view3d && !Ui.Blocked && pop == Pop.None && !OverChrome(m);
@@ -213,7 +212,7 @@ namespace DMNoteKeyViewer
                     else if (!e.control && !e.command)
                     {
                         selKind = -1; sel.Clear();
-                        // 빈 곳을 두 번 누르면 처음 각도로
+                        // 빈 곳을 두 번 누르면 정면으로
                         if (InputHook.Now - empty3 < 0.35) { yawFrom3 = yaw3 < Yaw0 - 180 ? yaw3 + 360 : yaw3; pitchFrom3 = pitch3; turnAt3 = InputHook.Now; empty3 = -10; }
                         else empty3 = InputHook.Now;
                     }
