@@ -774,6 +774,7 @@ namespace DMNoteKeyViewer.Core
             new[] { "이미 같은 층이에요", "Already on the same level", "已在同一层", "すでに同じ層です" },
             new[] { "{0}개를 같은 층에 뒀어요", "Put {0} items on the same level", "已将 {0} 个放到同一层", "{0}個を同じ層に置きました" },
             new[] { "{0}개", "{0}", "{0} 个", "{0}個" },
+            new[] { "게임 화면에 보이는 키뷰어 전체 크기예요. 키뷰어(프리셋·탭)마다 따로 저장돼요. 옆 칸에 소수점까지 적을 수 있어요.", "Overall size of the key viewer on the game screen. Saved per key viewer (preset/tab). You can type decimals in the box.", "游戏画面中按键显示的整体大小。按每个按键显示（预设·标签页）分别保存。旁边可输入小数。", "ゲーム画面でのキービューア全体の大きさです。キービューア（プリセット・タブ）ごとに保存されます。横の欄に小数も入力できます。" },
         };
     }
 }

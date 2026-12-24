@@ -134,6 +134,7 @@ namespace DMNoteKeyViewer
             if (uf != null)
                 foreach (var gs in new[] { title, rowName, rowDesc, status, value, pillOn, pillOff, segOn, segOff, tabOn, tabOff, button, listOn, listOff })
                     gs.font = uf;
+            pctField = null;
         }
 
         static int capturing;
@@ -217,6 +218,56 @@ namespace DMNoteKeyViewer
             if (desc != null) GUILayout.Label(Loc.T(desc), rowDesc);
             GUILayout.EndVertical();
             GUILayout.FlexibleSpace();
+        }
+
+        static readonly Dictionary<string, string> pctBuf = new Dictionary<string, string>();
+        static GUIStyle pctField;
+
+        /// <summary>방금 그린 글자 칸 밖을 누르면 칸에서 나와요 (빈 곳을 눌러도 적용되게).</summary>
+        static void BlurOnClickAway(bool focused)
+        {
+            var e = Event.current;
+            if (focused && e.rawType == EventType.MouseDown && !GUILayoutUtility.GetLastRect().Contains(e.mousePosition)) GUI.FocusControl(null);
+        }
+
+        /// <summary>퍼센트 줄: 막대는 1% 단위, 옆 칸에 직접 적으면 소수점까지 (Enter 또는 다른 곳을 누르면 적용).</summary>
+        static bool PercentRow(string id, string name, string desc, ref float v, float min, float max)
+        {
+            if (pctField == null) { pctField = new GUIStyle(GUI.skin.textField) { alignment = TextAnchor.MiddleRight, fontSize = 13 }; if (Ui.UiFont != null) pctField.font = Ui.UiFont; }
+            BeginRow(name, desc);
+            GUILayout.BeginVertical();
+            GUILayout.Space(8);
+            float nv = GUILayout.HorizontalSlider(v, min, max, GUILayout.Width(220));
+            GUILayout.EndVertical();
+            bool changed = false;
+            if (Math.Abs(nv - v) > 1e-5f) { v = Mathf.Round(nv * 100f) / 100f; changed = true; pctBuf.Remove(id); }
+
+            string ctl = "pct_" + id;
+            bool focused = GUI.GetNameOfFocusedControl() == ctl;
+            string text;
+            if (!focused || !pctBuf.TryGetValue(id, out text)) text = (v * 100f).ToString("0.##", CultureInfo.InvariantCulture);
+            GUI.SetNextControlName(ctl);
+            string nt = GUILayout.TextField(text, pctField, GUILayout.Width(64));
+            BlurOnClickAway(focused);
+            GUILayout.Label("%", value, GUILayout.Width(18));
+            if (focused) pctBuf[id] = nt;
+            var e = Event.current;
+            bool commit = false;
+            if (focused && e.type == EventType.KeyDown && (e.keyCode == KeyCode.Return || e.keyCode == KeyCode.KeypadEnter)) { commit = true; GUI.FocusControl(null); e.Use(); }
+            else if (!focused && pctBuf.ContainsKey(id)) commit = true; // 다른 곳을 눌렀어요
+            if (commit)
+            {
+                string raw = pctBuf[id].Replace("%", "").Replace(",", ".").Trim();
+                pctBuf.Remove(id);
+                float p;
+                if (float.TryParse(raw, NumberStyles.Float, CultureInfo.InvariantCulture, out p))
+                {
+                    float nv2 = Mathf.Clamp(p / 100f, min, max);
+                    if (Math.Abs(nv2 - v) > 1e-6f) { v = nv2; changed = true; }
+                }
+            }
+            EndRow();
+            return changed;
         }
 
         static void EndRow() { GUILayout.EndHorizontal(); GUILayout.Space(4); }
@@ -346,6 +397,14 @@ namespace DMNoteKeyViewer
                 if (s.NoteSpeed < 70f) s.NoteSpeed = 70f;
                 Main.SaveSettings();
                 ov.ApplyToggles();
+            }
+            GUILayout.EndVertical();
+
+            GUILayout.BeginVertical(section);
+            if (PercentRow("size", "크기", "게임 화면에 보이는 키뷰어 전체 크기예요. 키뷰어(프리셋·탭)마다 따로 저장돼요. 옆 칸에 소수점까지 적을 수 있어요.", ref s.Size, 0.25f, 3f))
+            {
+                Main.SavePlacement(s.PresetFile, ov.CurrentTab);
+                ov.RequestRebake();
             }
             GUILayout.EndVertical();
 
