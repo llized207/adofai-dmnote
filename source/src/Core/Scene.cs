@@ -348,7 +348,7 @@ namespace DMNoteKeyViewer.Core
 
         // 모양이 같은 키·트랙은 텍스처를 한 번만 구워요
         static readonly HashSet<string> NotFaceKeys = new HashSet<string> {
-            "dx", "dy", "id", "count", "zIndex", "displayText", "counter", "className", "hidden", "layerLocked", "layerName", "groupId", "rotation",
+            "dx", "dy", "id", "count", "zIndex", "displayText", "activeDisplayText", "counter", "className", "hidden", "layerLocked", "layerName", "groupId", "rotation",
             "soundEnabled", "soundPath", "soundVolume", "fontSize", "fontColor", "activeFontColor", "fontGradient",
             "activeFontGradient", "fontWeight", "fontBold", "fontItalic", "fontUnderline", "fontStrikethrough", "fontFamily", "textShadow" };
 
@@ -1524,6 +1524,7 @@ namespace DMNoteKeyViewer.Core
             bool inside = counterOn && cs.Placement != "outside";
             bool outside = counterOn && cs.Placement == "outside";
             string label = face.ShowText && v.HasText ? (v.Label ?? "") : "";
+            if (v.Pressed && PressVisible && !v.IsStat && face.ShowText && v.Text.ActiveText != null) label = v.Text.ActiveText;
             if (label.Trim().Length == 0) label = "";
             bool lBold = v.Text.Weight >= 600;
 

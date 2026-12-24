@@ -323,6 +323,14 @@ namespace DMNoteKeyViewer
 
             var text = new CardDef();
             text.Rows.Add(new Row { Kind = RK.TextIn, Id = "text", Label = "텍스트", GetS = () => J.Str(el, "displayText", ""), SetS = v => { el["displayText"] = v; Changed(); }, Placeholder = DefaultKeyText });
+            Func<string> idleText = () => { string t = J.Str(el, "displayText", ""); return t.Length > 0 ? t : DefaultKeyText(); };
+            if (!stat)
+                text.Rows.Add(new Row
+                {
+                    Kind = RK.TextIn, Id = "acttext", Label = "눌렀을 때 텍스트", GetS = () => J.Str(el, "activeDisplayText", ""),
+                    SetS = v => { if (string.IsNullOrEmpty(v) || v == idleText()) el.Remove("activeDisplayText"); else el["activeDisplayText"] = v; Changed(); },
+                    Placeholder = idleText, // 비우면 누르기 전과 같아요
+                });
             text.Rows.Add(FontBtn("폰트", false));
             text.Rows.Add(Num("fs", "폰트 크기", "fontSize", 16, "px", el, 1, 300));
             text.Rows.Add(Drop("폰트 굵기", "fontWeight", "400", el, Opts("100", "100", "200", "200", "300", "300", "400", "400", "500", "500", "600", "600", "700", "700", "800", "800", "900", "900")));

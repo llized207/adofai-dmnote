@@ -680,6 +680,7 @@ namespace DMNoteKeyViewer.Core
             new[] { "칸 크기", "Cell size", "格子大小", "マスの大きさ" },
             new[] { "격자 보기", "Show grid", "显示网格", "グリッド表示" },
             new[] { "누르거나 끌면 칸에 맞춰 찍혀요 · Alt+클릭: 색 뽑기 · [ ]: 칸 크기 · 휠: 확대", "Click or drag to fill cells · Alt+click: pick color · [ ]: cell size · Wheel: zoom", "点击或拖动填充格子 · Alt+点击：取色 · [ ]：格子大小 · 滚轮：缩放", "クリック・ドラッグでマスを塗る · Alt+クリック: 色を取る · [ ]: マスの大きさ · ホイール: 拡大" },
+            new[] { "눌렀을 때 텍스트", "Text when pressed", "按下时的文本", "押した時のテキスト" },
         };
     }
 }

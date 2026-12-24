@@ -58,6 +58,7 @@ namespace DMNoteKeyViewer.Core
     public sealed class TextStyle
     {
         public string Text;
+        public string ActiveText;  // 누르고 있는 동안의 글자 (이 모드 전용: activeDisplayText). null = Text 그대로
         public float FontSize;
         public int Weight;
         public bool Italic, Underline, Strikethrough;
@@ -199,6 +200,8 @@ namespace DMNoteKeyViewer.Core
             var t = new TextStyle();
             string dt = J.Str(r, "displayText");
             t.Text = !string.IsNullOrEmpty(dt) ? dt : KeyLabels.DisplayFor(k);
+            string at = J.Str(r, "activeDisplayText");
+            if (!string.IsNullOrEmpty(at)) t.ActiveText = at; // 빈칸만 적으면 누르는 동안 글자가 사라져요
             t.FontSize = J.Num(r, "fontSize", 16);
             float w = J.Num(r, "fontWeight", 400);
             bool? bold = J.BoolOpt(r, "fontBold");
