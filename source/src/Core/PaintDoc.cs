@@ -402,6 +402,26 @@ namespace DMNoteKeyViewer.Core
         /// <summary>before는 지금 그림의 사본이어야 해요. 붓이 아닌 것으로 바꿨으면 다음 획 때 새로 떠요.</summary>
         void ForgetCopy() { before = null; mask = null; soft = null; }
 
+        /// <summary>그림을 통째로 바꿔요 (바뀐 네모만 되돌리기에 남겨요).</summary>
+        public void SetPixels(byte[] to)
+        {
+            if (InStroke) End();
+            int x0 = W, y0 = H, x1 = 0, y1 = 0;
+            for (int y = 0; y < H; y++)
+                for (int x = 0; x < W; x++)
+                {
+                    int i = (y * W + x) * 4;
+                    if (Px[i] == to[i] && Px[i + 1] == to[i + 1] && Px[i + 2] == to[i + 2] && Px[i + 3] == to[i + 3]) continue;
+                    if (x < x0) x0 = x; if (x >= x1) x1 = x + 1;
+                    if (y < y0) y0 = y; if (y >= y1) y1 = y + 1;
+                }
+            if (x1 <= x0) return;
+            Push(Grab(Px, x0, y0, x1, y1));
+            Buffer.BlockCopy(to, 0, Px, 0, Px.Length);
+            Mark(x0, y0, x1, y1);
+            ForgetCopy();
+        }
+
         // ── 모양 자르기 ──
         /// <summary>다각형 안쪽만 남기거나 (keep) 안쪽을 지워요. 가장자리는 매끈하게.</summary>
         public void Cut(List<float> pts, bool keep)

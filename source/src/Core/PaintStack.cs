@@ -248,6 +248,9 @@ namespace DMNoteKeyViewer.Core
             active = was;
         }
         public void Cut(List<float> pts, bool keep, bool everyLayer) { if (!Busy) Pixels(everyLayer ? new List<PaintLayer>(Layers) : One(), d => d.Cut(pts, keep)); }
+        /// <summary>고른 레이어의 그림을 통째로 바꿔요. 바뀐 게 있으면 true.</summary>
+        public bool SetPixels(byte[] px) { if (Busy) return false; int n = undo.Count, v = Cur.Doc.Version; Pixels(One(), d => d.SetPixels(px)); return Cur.Doc.Version != v || undo.Count != n; }
+        public int UndoCount { get { return undo.Count; } }
         PaintShape moveFrom;
         public void MoveTo(int dx, int dy)
         {

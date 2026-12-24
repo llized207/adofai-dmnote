@@ -743,6 +743,7 @@ namespace DMNoteKeyViewer
             cards.Add(a);
             var b = new CardDef();
             b.Rows.Add(SubBtn("이미지·포즈", SubPop.Sprite));
+            if (TextStyle(el) == null && !string.IsNullOrEmpty(J.Str(el, "baseImage"))) b.Rows.Add(new Row { Kind = RK.Button, Label = "누끼 따기", Suffix = "자동", Click = () => OpenNukki(el, sub == SubPop.Sprite ? spritePose : -1) });
             b.Rows.Add(new Row { Kind = RK.Button, Label = "그리기·자르기", Suffix = "열기", Click = () => OpenPaint(el, sub == SubPop.Sprite ? spritePose : -1) });
             if (!Multi) b.Rows.Add(new Row { Kind = RK.Button, Label = "키로 쓰기", Suffix = "키로 만들기", Click = () => SpriteToKey(el) });
             cards.Add(b);

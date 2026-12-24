@@ -21,7 +21,7 @@ namespace DMNoteKeyViewer
         const int PaintMax = 2048;
         const float PaintNewScale = 0.5f;   // 새 그림: 캔버스 2px = 키뷰어 1px (또렷하게)
 
-        enum PT { Pen, Eraser, Restore, Cut, Pick, Move, Blur, Mosaic, Shape, Text, Pixel }
+        enum PT { Pen, Eraser, Restore, Cut, Pick, Move, Blur, Mosaic, Shape, Text, Pixel, Nukki }
         PT ptool = PT.Pen;
         // 도구 설정은 다음에 열 때도 그대로
         static float penSize = 12, eraseSize = 40, penHard = 1, eraseHard = 0.8f, penOpacity = 1;
@@ -195,6 +195,7 @@ namespace DMNoteKeyViewer
         void ClosePaint()
         {
             if (paintPicking) StopPaintPicker();
+            StopNukki(); nukLast = null; nukNet = null; nukAi = null; nukAiOf = null;
             paint = null; paintEl = null; cutPts = null; pDrag = 0; pAsk = false;
             if (paintTex != null) { Destroy(paintTex); paintTex = null; }
         }
@@ -296,8 +297,14 @@ namespace DMNoteKeyViewer
                 pz = Mathf.Min(pz, 8 * K); pvx = paint.W / 2f; pvy = paint.H / 2f; pFit = false;
             }
             PollPaintPicker(e, view);
+            PollNukki();
             paint.RefreshText();
             if (pAsk) { Ui.Blocked = true; layMenu = null; }
+            else if (nukJob != null)
+            {
+                Ui.Blocked = true; layMenu = null; // 계산하는 동안 그림이 바뀌지 않게
+                if (e.type == EventType.KeyDown) { if (e.keyCode == KeyCode.Escape) StopNukki(); e.Use(); }
+            }
             else if (layMenu != null)
             {
                 Ui.Blocked = true; // 메뉴가 떠 있는 동안 뒤는 안 눌리게
@@ -326,15 +333,15 @@ namespace DMNoteKeyViewer
 
             // 왼쪽: 도구
             float ty = 54;
-            ptStep = Mathf.Min(38, (WH - 58) / (paint.Cur.Doc.HasOriginal ? 12 : 11)); // 창이 낮으면 촘촘하게
+            ptStep = Mathf.Min(38, (WH - 58) / (paint.Cur.Doc.HasOriginal ? 13 : 12)); // 창이 낮으면 촘촘하게
             PTool(ref ty, PT.Pen, "펜"); PTool(ref ty, PT.Pixel, "픽셀"); PTool(ref ty, PT.Eraser, "지우개");
             if (paint.Cur.Doc.HasOriginal) PTool(ref ty, PT.Restore, "되살리기");
             PTool(ref ty, PT.Shape, "도형"); PTool(ref ty, PT.Text, "텍스트"); PTool(ref ty, PT.Blur, "흐림"); PTool(ref ty, PT.Mosaic, "모자이크");
-            PTool(ref ty, PT.Cut, "자르기"); PTool(ref ty, PT.Move, "옮기기"); PTool(ref ty, PT.Pick, "스포이트");
+            PTool(ref ty, PT.Nukki, "누끼"); PTool(ref ty, PT.Cut, "자르기"); PTool(ref ty, PT.Move, "옮기기"); PTool(ref ty, PT.Pick, "스포이트");
 
             // 아래: 도움말
             string tip = ptool == PT.Cut ? (cutPts == null ? (cutShape == "lasso" ? "원하는 모양을 따라 그려 주세요" : "끌어서 모양을 그려 주세요 (Shift: 가로세로 같게)") : "안쪽을 끌면 옮겨져요. 오른쪽에서 남길지 지울지 골라 주세요")
-                : ptool == PT.Pixel ? "누르거나 끌면 칸에 맞춰 찍혀요 · Alt+클릭: 색 뽑기 · [ ]: 칸 크기 · 휠: 확대" : ptool == PT.Move ? "끌면 고른 레이어가 옮겨져요" : ptool == PT.Text ? TextTip() : ptool == PT.Shape ? "끌면 도형이 생겨요 · Ctrl+모서리 클릭: 그 모서리만 라운딩 · Shift: 가로세로 같게" : ptool == PT.Mosaic ? "칠한 곳만 픽셀로 바뀌어요 · 강도가 셀수록 픽셀이 커져요 · [ ]: 굵기" : ptool == PT.Blur ? "칠한 곳만 흐려져요 · 다시 칠하면 더 흐려져요 · [ ]: 굵기" : ptool == PT.Restore ? "지운 곳을 원래대로 되살려요" : ptool == PT.Pick ? (paintPicking ? "화면 아무 곳이나 클릭하면 그 색을 가져와요 (오른쪽 클릭·Esc 취소)" : "그림에서 색을 눌러 뽑아요") : "휠: 확대 · 오른쪽 버튼 끌기: 옮겨 보기 · [ ]: 굵기";
+                : ptool == PT.Nukki ? NukkiTip() : ptool == PT.Pixel ? "누르거나 끌면 칸에 맞춰 찍혀요 · Alt+클릭: 색 뽑기 · [ ]: 칸 크기 · 휠: 확대" : ptool == PT.Move ? "끌면 고른 레이어가 옮겨져요" : ptool == PT.Text ? TextTip() : ptool == PT.Shape ? "끌면 도형이 생겨요 · Ctrl+모서리 클릭: 그 모서리만 라운딩 · Shift: 가로세로 같게" : ptool == PT.Mosaic ? "칠한 곳만 픽셀로 바뀌어요 · 강도가 셀수록 픽셀이 커져요 · [ ]: 굵기" : ptool == PT.Blur ? "칠한 곳만 흐려져요 · 다시 칠하면 더 흐려져요 · [ ]: 굵기" : ptool == PT.Restore ? "지운 곳을 원래대로 되살려요" : ptool == PT.Pick ? (paintPicking ? "화면 아무 곳이나 클릭하면 그 색을 가져와요 (오른쪽 클릭·Esc 취소)" : "그림에서 색을 눌러 뽑아요") : "휠: 확대 · 오른쪽 버튼 끌기: 옮겨 보기 · [ ]: 굵기";
             Ui.Text(Ui.R(88, WH - 30, WW - 400 - LayW, 29), tip, 11, Ui.Dim);
             Ui.Text(Ui.R(WW - 330 - LayW, WH - 30, 108, 29), paint.W + "×" + paint.H + " · " + Mathf.RoundToInt(pz * 100) + "%", 11, Ui.Dim, TextAnchor.MiddleRight);
 
@@ -342,6 +349,7 @@ namespace DMNoteKeyViewer
             PaintLayerPanel(e);
             if (layMenu != null) { Ui.Blocked = false; LayerMenu(e); }
             if (pAsk) { Ui.Blocked = false; DrawPaintAsk(e); }
+            else if (nukJob != null) { Ui.Blocked = false; NukkiProgress(view); }
             PickPreview(e);
         }
 
@@ -406,6 +414,7 @@ namespace DMNoteKeyViewer
                 return;
             }
             if (ptool == PT.Move) return;
+            if (ptool == PT.Nukki) { NukkiPanel(e, x, y, w); return; }
             if (ptool == PT.Text || ptool == PT.Pick && pickBack == PT.Text) { TextPanel(e, x, y, w); return; }
             if (ptool == PT.Shape || ptool == PT.Pick && pickBack == PT.Shape) { ShapePanel(e, x, y, w); return; }
             if (ptool == PT.Pixel || ptool == PT.Pick && pickBack == PT.Pixel)
@@ -790,6 +799,7 @@ namespace DMNoteKeyViewer
                 else if (ptool == PT.Text) TextDown(e, m, q);
                 else if (!(IsBrush(ptool) && EveryLayer) && !LayerOn()) { }
                 else if (ptool == PT.Move) pDrag = 7;
+                else if (ptool == PT.Nukki) NukkiClick(q);
                 else if (ptool == PT.Mosaic && mosPower < 1) Toast("강도가 0이면 바뀌지 않아요. 강도를 올려 주세요");
                 else if (ptool == PT.Pixel)
                 {

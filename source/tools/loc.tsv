@@ -682,3 +682,21 @@ Ctrl+클릭: 모서리 고르기	Ctrl+click: pick corners	Ctrl+点击：选择�
 자동으로 어둡게	Auto darken	自动变暗	自動で暗くする
 누르기 전 카운터 설정을 그대로 써요 (색은 그대로)	Using the unpressed counter settings (color unchanged)	使用未按下时的计数器设置（颜色不变）	押す前のカウンター設定を使います（色はそのまま）
 누르기 전 모양을 그대로 써요 (이미지는 그대로)	Using the unpressed look (images unchanged)	使用未按下时的外观（图片不变）	押す前の見た目を使います（画像はそのまま）
+누끼	Cutout	抠图	切り抜き
+누끼 따기	Remove background	抠图去背景	背景を切り抜く
+자동	Auto	自动	自動
+지울 배경을 누르면 이어진 같은 색이 지워져요	Click the background to erase the connected color	点击背景可擦除相连的同色区域	消したい背景をクリックすると、つながった同じ色が消えます
+잘못 지워진 곳은 [되살리기], 덜 지워진 곳은 [지우개]로 칠하면 돼요	Use [Restore] on wrongly erased areas and [Eraser] on leftovers	误擦处用[恢复]涂抹，残留处用[橡皮擦]	消えすぎた所は[復元]、残った所は[消しゴム]で塗ってください
+그림에서 물체를 찾아 남겨요	Finds the subject and keeps it	识别主体并保留	被写体を見つけて残します
+단색 배경에 잘 맞아요	Best for plain backgrounds	适合纯色背景	単色の背景に向いています
+배경을 보고 알맞은 방법을 골라요	Picks a method for the background	根据背景选择合适方法	背景に合わせて方法を選びます
+남기는 범위	Keep amount	保留范围	残す範囲
+비슷한 색 범위	Color range	相近颜色范围	近い色の範囲
+안쪽은 남기기	Keep inside areas	保留内部	内側は残す
+끄면 팔 사이처럼 둘러싸인 배경도 지워요	Off: also erases enclosed background	关闭后也会擦除被包围的背景	オフにすると囲まれた背景も消します
+가장자리가 한 가지 색이 아니에요. 지울 배경을 그림에서 눌러 주세요	The edges aren't one color. Click the background you want to erase	边缘不是单一颜色，请在图中点击要擦除的背景	端が一色ではありません。消したい背景をクリックしてください
+누끼 파일(cutout.bin)이 없어요. 모드를 다시 설치해 주세요	cutout.bin is missing. Please reinstall the mod	缺少 cutout.bin，请重新安装模组	cutout.binがありません。MODを入れ直してください
+누끼를 따지 못했어요: {0}	Couldn't remove the background: {0}	抠图失败：{0}	切り抜きに失敗しました: {0}
+물체를 잘 못 찾았어요. [남기는 범위]를 올려 보거나 [배경색]을 써 보세요	Couldn't find the subject well. Raise [Keep amount] or try [Color]	未能很好识别主体，请调高[保留范围]或使用[背景色]	被写体をうまく見つけられませんでした。[残す範囲]を上げるか[背景色]を試してください
+지울 배경이 없어요	No background to erase	没有可擦除的背景	消す背景がありません
+누끼 따는 중…	Removing background…	正在抠图…	切り抜き中…
