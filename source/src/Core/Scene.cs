@@ -175,6 +175,8 @@ namespace DMNoteKeyViewer.Core
             public int TextCount = int.MinValue; public string CountText; // 숫자 글자는 바뀔 때만 만들어요
             public double PopStart = -10;
             public bool Pressed;
+            public float AnimAmt, AnimSec;            // 누를 때 작아졌다 돌아오기: 강도 (0.1 = 10% 작게, 음수 = 크게), 걸리는 시간
+            public double AnimAt = -10; public float AnimFrom; // 누른 시각, 그때 이미 줄어 있던 정도 (연타)
             public TrackGeom Track;
             public NoteStyle Note;
             public TrackTextures TrackTex;
@@ -349,7 +351,7 @@ namespace DMNoteKeyViewer.Core
 
         // 모양이 같은 키·트랙은 텍스처를 한 번만 구워요
         static readonly HashSet<string> NotFaceKeys = new HashSet<string> {
-            "dx", "dy", "id", "count", "zIndex", "displayText", "activeDisplayText", "activeFontSize", "activeFontWeight", "activeFontBold", "activeFontItalic", "activeFontUnderline", "activeFontStrikethrough", "activeFontFamily", "activeTextShadow", "counter", "className", "hidden", "layerLocked", "layerName", "groupId", "rotation",
+            "dx", "dy", "id", "count", "pressAnim", "pressAnimMs", "zIndex", "displayText", "activeDisplayText", "activeFontSize", "activeFontWeight", "activeFontBold", "activeFontItalic", "activeFontUnderline", "activeFontStrikethrough", "activeFontFamily", "activeTextShadow", "counter", "className", "hidden", "layerLocked", "layerName", "groupId", "rotation",
             "soundEnabled", "soundPath", "soundVolume", "fontSize", "fontColor", "activeFontColor", "fontGradient",
             "activeFontGradient", "fontWeight", "fontBold", "fontItalic", "fontUnderline", "fontStrikethrough", "fontFamily", "textShadow" };
 
@@ -513,7 +515,11 @@ namespace DMNoteKeyViewer.Core
 
             foreach (var k in Layout.Keys)
             {
-                var v = new KeyVis { Key = k };
+                var v = new KeyVis
+                {
+                    Key = k, AnimAmt = Math.Max(-1f, Math.Min(0.95f, J.Num(k.Raw, "pressAnim", 0) / 100f)),
+                    AnimSec = Math.Max(20, Math.Min(5000, J.Num(k.Raw, "pressAnimMs", 150))) / 1000f,
+                };
                 string fk = "face|" + StyleKey(k.Raw, false) + "|" + k.W + "x" + k.H;
                 var kk = k;
                 Later(fk, () =>
@@ -945,6 +951,47 @@ namespace DMNoteKeyViewer.Core
         }
 
         /// <summary>편집 중 끌기·회전 미리보기 오프셋 (그 요소가 끌리고 있으면).</summary>
+        /// <summary>편집 창 미리보기: 이 시각에 PreviewAnimKeys의 키를 누른 것처럼 움직여요.</summary>
+        public double PreviewAnimAt = -10;
+        public HashSet<int> PreviewAnimKeys;
+
+        /// <summary>0 → 1 → 0. 앞 1/3은 빠르게 눌리고, 나머지는 부드럽게 돌아와요. 연타하면 지금 크기에서 이어져요.</summary>
+        static float PressCurve(double at, float from, float sec, double now)
+        {
+            float x = (float)((now - at) / sec);
+            if (x < 0 || x >= 1) return 0;
+            const float D = 0.35f;
+            if (x < D) { float a = 1 - x / D; return 1 + (from - 1) * a * a; }
+            float b = (x - D) / (1 - D);
+            return 1 - b * b * (3 - 2 * b);
+        }
+        static float PressCurve(KeyVis v, double now) { return PressCurve(v.AnimAt, v.AnimFrom, v.AnimSec, now); }
+
+        /// <summary>누를 때 움직임: 이 키가 방금 넣은 그리기 명령을 키 가운데 기준으로 줄이거나 키워요.</summary>
+        void PressScale(Elem el, double now, int before, List<DrawCmd> cmds)
+        {
+            var v = el.Key;
+            if (v == null || v.AnimAmt == 0) return;
+            float p = PressVisible ? PressCurve(v, now) : PreviewAnimKeys != null && PreviewAnimKeys.Contains(v.Key.Index) ? PressCurve(PreviewAnimAt, 0, v.AnimSec, now) : 0;
+            if (p == 0) return;
+            float f = 1 - v.AnimAmt * p;
+            var k = v.Key; float cx = k.X + k.W / 2f, cy = k.Y + k.H / 2f;
+            for (int i = before; i < cmds.Count; i++)
+            {
+                var c = cmds[i];
+                if (c.Kind == CmdKind.Text)
+                {
+                    // 글자는 크기를 바꾸지 않고 그림 배율로 (글꼴을 다시 굽지 않게). 키 밖의 카운터는 그대로
+                    float mx = c.X + c.W / 2, my = c.Y + c.H / 2;
+                    if (mx < k.X || my < k.Y || mx > k.X + k.W || my > k.Y + k.H) continue;
+                    c.X += (cx - mx) * (1 - f); c.Y += (cy - my) * (1 - f);
+                    c.TextScale = (c.TextScale > 0 ? c.TextScale : 1) * f;
+                }
+                else { c.X = cx + (c.X - cx) * f; c.Y = cy + (c.Y - cy) * f; c.W *= f; c.H *= f; }
+                cmds[i] = c;
+            }
+        }
+
         void ApplyOff(Elem el, int before, List<DrawCmd> cmds)
         {
             if (OffKind < 0 && OffMany == null) return;
@@ -1177,8 +1224,11 @@ namespace DMNoteKeyViewer.Core
             }
         }
 
+        double visT;
+
         void ApplyVisual(InputEvent e, double t, bool notesToo)
         {
+            visT = t;
             changedIds.Clear();
             pressedEdges.Clear();
             if (e.Down) Stats.Press(t);
@@ -1240,6 +1290,7 @@ namespace DMNoteKeyViewer.Core
                     if (now != v.Pressed)
                     {
                         v.Pressed = now;
+                        if (now && v.AnimAmt != 0) { v.AnimFrom = PressCurve(v, visT); v.AnimAt = visT; }
                         if (v.Key.Id != null)
                         {
                             if (now) pressedIds.Add(v.Key.Id); else pressedIds.Remove(v.Key.Id);
@@ -1312,11 +1363,13 @@ namespace DMNoteKeyViewer.Core
                     {
                         int b0 = cmds.Count;
                         AddShadowOnly(gl[gi], now, cmds);
+                        PressScale(gl[gi], now, b0, cmds);
                         ApplyOff(gl[gi], b0, cmds);
                     }
                 }
                 int before = cmds.Count;
                 BuildElement(el, now, cmds);
+                PressScale(el, now, before, cmds);
                 ApplyOff(el, before, cmds);
                 if (NotesEnabled && el.Sprite != null) DrawNoteGroup(ei, now, speed, cmds);
             }

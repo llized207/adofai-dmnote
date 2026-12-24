@@ -25,6 +25,7 @@ namespace DMNoteKeyViewer
 
         // 설계 크기 (DM Note 창 스크린샷 기준)
         readonly HashSet<int> previewDown = new HashSet<int>();
+        readonly HashSet<int> pressPlayKeys = new HashSet<int>(); double pressPlayAt = -10; // 누르는 애니메이션 미리보기
         const float TitleH = 30, PanelW = 242, BaseW = 905, BaseH = 490;
         // 창 크기 (설계 px). 모서리를 끌어 바꿀 수 있어요. 오른쪽·아래에 붙은 것들은 DX·DY만큼 옮겨 그려요.
         float WW = BaseW, WH = BaseH;
@@ -576,6 +577,7 @@ namespace DMNoteKeyViewer
                 previewDown.Clear();
                 if (activeState && panelOpen && selKind == 0) foreach (var se in Selected()) if (KindOf(se) == 0) previewDown.Add(IndexOf(se));
                 sc.PreviewPressed = previewDown.Count > 0 ? previewDown : null;
+                sc.PreviewAnimKeys = pressPlayKeys; sc.PreviewAnimAt = pressPlayAt;
                 sc.PressVisible = false;  // 키를 눌러도 눌림 모션 없음 (DM Note 편집 화면과 같음)
                 renderer.ScreenOffset = clip.position; renderer.ScreenClip = clip;
                 try { renderer.Draw(sc, InputHook.Now, (sc.Layout.OffsetX - viewX) * Zz, (sc.Layout.OffsetY - viewY) * Zz, Zz, 1f); }

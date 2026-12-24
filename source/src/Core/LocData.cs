@@ -733,6 +733,11 @@ namespace DMNoteKeyViewer.Core
             new[] { "받지 못했어요. 인터넷 연결을 확인하고 다시 눌러 주세요", "Download failed. Check your connection and try again", "下载失败，请检查网络后重试", "受信できませんでした。接続を確認してもう一度押してください" },
             new[] { "받지 못했어요: {0}", "Download failed: {0}", "下载失败：{0}", "受信できませんでした: {0}" },
             new[] { "파일이 달라요. 잠시 뒤 다시 받아 주세요", "File doesn't match. Try again in a moment", "文件不一致，请稍后重试", "ファイルが一致しません。少し後でもう一度お試しください" },
+            new[] { "누르는 애니메이션", "Press animation", "按下动画", "押すアニメーション" },
+            new[] { "강도 (- 는 커지기)", "Strength (- grows)", "强度（负数变大）", "強さ (-で拡大)" },
+            new[] { "걸리는 시간", "Duration", "持续时间", "かかる時間" },
+            new[] { "미리보기", "Preview", "预览", "プレビュー" },
+            new[] { "재생", "Play", "播放", "再生" },
         };
     }
 }

@@ -417,12 +417,40 @@ namespace DMNoteKeyViewer
 
             if (!stat)
             {
+                // 누르는 순간 살짝 작아졌다 돌아오기 (음수면 커졌다 돌아오기)
+                var pa = new CardDef();
+                pa.Rows.Add(new Row
+                {
+                    Kind = RK.Toggle, Label = "누르는 애니메이션", GetB = () => J.Raw(el, "pressAnim") != null,
+                    SetB = v => { if (v) { el["pressAnim"] = 10.0; PlayPress(); } else { el.Remove("pressAnim"); el.Remove("pressAnimMs"); } Changed(); },
+                });
+                if (J.Raw(el, "pressAnim") != null)
+                {
+                    var am = Num("pam", "강도 (- 는 커지기)", "pressAnim", 10, "%", el, -100, 90);
+                    var am0 = am.SetN; am.SetN = v => { am0(v); PlayPress(); };
+                    pa.Rows.Add(am);
+                    var ms = Num("pams", "걸리는 시간", "pressAnimMs", 150, "ms", el, 30, 2000);
+                    var ms0 = ms.SetN; ms.SetN = v => { ms0(v); PlayPress(); };
+                    pa.Rows.Add(ms);
+                    pa.Rows.Add(new Row { Kind = RK.Button, Label = "미리보기", Suffix = "재생", Click = PlayPress });
+                }
+                cards.Add(pa);
+
                 var snd = new CardDef();
                 snd.Rows.Add(Tog("키 사운드 사용", "soundEnabled", false, el));
                 snd.Rows.Add(SubBtn("사운드 설정", SubPop.Sound));
                 snd.Rows.Add(Num("vol", "사운드 볼륨", "soundVolume", 100, "%", el, 0, 100));
                 cards.Add(snd);
             }
+        }
+
+        /// <summary>캔버스에서 고른 키를 한 번 눌러 봐요 (값을 끄는 중이면 앞의 것이 끝난 뒤에).</summary>
+        void PlayPress()
+        {
+            double now = InputHook.Now;
+            pressPlayKeys.Clear();
+            foreach (var se in Selected()) if (KindOf(se) == 0) pressPlayKeys.Add(IndexOf(se));
+            if (now > pressPlayAt + J.Num(El(), "pressAnimMs", 150) / 1000.0) pressPlayAt = now;
         }
 
         void BuildGraphCards(List<CardDef> cards, Dictionary<string, object> el)
