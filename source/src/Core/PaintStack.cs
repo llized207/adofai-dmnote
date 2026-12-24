@@ -14,6 +14,7 @@ namespace DMNoteKeyViewer.Core
         public PaintShape Shape; // 도형 레이어면 그 값 (Px는 이걸 그린 것)
         // 프리셋에 이미 저장된 그림이면 그 참조 (안 바뀌었으면 다시 안 만들어요)
         public string SavedRef; public int SavedVersion;
+        public bool KeepOriginal; public string OriginalRef; // 누끼를 딴 레이어: 원본도 같이 저장해서 나중에 이어서 고칠 수 있게
     }
 
     /// <summary>그림판 레이어 묶음. Layers[0]이 맨 아래. 되돌리기는 모든 레이어를 합쳐 순서대로.</summary>

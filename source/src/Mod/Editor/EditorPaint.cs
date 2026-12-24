@@ -35,7 +35,7 @@ namespace DMNoteKeyViewer
 
         static bool IsBrush(PT t) { return t == PT.Pen || t == PT.Eraser || t == PT.Restore || t == PT.Blur || t == PT.Mosaic; }
         /// <summary>붓마다 굵기를 따로 기억해요.</summary>
-        float BrushSize { get { return ptool == PT.Pen ? penSize : ptool == PT.Eraser ? eraseSize : ptool == PT.Restore ? restoreSize : ptool == PT.Mosaic ? mosSize : blurSize; } }
+        float BrushSize { get { return ptool == PT.Nukki ? nukSize : ptool == PT.Pen ? penSize : ptool == PT.Eraser ? eraseSize : ptool == PT.Restore ? restoreSize : ptool == PT.Mosaic ? mosSize : blurSize; } }
         static float pHue, pSat, pVal = 1;
         static string cutShape = "rect";
         static bool cutAll;
@@ -95,6 +95,7 @@ namespace DMNoteKeyViewer
                 w = nw; h = nh;
             }
             StartPaint(OneLayer(w, h, px), el, pose, nat);
+            if (nat == 1 && !im.Animated) paint.Cur.OriginalRef = rf;
             if (im.Animated) Toast("움직이는 이미지는 지금 첫 장면만 남아요");
             return true;
         }
@@ -124,7 +125,7 @@ namespace DMNoteKeyViewer
                     if (im == null || im.W != w || im.H != h) return false;
                     st.Load(new PaintLayer
                     {
-                        Doc = new PaintDoc(w, h, im.Rgba), Name = J.Str(o, "name") ?? Loc.F("레이어 {0}", st.Layers.Count + 1),
+                        Doc = new PaintDoc(w, h, im.Rgba, OpenOriginal(J.Str(o, "original"), w, h)), KeepOriginal = J.Str(o, "original") != null, OriginalRef = J.Str(o, "original"), Name = J.Str(o, "name") ?? Loc.F("레이어 {0}", st.Layers.Count + 1),
                         Visible = J.Bool(o, "visible", true), Opacity = Mathf.Clamp01(J.Num(o, "opacity", 1)), SavedRef = r,
                         Shape = ReadShape(J.Obj(o, "shape")),
                     });
@@ -143,16 +144,28 @@ namespace DMNoteKeyViewer
             return true;
         }
 
+        byte[] OpenOriginal(string rf, int w, int h)
+        {
+            if (rf == null) return null;
+            var res = ov.CurrentPreset.ResolveImage(rf); var im = res != null ? ReadImage(res.Data) : null;
+            return im != null && im.W == w && im.H == h ? im.Rgba : null;
+        }
+
         /// <summary>레이어가 둘 이상이면 (하나라도 꺼졌거나 옅으면) 다시 고칠 수 있게 레이어째 프리셋에 남겨요.</summary>
         Dictionary<string, object> SaveLayers(string source, int x0, int y0, int x1, int y1)
         {
-            if (paint.Layers.Count < 2 && paint.Cur.Visible && paint.Cur.Opacity >= 1 && paint.Cur.Shape == null) return null;
+            if (paint.Layers.Count < 2 && paint.Cur.Visible && paint.Cur.Opacity >= 1 && paint.Cur.Shape == null && !paint.Cur.KeepOriginal) return null;
             var list = new List<object>();
             foreach (var l in paint.Layers)
             {
                 if (l.SavedRef == null || l.SavedVersion != l.Doc.Version) { l.SavedRef = ov.AddImage(l.Doc.Encode(0, 0, paint.W, paint.H), "png", true); l.SavedVersion = l.Doc.Version; }
                 var o = new Dictionary<string, object> { { "image", l.SavedRef }, { "name", l.Name }, { "visible", l.Visible }, { "opacity", Math.Round(l.Opacity, 3) } };
                 if (l.Shape != null) o["shape"] = WriteShape(l.Shape);
+                if (l.KeepOriginal && l.Doc.HasOriginal)
+                {
+                    if (l.OriginalRef == null) l.OriginalRef = ov.AddImage(new PaintDoc(paint.W, paint.H, l.Doc.Original).Encode(0, 0, paint.W, paint.H), "png", true);
+                    o["original"] = l.OriginalRef;
+                }
                 list.Add(o);
             }
             return new Dictionary<string, object>
@@ -195,7 +208,7 @@ namespace DMNoteKeyViewer
         void ClosePaint()
         {
             if (paintPicking) StopPaintPicker();
-            StopNukki(); nukLast = null; nukNet = null; nukAi = null; nukAiOf = null;
+            StopNukki(); nukLast = null; nukNet = null; nukAi = null; nukAiOf = null; nukPts = null;
             paint = null; paintEl = null; cutPts = null; pDrag = 0; pAsk = false;
             if (paintTex != null) { Destroy(paintTex); paintTex = null; }
         }
@@ -315,6 +328,7 @@ namespace DMNoteKeyViewer
             // 그림
             Ui.Fill(view, Ui.Hex("#141416"));
             if (e.type == EventType.Repaint) PaintBlit(view);
+            if (e.type == EventType.Repaint) NukkiStrokeView(view);
             if (e.type == EventType.Repaint) PaintLines(view, e);
             // 선이 삐져나온 곳을 덮어요
             Ui.Fill(Ui.R(1, 1, WW - 2, 45), Ui.PanelBg);
@@ -710,6 +724,7 @@ namespace DMNoteKeyViewer
                 if (ptool == PT.Pick || Time.unscaledTime - pickEnd < 0.4f) StopPaintPicker(); // 스포이트만 끝내요
                 else if (pDrag == 1) { paint.End(); if (paint.LastStroke == 0) paint.Undo(); pDrag = 0; }
                 else if (pDrag == 7) { paint.EndMove(false); pDrag = 0; }
+                else if (pDrag == NukDrag) { nukPts = null; pDrag = 0; }
                 else if (pDrag >= 11) TextCancel();
                 else if (pDrag >= 8) ShapeCancel();
                 else if (ptool == PT.Text && TextUnselect()) { }
@@ -733,10 +748,10 @@ namespace DMNoteKeyViewer
         void StepSize(int d)
         {
             if (ptool == PT.Pixel) { pixCell = Mathf.Clamp(pixCell + d, 1, MaxCell); return; }
-            if (!IsBrush(ptool)) return;
+            if (!IsBrush(ptool) && !NukPen) return;
             float s = BrushSize;
             s = Mathf.Clamp(s + d * Mathf.Max(1, Mathf.Round(s * 0.15f)), 1, MaxBrush);
-            if (ptool == PT.Pen) penSize = s; else if (ptool == PT.Eraser) eraseSize = s; else if (ptool == PT.Restore) restoreSize = s; else if (ptool == PT.Mosaic) mosSize = s; else blurSize = s;
+            if (NukPen) nukSize = s; else if (ptool == PT.Pen) penSize = s; else if (ptool == PT.Eraser) eraseSize = s; else if (ptool == PT.Restore) restoreSize = s; else if (ptool == PT.Mosaic) mosSize = s; else blurSize = s;
         }
 
         void PaintInput(Event e, Rect view)
@@ -750,6 +765,7 @@ namespace DMNoteKeyViewer
                     StrokeNote();
                     if (ptool == PT.Pen || ptool == PT.Pixel && !pixErase) Palette.Remember("#" + ColorUtility.ToHtmlStringRGB(Color.HSVToRGB(pHue, pSat, pVal)), false);
                 }
+                else if (pDrag == NukDrag) NukkiUp();
                 else if (pDrag == 6)
                 {
                     if (layMoved && layDrop >= 0)
@@ -799,7 +815,7 @@ namespace DMNoteKeyViewer
                 else if (ptool == PT.Text) TextDown(e, m, q);
                 else if (!(IsBrush(ptool) && EveryLayer) && !LayerOn()) { }
                 else if (ptool == PT.Move) pDrag = 7;
-                else if (ptool == PT.Nukki) NukkiClick(q);
+                else if (ptool == PT.Nukki) NukkiDown(q);
                 else if (ptool == PT.Mosaic && mosPower < 1) Toast("강도가 0이면 바뀌지 않아요. 강도를 올려 주세요");
                 else if (ptool == PT.Pixel)
                 {
@@ -823,6 +839,11 @@ namespace DMNoteKeyViewer
             if (e.type != EventType.MouseDrag || pDrag == 0 || pDrag == 5 || pDrag == 6) return;
             var a = PToImg(pLast); var n = PToImg(m);
             if (pDrag == 1) paint.Line(a.x, a.y, n.x, n.y);
+            else if (pDrag == NukDrag)
+            {
+                if ((m - pLast).sqrMagnitude < 4) return; // 너무 촘촘하지 않게
+                nukPts.Add(n.x); nukPts.Add(n.y);
+            }
             else if (pDrag == 7)
             {
                 var s0 = PToImg(pStart);
@@ -901,11 +922,12 @@ namespace DMNoteKeyViewer
         void PaintLines(Rect view, Event e)
         {
             if (!LineMat()) return;
-            bool brush = !pAsk && IsBrush(ptool) && (view.Contains(e.mousePosition) || pDrag == 1);
+            bool brush = !pAsk && nukJob == null && (IsBrush(ptool) || NukPen) && (view.Contains(e.mousePosition) || pDrag == 1);
             var shp = ptool == PT.Shape && !pAsk ? CurShape : null;
             bool txt = ptool == PT.Text && !pAsk;
             bool dots = !pAsk && ptool == PT.Pixel;
-            if (!brush && cutPts == null && shp == null && !txt && !dots) return;
+            bool ring = ptool == PT.Nukki && nukMode == "line" && nukPts != null && nukPts.Count >= 4;
+            if (!brush && cutPts == null && shp == null && !txt && !dots && !ring) return;
             GL.PushMatrix();
             GL.LoadPixelMatrix(0, Screen.width, Screen.height, 0);
             lineMat.SetPass(0);
@@ -933,6 +955,7 @@ namespace DMNoteKeyViewer
                 }
             if (txt) TextLines(view);
             if (dots) PixelLines(view, e);
+            if (ring) NukkiRing(view);
             if (brush)
             {
                 float rad = Mathf.Max(1.5f, BrushSize * pz / 2f);

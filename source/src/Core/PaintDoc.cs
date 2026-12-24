@@ -23,15 +23,17 @@ namespace DMNoteKeyViewer.Core
         // 아직 화면 텍스처에 안 올린 영역 (x1,y1은 바깥)
         public int DX0, DY0, DX1, DY1;
 
-        public PaintDoc(int w, int h, byte[] rgba)
+        /// <summary>original: [되살리기]와 누끼 다듬기가 되돌아갈 그림 (null이면 rgba).</summary>
+        public PaintDoc(int w, int h, byte[] rgba, byte[] original = null)
         {
             W = w; H = h;
             Px = rgba != null ? (byte[])rgba.Clone() : new byte[w * h * 4];
-            orig = rgba != null ? (byte[])rgba.Clone() : null;
+            orig = original != null && original.Length == w * h * 4 ? original : rgba != null ? (byte[])rgba.Clone() : null;
             MarkAll();
         }
 
         public bool HasOriginal { get { return orig != null; } }
+        public byte[] Original { get { return orig; } }
 
         public void MarkAll() { DX0 = DY0 = 0; DX1 = W; DY1 = H; }
         public void ClearMark() { DX0 = W; DY0 = H; DX1 = DY1 = 0; }
@@ -453,7 +455,7 @@ namespace DMNoteKeyViewer.Core
         }
 
         /// <summary>픽셀마다 다각형이 덮는 비율 (세로 Sub줄 × 가로는 정확히). 겹쳐 그린 부분도 안쪽이에요 (nonzero).</summary>
-        static float[] Cover(List<float> p, int x0, int y0, int x1, int y1, int Sub)
+        internal static float[] Cover(List<float> p, int x0, int y0, int x1, int y1, int Sub)
         {
             var g = new List<float>(p.Count * 2);
             for (int i = 0, n = p.Count / 2; i < n; i++) { int j = (i + 1) % n; g.Add(p[i * 2]); g.Add(p[i * 2 + 1]); g.Add(p[j * 2]); g.Add(p[j * 2 + 1]); }

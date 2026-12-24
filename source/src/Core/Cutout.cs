@@ -27,11 +27,11 @@ namespace DMNoteKeyViewer.Core
             if (m == null) return null;
             float lo = 1, hi = 0; foreach (float v in m) { if (v < lo) lo = v; if (v > hi) hi = v; }
             if (hi - lo > 1e-4f && hi > 0.2f) for (int i = 0; i < m.Length; i++) m[i] = (m[i] - lo) / (hi - lo); // (물체가 거의 없으면 그대로)
-            return Refine(px, w, h, m, S);
+            return Refine(px, w, h, m, S, S, 0);
         }
 
         /// <summary>rw×rh RGB(0~1)로 줄이기 (칸 평균). 투명한 곳은 회색 위에.</summary>
-        static float[] Shrink(byte[] px, int w, int h, int rw, int rh)
+        internal static float[] Shrink(byte[] px, int w, int h, int rw, int rh)
         {
             var d = new float[rw * rh * 3];
             Work.Rows(rh, Math.Max(rw, w * h / rh), (r0, r1) =>
@@ -62,15 +62,15 @@ namespace DMNoteKeyViewer.Core
         }
 
         /// <summary>
-        /// 거친 지도(s×s)를 그림의 색 경계에 맞춰요 (색 guided filter: 작은 크기에서 "색 → 값" 식을 구하고 원래 크기의 색에 적용).
+        /// 거친 지도(sw×sh)를 그림의 색 경계에 맞춰요 (색 guided filter: 작은 크기에서 "색 → 값" 식을 구하고 원래 크기의 색에 적용).
         /// </summary>
-        static float[] Refine(byte[] px, int w, int h, float[] m, int s)
+        internal static float[] Refine(byte[] px, int w, int h, float[] m, int sw, int sh, int radius)
         {
             float k = Math.Min(1f, 640f / Math.Max(w, h));
             int gw = Math.Max(1, (int)Math.Round(w * k)), gh = Math.Max(1, (int)Math.Round(h * k)), n = gw * gh;
             var I = Shrink(px, w, h, gw, gh);
-            var p = Scale(m, s, s, gw, gh);
-            int r = Math.Max(2, Math.Max(gw, gh) / 80);
+            var p = Scale(m, sw, sh, gw, gh);
+            int r = radius > 0 ? radius : Math.Max(2, Math.Max(gw, gh) / 80);
             // 채널별 평균·공분산
             var src = new float[13][];
             for (int i = 0; i < 13; i++) src[i] = new float[n];
@@ -118,7 +118,7 @@ namespace DMNoteKeyViewer.Core
             return o;
         }
 
-        static float[] Scale(float[] s, int sw, int sh, int w, int h)
+        internal static float[] Scale(float[] s, int sw, int sh, int w, int h)
         {
             var d = new float[w * h];
             for (int y = 0; y < h; y++)
@@ -234,18 +234,48 @@ namespace DMNoteKeyViewer.Core
         }
 
         // ── 적용 ──
-        /// <summary>지도로 배경을 지운 그림. range -1~1: 남기는 범위 (+면 더 남겨요. AI 지도일 때). hard: 배경색 지도라 그대로 써요. fill: 물체 안쪽에 난 구멍 메우기.</summary>
-        public static byte[] Apply(byte[] px, int w, int h, float[] mask, float range, bool hard, byte[] bg, bool fill)
+        /// <summary>
+        /// 이미 딴 그림을 이어서 고치기: 지워진 곳의 색을 원본에서 되찾은 그림(base)과 지금 남기는 정도(a).
+        /// orig이 그림과 어긋나면(레이어를 옮겼을 때) 안 써요.
+        /// </summary>
+        public static byte[] Uncut(byte[] px, byte[] orig, out float[] a)
         {
-            var o = (byte[])px.Clone(); int n = w * h;
-            var a = new float[n]; float mid = 0.5f - range * 0.42f;
-            for (int i = 0; i < n; i++)
+            int n = px.Length / 4; var b = (byte[])px.Clone(); a = new float[n];
+            if (orig != null && orig.Length == px.Length)
             {
-                if (hard) { a[i] = mask[i]; continue; }
+                int same = 0, seen = 0;
+                for (int i = 0; i < px.Length; i += 4 * 7) if (px[i + 3] == 255) { seen++; if (Math.Abs(px[i] - orig[i]) + Math.Abs(px[i + 1] - orig[i + 1]) + Math.Abs(px[i + 2] - orig[i + 2]) < 24) same++; }
+                if (same < seen * 0.5) orig = null;
+            }
+            else orig = null;
+            bool hid = false; if (orig == null) for (int i = 0; i < px.Length && !hid; i += 4) hid = px[i + 3] == 0 && (px[i] | px[i + 1] | px[i + 2]) != 0;
+            for (int i = 0, p = 0; i < n; i++, p += 4)
+            {
+                a[i] = 1; int k = px[p + 3]; if (k == 255) continue;
+                if (orig != null && orig[p + 3] > k) { b[p] = orig[p]; b[p + 1] = orig[p + 1]; b[p + 2] = orig[p + 2]; b[p + 3] = orig[p + 3]; a[i] = k / (float)orig[p + 3]; }
+                else if (orig == null && hid) { b[p + 3] = 255; a[i] = k / 255f; } // 이번에 지운 곳은 색이 남아 있어요
+            }
+            return b;
+        }
+
+        /// <summary>AI 지도 → 남기는 정도. range -1~1: 남기는 범위 (+면 더). fill: 물체 안쪽에 난 구멍 메우기.</summary>
+        public static float[] Alpha(float[] mask, int w, int h, float range, bool fill)
+        {
+            var a = new float[mask.Length]; float mid = 0.5f - range * 0.42f;
+            for (int i = 0; i < a.Length; i++)
+            {
                 float t = (mask[i] - mid) / 0.3f + 0.5f; t = t < 0 ? 0 : t > 1 ? 1 : t;
                 a[i] = t * t * (3 - 2 * t);
             }
-            if (!hard) { if (fill) Fill(a, w, h); Specks(a, w, h); }
+            if (fill) Fill(a, w, h);
+            Specks(a, w, h);
+            return a;
+        }
+
+        /// <summary>남기는 정도대로 배경을 지운 그림. 경계에 묻은 배경색도 빼요 (bg: 단색 배경의 색, 모르면 null).</summary>
+        public static byte[] Apply(byte[] px, int w, int h, float[] a, byte[] bg)
+        {
+            var o = (byte[])px.Clone(); bool hard = bg != null;
             Work.Rows(h, w * 2, (y0, y1) =>
             {
                 for (int y = y0; y < y1; y++)
@@ -255,7 +285,7 @@ namespace DMNoteKeyViewer.Core
                         if (k >= 0.996f) continue;
                         o[p + 3] = (byte)(px[p + 3] * k + 0.5f);
                         if (k <= 0.004f) { o[p + 3] = 0; continue; }
-                        if (hard && bg != null)
+                        if (hard)
                         {
                             // 섞인 배경색을 정확히 빼요: 색 = (보이는 색 - 배경 × (1-k)) / k
                             for (int c = 0; c < 3; c++) { float v = (px[p + c] - bg[c] * (1 - k)) / k; o[p + c] = (byte)Math.Max(0, Math.Min(255, v + 0.5f)); }

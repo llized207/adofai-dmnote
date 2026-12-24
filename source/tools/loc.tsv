@@ -700,3 +700,21 @@ Ctrl+클릭: 모서리 고르기	Ctrl+click: pick corners	Ctrl+点击：选择�
 물체를 잘 못 찾았어요. [남기는 범위]를 올려 보거나 [배경색]을 써 보세요	Couldn't find the subject well. Raise [Keep amount] or try [Color]	未能很好识别主体，请调高[保留范围]或使用[背景色]	被写体をうまく見つけられませんでした。[残す範囲]を上げるか[背景色]を試してください
 지울 배경이 없어요	No background to erase	没有可擦除的背景	消す背景がありません
 누끼 따는 중…	Removing background…	正在抠图…	切り抜き中…
+외곽선	Outline	描边	輪郭
+남길 곳	Keep	保留	残す
+지울 곳	Erase	擦除	消す
+남기고 싶은 부분을 대충 둘러 그려 주세요. 안쪽 경계에 맞춰 따요	Roughly circle what you want to keep. The cut snaps to its edges	大致圈出要保留的部分，会自动贴合内部边缘	残したい部分をざっくり囲んでください。内側の輪郭に合わせて切り抜きます
+잘못 지워진 곳을 칠하면 비슷한 곳까지 되살아나요 · [ ]: 굵기	Paint wrongly erased areas to bring them back with similar parts · [ ]: size	涂抹误擦处，相似区域会一起恢复 · [ ]：粗细	消えすぎた所を塗ると似た部分まで戻ります · [ ]: 太さ
+덜 지워진 곳을 칠하면 비슷한 곳까지 지워져요 · [ ]: 굵기	Paint leftovers to erase them with similar parts · [ ]: size	涂抹残留处，相似区域会一起擦除 · [ ]：粗细	残った所を塗ると似た部分まで消えます · [ ]: 太さ
+모자란 곳은 [남길 곳]·[지울 곳]으로 칠해서 다듬을 수 있어요	Use [Keep] and [Erase] to touch up the result	可用[保留]和[擦除]涂抹来修整	足りない所は[残す]・[消す]で塗って整えられます
+둘러 그린 안쪽에서 물체를 찾아요	Finds the subject inside your outline	在圈出的范围内寻找主体	囲んだ内側で被写体を探します
+칠해서 되살리기	Paint to restore	涂抹恢复	塗って戻す
+칠해서 지우기	Paint to erase	涂抹擦除	塗って消す
+넓히는 정도	Spread	扩展程度	広げる度合い
+0%면 칠한 곳만 바뀌어요	At 0% only the painted area changes	0% 时只改变涂抹处	0%なら塗った所だけ変わります
+지금 것에 더하기	Add to current	添加到当前	今のものに足す
+켜면 전에 딴 부분도 같이 남아요	On: keeps what you already cut out	开启后会保留之前抠出的部分	オンにすると前に切り抜いた部分も残ります
+남기고 싶은 부분을 한 바퀴 둘러 그려 주세요	Draw all the way around the part you want to keep	请绕要保留的部分画一圈	残したい部分をぐるっと囲んでください
+선 안에서 물체를 못 찾았어요. 조금 더 넓게 둘러 그려 보세요	Couldn't find a subject inside the line. Try drawing a wider outline	在线内未找到主体，请画得更宽一些	線の中で被写体が見つかりませんでした。もう少し広く囲んでください
+물체를 잘 못 찾았어요. [외곽선]으로 남길 부분을 둘러 그려 보세요	Couldn't find the subject well. Use [Outline] to circle what to keep	未能很好识别主体，请用[描边]圈出要保留的部分	被写体をうまく見つけられませんでした。[輪郭]で残す部分を囲んでください
+여기엔 되살릴 게 없어요	Nothing to restore here	这里没有可恢复的内容	ここには戻すものがありません
