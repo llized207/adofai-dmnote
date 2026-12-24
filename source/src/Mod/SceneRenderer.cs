@@ -361,7 +361,7 @@ namespace DMNoteKeyViewer
         }
 
         /// <summary>3D 보기의 층 하나: 어느 요소를 어떻게 비틀어 그릴지 (변환은 키뷰어 배치 좌표 × s → 화면).</summary>
-        public sealed class Pose { public int Kind, Index; public Plane2 Map; public float Level, To, Shift; }
+        public sealed class Pose { public int Kind, Index; public Plane2 Map; public float Level, To, Shift; public int Rank; }
 
         readonly List<Scene.CmdSpan> spans = new List<Scene.CmdSpan>();
         readonly GradText.Ctx osCtx = new GradText.Ctx();

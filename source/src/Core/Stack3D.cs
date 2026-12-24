@@ -78,6 +78,26 @@ namespace DMNoteKeyViewer.Core
         }
 
         /// <summary>
+        /// 순서 목록(맨 위가 0번)을 층으로 묶어요: 이어져 있고 같은 id(null이면 혼자)인 것끼리 한 층.
+        /// 사이에 낀 숨긴 것은 층을 가르지 않고 그 층에 같이 넣어요.
+        /// </summary>
+        public static List<List<T>> Levels<T>(List<T> list, Func<T, string> id, Func<T, bool> hidden)
+        {
+            var r = new List<List<T>>(); var wait = new List<T>(); string cur = null;
+            foreach (var x in list)
+            {
+                string k = id(x);
+                if (k != null && k == cur) { r[r.Count - 1].AddRange(wait); wait.Clear(); r[r.Count - 1].Add(x); continue; }
+                if (cur != null && hidden(x)) { wait.Add(x); continue; }
+                foreach (var h in wait) r.Add(new List<T> { h });
+                wait.Clear();
+                r.Add(new List<T> { x }); cur = k;
+            }
+            foreach (var h in wait) r.Add(new List<T> { h });
+            return r;
+        }
+
+        /// <summary>
         /// 순서 바꾸기 (목록은 맨 위가 0번). up/down은 바로 옆의 보이는 것과 자리를 바꾸고, top/bottom은 끝으로.
         /// 바뀐 게 없으면 false.
         /// </summary>

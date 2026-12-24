@@ -14,7 +14,7 @@ namespace DMNoteKeyViewer
     public sealed partial class EditorWindow
     {
         /// <summary>층 하나의 움직임: From → To 층으로, 가는 동안 Side 쪽으로 비켜요 (지나치는 게 보이게).</summary>
-        sealed class Lift { public float From, To, Side, Amp, Sec; public double At; public int Stamp; public SceneRenderer.Pose Pose; public ElemInfo Info; public bool Has; public string Name; }
+        sealed class Lift { public float From, To, Side, Amp, Sec; public double At; public int Stamp; public SceneRenderer.Pose Pose; public ElemInfo Info; public bool Has; public int Mates; public string Name; }
 
         bool view3d; float v3t;                  // 켰는지, 펼쳐진 정도 0~1
         const float Yaw0 = 35, Pitch0 = 25;
@@ -30,7 +30,7 @@ namespace DMNoteKeyViewer
         readonly List<SceneRenderer.Pose> poses = new List<SceneRenderer.Pose>();
         readonly List<int> gone3 = new List<int>();
         readonly Stack3D stack = new Stack3D();
-        int stamp3, count3, hover3 = -1; float gapPx;
+        int stamp3, count3, hover3 = -1; float gapPx, mid3; // count3 = 층 수
         Rect order3; bool order3On;              // 순서 단추들 자리
 
         bool On3D { get { return view3d || v3t > 0; } }
@@ -41,7 +41,7 @@ namespace DMNoteKeyViewer
             var r = Btn3D;
             Ui.Box(r, view3d ? Ui.Accent : Ui.Hover(r) ? Ui.PillHover : Ui.Group, 6, view3d ? Ui.Accent : Ui.Hex("#2c2c2f"), 1);
             Ui.Text(r, view3d ? "3D 끄기" : "3D 보기", 11.5f, Ui.Value, TextAnchor.MiddleCenter, true);
-            if (view3d) Ui.Text(Ui.R(86, TitleH + 9, 540, 24), "끌기: 돌리기 · 클릭: 고르기 · 빈 곳 두 번: 처음 각도 · 휠: 확대 · 휠 누르고 끌기: 옮기기 · Shift+휠: 층 간격", 10.5f, Ui.Dim);
+            if (view3d) Ui.Text(Ui.R(86, TitleH + 9, 640, 24), "끌기: 돌리기 · 클릭: 고르기 · Ctrl+클릭: 여러 개 · 빈 곳 두 번: 처음 각도 · 휠: 확대 · 휠 누르고 끌기: 옮기기 · Shift+휠: 층 간격", 10.5f, Ui.Dim);
             if (pop == Pop.None && Ui.Click(r)) Toggle3D();
         }
 
@@ -51,7 +51,6 @@ namespace DMNoteKeyViewer
             if (view3d) { view3d = false; panelOpen = panel3; drag3 = 0; order3On = false; return; }
             if (!GlBatch.Available) { Toast("이 컴퓨터에서는 3D 보기를 쓸 수 없어요"); return; }
             CloseSub(); fontPage = false; layerPage = false; pickEl = null; drag = DragMode.None;
-            if (Multi) SelectSingle(selKind, selIndex); // 3D에서는 하나씩
             panel3 = panelOpen; panelOpen = false;      // 층이 잘 보이게 패널은 접어 둬요 (오른쪽 위 단추로 열 수 있어요)
             view3d = true; hover3 = -1; lifts.Clear();
             yaw3 = Yaw0; pitch3 = Pitch0; turnAt3 = -10;
@@ -66,12 +65,15 @@ namespace DMNoteKeyViewer
             var infos = new Dictionary<int, ElemInfo>();
             foreach (var i in elems) infos[Enc(i.Kind, i.Index)] = i;
             var list = Layers(); list.RemoveAll(L => L.Hidden || !infos.ContainsKey(Enc(L.Kind, L.Index))); // 위가 0번, 화면에 있는 것만
-            count3 = list.Count; stamp3++;
+            var levels = LevelsOf(list); count3 = levels.Count; stamp3++;
 
             float minX, minY, maxX, maxY;
             if (!ElementBounds(out minX, out minY, out maxX, out maxY)) { minX = minY = 0; maxX = maxY = 100; }
             float big = Mathf.Max(maxX - minX, maxY - minY);
-            gapPx = Mathf.Clamp(big * 0.9f / Mathf.Max(1, count3 - 1), 3, Mathf.Max(12, big * 0.12f)) * gap3;
+            float gap = Mathf.Clamp(big * 0.9f / Mathf.Max(1, count3 - 1), 3, Mathf.Max(12, big * 0.12f)) * gap3, mid = (count3 - 1) / 2f;
+            // 층 수가 바뀌어도 간격과 가운데가 부드럽게 따라오게
+            float near = lifts.Count == 0 ? 1 : 1 - Mathf.Exp(-Mathf.Min(Time.unscaledDeltaTime, 0.1f) * 10);
+            gapPx += (gap - gapPx) * near; mid3 += (mid - mid3) * near;
 
             float open = v3t * v3t * (3 - 2 * v3t);
             float back = Mathf.Clamp01((float)((now - turnAt3) / 0.4));
@@ -86,12 +88,13 @@ namespace DMNoteKeyViewer
             stack.Sx = canvasRect.x + (stack.Cx - viewX) * Z; stack.Sy = canvasRect.y + (stack.Cy - viewY) * Z;
 
             poses.Clear();
-            for (int n = 0; n < list.Count; n++)
+            int rank = list.Count;
+            for (int n = 0; n < levels.Count; n++) foreach (var L in levels[n])
             {
-                var L = list[n]; int enc = Enc(L.Kind, L.Index); float to = count3 - 1 - n;
+                int enc = Enc(L.Kind, L.Index); float to = count3 - 1 - n;
                 Lift f; float side;
                 if (!lifts.TryGetValue(enc, out f)) lifts[enc] = f = new Lift { From = to, To = to, At = -10, Sec = 1, Pose = new SceneRenderer.Pose { Kind = L.Kind, Index = L.Index, Level = to } };
-                f.Stamp = stamp3; f.Name = L.Name;
+                f.Stamp = stamp3; f.Name = L.Name; f.Mates = levels[n].Count; f.Pose.Rank = --rank;
                 f.Has = infos.TryGetValue(enc, out f.Info);
                 if (f.To != to)
                 {
@@ -113,7 +116,7 @@ namespace DMNoteKeyViewer
                 foreach (var kv in lifts) if (kv.Value.Stamp != stamp3) gone3.Add(kv.Key);
                 foreach (int k in gone3) lifts.Remove(k);
             }
-            poses.Sort((a, b) => { int c = a.Level.CompareTo(b.Level); return c != 0 ? c : a.To.CompareTo(b.To); });
+            poses.Sort((a, b) => { int c = a.Level.CompareTo(b.Level); return c != 0 ? c : a.Rank.CompareTo(b.Rank); });
             if (sc.BackgroundEnabled) poses.Insert(0, new SceneRenderer.Pose { Kind = -1, Level = -1 });
             if (stack.Behind) poses.Reverse(); // 뒤에서 보면 맨 아래 층이 가장 가까워요
             foreach (var p in poses) p.Map = SceneMap(World(p));
@@ -123,7 +126,7 @@ namespace DMNoteKeyViewer
         Plane2 World(SceneRenderer.Pose p)
         {
             float open = v3t * v3t * (3 - 2 * v3t);
-            return stack.Layer((p.Level - (count3 - 1) / 2f) * gapPx * open, p.Shift * open);
+            return stack.Layer((p.Level - mid3) * gapPx * open, p.Shift * open);
         }
 
         /// <summary>그리는 쪽 좌표는 (키뷰어 좌표 − 배치 원점) × Z라서 거기에 맞춰요.</summary>
@@ -205,7 +208,9 @@ namespace DMNoteKeyViewer
                 if (!moved3 && e.type == EventType.MouseUp)
                 {
                     int hit = Hit3D(m); bool open = panelOpen;
-                    if (hit >= 0) SelectSingle(KindOf(hit), IndexOf(hit)); else
+                    if (hit >= 0 && (e.control || e.command)) ToggleSelect(KindOf(hit), IndexOf(hit)); // 여러 개 고르기
+                    else if (hit >= 0) SelectSingle(KindOf(hit), IndexOf(hit));
+                    else if (!e.control && !e.command)
                     {
                         selKind = -1; sel.Clear();
                         // 빈 곳을 두 번 누르면 처음 각도로
@@ -256,13 +261,14 @@ namespace DMNoteKeyViewer
         {
             Lift f;
             if (p.Kind < 0 || !lifts.TryGetValue(Enc(p.Kind, p.Index), out f) || !Corners(f)) return;
-            int enc = Enc(p.Kind, p.Index); bool on = selKind >= 0 && enc == Enc(selKind, selIndex);
-            var c = on ? Ui.Accent : new Color(1, 1, 1, (enc == hover3 ? 0.8f : 0.16f) * v3t);
+            int enc = Enc(p.Kind, p.Index); bool on = selKind >= 0 && (Multi ? sel.Contains(enc) : enc == Enc(selKind, selIndex));
+            Lift pick; bool mate = !on && selKind >= 0 && f.Mates > 1 && lifts.TryGetValue(Enc(selKind, selIndex), out pick) && pick.To == f.To; // 같이 움직이는 것들은 연한 보라
+            var c = on ? Ui.Accent : mate ? new Color(Ui.Accent.r, Ui.Accent.g, Ui.Accent.b, 0.6f) : new Color(1, 1, 1, (enc == hover3 ? 0.8f : 0.16f) * v3t);
             float w = on ? Mathf.Max(1.5f, 2 * K) : 1;
             for (int k = 0; k < 4; k++) GlBatch.Line(corner3[k], corner3[(k + 1) % 4], w, c, clip);
         }
 
-        string Place3D(Lift f) { return Loc.F("{0}층 / {1}", Mathf.RoundToInt(f.To) + 1, count3); }
+        string Place3D(Lift f) { return Loc.F("{0}층 / {1}", Mathf.RoundToInt(f.To) + 1, count3) + (f.Mates > 1 ? " (" + Loc.F("{0}개", f.Mates) + ")" : ""); }
 
         void Tag3D(Vector2 m, Lift f)
         {
@@ -275,6 +281,15 @@ namespace DMNoteKeyViewer
 
         // ── 순서 단추 ──
         static readonly string[] Order3 = { "맨 위로", "top", "위로", "up", "아래로", "down", "맨 아래로", "bottom" };
+        static readonly string[] Order3Merge = { "같은 층으로", "merge" };
+        static readonly string[] Order3Split = { "맨 위로", "top", "위로", "up", "아래로", "down", "맨 아래로", "bottom", "층에서 빼기", "split" };
+
+        /// <summary>지금 고른 것에 맞는 단추들: 여러 층에서 골랐으면 합치기, 여럿이 쓰는 층이면 빼기도.</summary>
+        string[] Order3Now(Lift f)
+        {
+            if (Multi) { Lift o; foreach (var x in sel) if (lifts.TryGetValue(x, out o) && o.To != f.To) return Order3Merge; }
+            return f.Mates > 1 ? Order3Split : Order3;
+        }
 
         Rect OrderBtn(int i) { return new Rect(order3.x + 5 * K, order3.y + (30 + i * 27) * K, order3.width - 10 * K, 24 * K); }
 
@@ -283,53 +298,105 @@ namespace DMNoteKeyViewer
             Lift f = null;
             order3On = view3d && v3t > 0.6f && selKind >= 0 && lifts.TryGetValue(Enc(selKind, selIndex), out f) && Corners(f);
             if (!order3On) return;
+            var ops = Order3Now(f); float h = (35 + 27 * ops.Length / 2) * K;
             // 단추를 누르는 동안은 요소가 움직여도 단추는 그 자리에 (잇달아 누를 수 있게)
             if (!order3.Contains(Event.current.mousePosition) || order3.width <= 0 || order3Of != Enc(selKind, selIndex))
             {
                 order3Of = Enc(selKind, selIndex);
                 float x0 = float.MaxValue, x1 = float.MinValue, y0 = float.MaxValue, y1 = float.MinValue;
                 foreach (var c in corner3) { x0 = Mathf.Min(x0, c.x); x1 = Mathf.Max(x1, c.x); y0 = Mathf.Min(y0, c.y); y1 = Mathf.Max(y1, c.y); }
-                float w = 96 * K, h = 143 * K, right = panelOpen ? Ui.R(PanelX, 0, 0, 0).x : clip.xMax;
+                float w = 104 * K, right = panelOpen ? Ui.R(PanelX, 0, 0, 0).x : clip.xMax;
                 float x = x1 + 10 * K;
                 if (x + w > right - 6 * K) x = x0 - 10 * K - w; // 오른쪽이 좁으면 왼쪽에
                 x = Mathf.Clamp(x, clip.x + 6 * K, Mathf.Max(clip.x + 6 * K, right - w - 6 * K));
                 float y = Mathf.Clamp((y0 + y1) / 2 - h / 2, clip.y + 40 * K, Mathf.Max(clip.y + 40 * K, clip.yMax - h - 8 * K));
                 order3 = new Rect(x, y, w, h);
             }
+            order3.height = h;
             Ui.Box(order3, Ui.Popup, 8, Ui.PopupBorder, 1);
             Ui.Text(new Rect(order3.x, order3.y + 4 * K, order3.width, 22 * K), Place3D(f), 11, Ui.Dim, TextAnchor.MiddleCenter);
-            for (int i = 0; i < 4; i++)
+            for (int i = 0; i * 2 < ops.Length; i++)
             {
-                var r = OrderBtn(i); bool can = CanOrder(f, i);
+                var r = OrderBtn(i); bool can = CanOrder(f, ops[i * 2 + 1]);
                 Ui.Box(r, can && Ui.Hover(r) ? Ui.Accent : Ui.Pill, 5);
-                Ui.Text(r, Order3[i * 2], 12, can ? Ui.Value : Ui.Hex("#5a5a5e"), TextAnchor.MiddleCenter);
+                Ui.Text(r, ops[i * 2], 12, can ? Ui.Value : Ui.Hex("#5a5a5e"), TextAnchor.MiddleCenter);
             }
         }
 
         int order3Of = -1;
 
-        bool CanOrder(Lift f, int i) { return i < 2 ? f.To < count3 - 1 : f.To > 0; }
+        bool CanOrder(Lift f, string op) { return op == "merge" || op == "split" || (op == "top" || op == "up" ? f.To < count3 - 1 : f.To > 0); }
 
         void OrderClick(Vector2 m)
         {
             Lift f;
             if (selKind < 0 || !lifts.TryGetValue(Enc(selKind, selIndex), out f)) return;
-            for (int i = 0; i < 4; i++) if (OrderBtn(i).Contains(m)) { if (CanOrder(f, i)) Order3D(Order3[i * 2 + 1]); return; }
+            var ops = Order3Now(f);
+            for (int i = 0; i * 2 < ops.Length; i++)
+            {
+                if (!OrderBtn(i).Contains(m)) continue;
+                string op = ops[i * 2 + 1];
+                if (op == "merge") MergeLevels(); else if (op == "split") SplitLevel(); else if (CanOrder(f, op)) Order3D(op);
+                return;
+            }
         }
 
-        /// <summary>고른 요소의 순서를 바꾸고 바로 저장 목록·게임 화면에 적용해요. 자리를 바꾸는 둘은 서로 반대쪽으로 비켜 지나가요.</summary>
+        // ── 층 ──
+        // 같은 층 = 순서 목록에서 이어져 있고 depthId가 같은 요소들 (이 모드 전용). 겹치면 그리는 순서는 그대로 있어요.
+        static string DepthOf(Layer L) { string d = J.Str(L.El, "depthId"); return string.IsNullOrEmpty(d) ? null : d; }
+        static List<List<Layer>> LevelsOf(List<Layer> list) { return Stack3D.Levels(list, DepthOf, L => L.Hidden); }
+
+        void SaveLevels(List<List<Layer>> levels)
+        {
+            int n = 0; foreach (var g in levels) n += g.Count;
+            foreach (var g in levels) foreach (var L in g) L.El["zIndex"] = (double)--n;
+            Changed(false);
+        }
+
+        /// <summary>고른 요소의 층을 통째로 옮기고 바로 게임 화면에도 적용해요. 자리를 바꾸는 두 층은 서로 반대쪽으로 비켜 지나가요.</summary>
         void Order3D(string how)
         {
             var el = El(); if (el == null) return;
-            var list = Layers(); int i = list.FindIndex(L => L.El == el);
-            var old = new List<Layer>(list);
-            if (!Stack3D.Move(list, i, how, L => !lifts.ContainsKey(Enc(L.Kind, L.Index)))) return;
+            var levels = LevelsOf(Layers()); int i = levels.FindIndex(g => g.Exists(L => L.El == el));
+            if (i < 0) return;
+            var mine = levels[i];
+            if (!Stack3D.Move(levels, i, how, g => !g.Exists(L => lifts.ContainsKey(Enc(L.Kind, L.Index))))) return;
             liftSide.Clear();
-            liftSide[Enc(selKind, selIndex)] = 1;
-            if (how == "up" || how == "down")
-                for (int k = 0; k < list.Count; k++) if (list[k] != old[k] && list[k].El != el) liftSide[Enc(list[k].Kind, list[k].Index)] = -1;
-            for (int k = 0; k < list.Count; k++) list[k].El["zIndex"] = (double)(list.Count - 1 - k);
-            Changed(false);
+            foreach (var L in mine) liftSide[Enc(L.Kind, L.Index)] = 1;
+            if (how == "up" || how == "down") foreach (var L in levels[i]) liftSide[Enc(L.Kind, L.Index)] = -1;
+            SaveLevels(levels);
+        }
+
+        /// <summary>고른 요소들(과 그 층의 요소들)을 한 층으로. 고른 것 중 가장 위 자리에 모여요.</summary>
+        void MergeLevels()
+        {
+            var els = new HashSet<Dictionary<string, object>>(SelectedEls());
+            var levels = LevelsOf(Layers()); var hit = levels.FindAll(g => g.Exists(L => els.Contains(L.El)));
+            if (hit.Count < 2) { Toast("이미 같은 층이에요"); return; }
+            int at = levels.IndexOf(hit[0]); string id = "depth-" + Guid.NewGuid().ToString("N").Substring(0, 12);
+            var all = new List<Layer>();
+            foreach (var g in hit) { all.AddRange(g); levels.Remove(g); }
+            foreach (var L in all) if (!L.Hidden || els.Contains(L.El) || DepthOf(L) != null) L.El["depthId"] = id;
+            levels.Insert(at, all);
+            SaveLevels(levels);
+            Toast(Loc.F("{0}개를 같은 층에 뒀어요", all.Count));
+        }
+
+        /// <summary>고른 요소들을 층에서 빼서 바로 위에 한 층씩.</summary>
+        void SplitLevel()
+        {
+            var els = new HashSet<Dictionary<string, object>>(SelectedEls());
+            var levels = LevelsOf(Layers());
+            for (int i = levels.Count - 1; i >= 0; i--)
+            {
+                var g = levels[i]; if (g.Count < 2) continue;
+                var off = g.FindAll(L => els.Contains(L.El)); if (off.Count == 0) continue;
+                g.RemoveAll(L => off.Contains(L));
+                if (g.Count == 1) g[0].El.Remove("depthId");
+                if (g.Count == 0) levels.RemoveAt(i);
+                for (int k = off.Count - 1; k >= 0; k--) { off[k].El.Remove("depthId"); levels.Insert(i, new List<Layer> { off[k] }); }
+            }
+            SaveLevels(levels);
         }
     }
 }

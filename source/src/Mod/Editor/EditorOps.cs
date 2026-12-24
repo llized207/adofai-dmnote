@@ -23,6 +23,7 @@ namespace DMNoteKeyViewer
                 opts.Add(new KeyValuePair<string, string>("맨 위로", "top"));
                 opts.Add(new KeyValuePair<string, string>("맨 아래로", "bottom"));
                 opts.Add(new KeyValuePair<string, string>("그룹으로 묶기", "group"));
+                opts.Add(new KeyValuePair<string, string>("같은 층으로", "level"));
                 if (PickedSprites().Count > 0) opts.Add(new KeyValuePair<string, string>("키에 붙이기", "attach"));
                 opts.Add(LockOpt(false));
                 if (SelectionHasGroup()) opts.Add(new KeyValuePair<string, string>("그룹 풀기", "ungroup"));
@@ -97,6 +98,7 @@ namespace DMNoteKeyViewer
                 case "addvideo": AddVideo(rx, ry); break;
                 case "tokey": SpriteToKey(El()); break;
                 case "attach": AttachPicked(); break;
+                case "level": MergeLevels(); break;
                 case "detach": DetachPicked(); break;
                 case "deco": propTab = 3; panelOpen = true; layerPage = false; panelScroll = 0; break;
                 case "drawidle": OpenKeyPaint(El(), false); break;

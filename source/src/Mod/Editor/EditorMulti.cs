@@ -187,7 +187,7 @@ namespace DMNoteKeyViewer
         // ── 패널 값 → 같이 고른 요소 ──
         string propSnapshot;
         int propKind = -1, propIndex = -1;
-        static readonly HashSet<string> NoCopy = new HashSet<string> { "id", "dx", "dy", "zIndex", "layerName", "groupId", "layerLocked", "textStyle", "attachKey" };
+        static readonly HashSet<string> NoCopy = new HashSet<string> { "id", "dx", "dy", "zIndex", "layerName", "groupId", "layerLocked", "textStyle", "attachKey", "depthId" };
 
         void SnapshotPrimary()
         {
