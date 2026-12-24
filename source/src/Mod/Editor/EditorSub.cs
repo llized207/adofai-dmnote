@@ -27,7 +27,8 @@ namespace DMNoteKeyViewer
         SubPop sub;
         Rect subRect;
         float subAnchorY;          // 버튼 위치 (화면 px)
-        bool subActive;            // 대기 / 입력
+        /// <summary>대기 / 입력: 패널의 기본·눌림 상태와 같은 값 (캔버스의 눌린 모습 미리보기도 같이 바뀌게).</summary>
+        bool subActive { get { return activeState; } set { activeState = value; } }
         string mapMatchPending = "any"; // 키가 하나뿐일 때 고른 반응 방식 (둘 이상이 되면 저장)
         Rect lastBtnRect;
         readonly Dictionary<string, Texture2D> previewTex = new Dictionary<string, Texture2D>();
@@ -37,7 +38,6 @@ namespace DMNoteKeyViewer
             CommitEditIfAny();
             if (sub == s) { CloseSub(); return; }
             sub = s;
-            subActive = activeState;
             subAnchorY = lastBtnRect.y;
             mapMatchPending = "any";
             spritePose = -1;
