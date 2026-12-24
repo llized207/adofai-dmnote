@@ -779,6 +779,23 @@ namespace DMNoteKeyViewer.Core
             new[] { "누른 곳과 이어진 같은 색이 한 번에 채워져요 · Alt+클릭: 색 뽑기 · 휠: 확대", "Fills the connected area of the same color · Alt+click: pick color · Wheel: zoom", "一次填满相连的同色区域 · Alt+点击：取色 · 滚轮：缩放", "つながった同じ色を一度に塗ります · Alt+クリック: 色を取る · ホイール: 拡大" },
             new[] { "이어진 곳만", "Connected only", "仅相连区域", "つながった所だけ" },
             new[] { "다른 레이어 선도 보기", "Use other layers' lines", "参考其他图层的线条", "他のレイヤーの線も見る" },
+            new[] { "선택", "Select", "选择", "選択" },
+            new[] { "덩어리", "Object", "整块", "かたまり" },
+            new[] { "같은 색", "Same color", "同色", "同じ色" },
+            new[] { "새로", "New", "新建", "新規" },
+            new[] { "더하기", "Add", "添加", "追加" },
+            new[] { "누르면 이어져 있는 그림 한 덩어리", "Click to pick a whole connected piece", "点击选中一整块相连的图", "クリックでつながった絵をまとめて選択" },
+            new[] { "누르면 이어진 비슷한 색", "Click to pick connected similar color", "点击选中相连的相似颜色", "クリックでつながった似た色を選択" },
+            new[] { "끌어서 고르기", "Drag to select", "拖动选择", "ドラッグで選択" },
+            new[] { "고른 그림을 레이어로 옮기기", "Move selection to layer", "将所选移到图层", "選択をレイヤーへ移動" },
+            new[] { "+ 새 레이어", "+ New layer", "+ 新图层", "+ 新規レイヤー" },
+            new[] { "여기 그림은 다른 레이어에 있어요. 지금 고른 건 {0}이에요", "The drawing here is on another layer. The current one is {0}", "此处的图在其他图层，当前为 {0}", "ここの絵は別のレイヤーにあります。今は{0}です" },
+            new[] { "고른 곳에 {0}의 그림이 없어요", "{0} has nothing in the selection", "所选处没有 {0} 的图", "選択した所に{0}の絵がありません" },
+            new[] { "{0}(으)로 옮겼어요. 꺼져 있는 레이어라 안 보여요", "Moved to {0}. It's hidden, so you can't see it", "已移到 {0}，该图层已隐藏", "{0}へ移しました。非表示のレイヤーです" },
+            new[] { "{0}(으)로 옮겼어요", "Moved to {0}", "已移到 {0}", "{0}へ移しました" },
+            new[] { "그림을 골라 주세요 · Shift: 더하기 · Alt: 빼기 · Ctrl+A: 전부", "Pick part of the drawing · Shift: add · Alt: subtract · Ctrl+A: all", "请选择图画 · Shift：添加 · Alt：减去 · Ctrl+A：全选", "絵を選んでください · Shift: 追加 · Alt: 除く · Ctrl+A: 全部" },
+            new[] { "고른 곳을 끌면 옮겨져요 · 화살표: 1px씩 · Delete: 지우기 · Shift: 더하기 · Alt: 빼기 · Esc: 선택 취소", "Drag the selection to move · Arrows: 1px · Delete: erase · Shift: add · Alt: subtract · Esc: deselect", "拖动所选可移动 · 方向键：1px · Delete：擦除 · Shift：添加 · Alt：减去 · Esc：取消", "選択をドラッグで移動 · 矢印: 1px · Delete: 消す · Shift: 追加 · Alt: 除く · Esc: 解除" },
+            new[] { "지금 레이어: {0}", "Current layer: {0}", "当前图层：{0}", "今のレイヤー: {0}" },
         };
     }
 }

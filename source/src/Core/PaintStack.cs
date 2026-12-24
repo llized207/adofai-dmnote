@@ -251,6 +251,45 @@ namespace DMNoteKeyViewer.Core
         public void Cut(List<float> pts, bool keep, bool everyLayer) { if (!Busy) Pixels(everyLayer ? new List<PaintLayer>(Layers) : One(), d => d.Cut(pts, keep)); }
         /// <summary>고른 레이어의 그림을 통째로 바꿔요. 바뀐 게 있으면 true.</summary>
         public bool SetPixels(byte[] px) { if (Busy) return false; int n = undo.Count, v = Cur.Doc.Version; Pixels(One(), d => d.SetPixels(px)); return Cur.Doc.Version != v || undo.Count != n; }
+        // ── 고른 곳 ── sel: 캔버스 칸마다 골랐는지
+        /// <summary>고른 곳의 그림만 옮겨 보여요 (고른 레이어에서). EndMove로 끝내요.</summary>
+        public void FloatTo(bool[] sel, int[] box, int dx, int dy) { if (!Cur.Doc.InStroke && moveFrom == null) Cur.Doc.FloatTo(sel, box, dx, dy); }
+
+        static byte[] Without(byte[] px, bool[] sel, out bool any)
+        {
+            var r = (byte[])px.Clone(); any = false;
+            for (int i = 0; i < sel.Length; i++) if (sel[i] && r[i * 4 + 3] != 0) { any = true; Array.Clear(r, i * 4, 4); }
+            return r;
+        }
+
+        /// <summary>고른 곳을 지워요. 지울 게 없으면 false.</summary>
+        public bool EraseSel(bool[] sel)
+        {
+            if (Busy) return false;
+            bool any; var px = Without(Cur.Doc.Px, sel, out any);
+            return any && SetPixels(px);
+        }
+
+        /// <summary>고른 곳의 그림을 다른 레이어로 (같은 자리에, 그 레이어 그림 위로). to가 -1이면 새 레이어를 바로 위에 만들어요. 되돌리기는 한 번.</summary>
+        public bool SendSel(bool[] sel, int to, string name)
+        {
+            if (Busy || to == active || to >= Layers.Count) return false;
+            var from = Cur; bool any; var left = Without(from.Doc.Px, sel, out any);
+            if (!any) return false;
+            int n = undo.Count; PaintLayer dst;
+            if (to < 0) { if (!Add(name)) return false; dst = Cur; } else dst = Layers[to];
+            var put = (byte[])dst.Doc.Px.Clone(); var src = from.Doc.Px;
+            for (int i = 0; i < sel.Length; i++) if (sel[i]) Mix(put, i * 4, src, i * 4, 1);
+            Pixels(new List<PaintLayer> { from, dst }, d => d.SetPixels(d == from.Doc ? left : put));
+            active = Layers.IndexOf(dst);
+            if (undo.Count == n + 2)
+            {
+                var b = undo[n + 1]; var a = undo[n]; undo.RemoveRange(n, 2);
+                Push(() => { b.Undo(); a.Undo(); active = Math.Max(0, Layers.IndexOf(from)); return true; }, () => { a.Redo(); b.Redo(); return true; });
+            }
+            return true;
+        }
+
         public int UndoCount { get { return undo.Count; } }
         PaintShape moveFrom;
         public void MoveTo(int dx, int dy)

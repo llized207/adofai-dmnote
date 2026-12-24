@@ -383,10 +383,35 @@ namespace DMNoteKeyViewer.Core
             MarkAll();
         }
 
+        // 고른 곳만 옮기기: hole = 고른 곳을 뺀 그림, 옮긴 조각을 그 위에 얹어요
+        byte[] hole; int fx0, fy0, fx1, fy1;
+
+        /// <summary>고른 곳(sel, 네모 box 안)만 처음 자리에서 (dx, dy)만큼 옮겨 보여요. EndMove로 끝내요.</summary>
+        public void FloatTo(bool[] sel, int[] box, int dx, int dy)
+        {
+            if (InStroke) End();
+            if (moveSrc == null)
+            {
+                moveSrc = (byte[])Px.Clone(); hole = (byte[])Px.Clone();
+                for (int y = box[1]; y < box[3]; y++) for (int x = box[0]; x < box[2]; x++) if (sel[y * W + x]) Array.Clear(hole, (y * W + x) * 4, 4);
+                fx0 = box[0]; fy0 = box[1]; fx1 = box[2]; fy1 = box[3];
+            }
+            for (int y = fy0; y < fy1; y++) Buffer.BlockCopy(hole, (y * W + fx0) * 4, Px, (y * W + fx0) * 4, (fx1 - fx0) * 4);
+            if (fx1 > fx0 && fy1 > fy0) Mark(fx0, fy0, fx1, fy1);
+            fx0 = Math.Max(0, Math.Min(W, box[0] + dx)); fx1 = Math.Max(fx0, Math.Min(W, box[2] + dx)); fy0 = Math.Max(0, Math.Min(H, box[1] + dy)); fy1 = Math.Max(fy0, Math.Min(H, box[3] + dy));
+            for (int y = fy0; y < fy1; y++)
+                for (int x = fx0; x < fx1; x++)
+                {
+                    int m = (y - dy) * W + x - dx;
+                    if (sel[m]) PaintStack.Mix(Px, (y * W + x) * 4, moveSrc, m * 4, 1);
+                }
+            if (fx1 > fx0 && fy1 > fy0) Mark(fx0, fy0, fx1, fy1);
+        }
+
         public void EndMove(bool keep)
         {
             if (moveSrc == null) return;
-            var src = moveSrc; moveSrc = null;
+            var src = moveSrc; moveSrc = null; hole = null;
             if (keep) { Push(Grab(src, 0, 0, W, H)); ForgetCopy(); }
             else { Buffer.BlockCopy(src, 0, Px, 0, Px.Length); MarkAll(); }
         }

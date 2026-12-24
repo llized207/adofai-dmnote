@@ -1,6 +1,7 @@
 // ADOFAI KeyViewer (얼불춤 UMM 모드) - Copyright (C) 2026 라이즈 llized
 // SPDX-License-Identifier: GPL-3.0-only
 using System;
+using System.Collections.Generic;
 
 namespace DMNoteKeyViewer.Core
 {
@@ -8,12 +9,10 @@ namespace DMNoteKeyViewer.Core
     public static class Bucket
     {
         /// <summary>
-        /// px: 칠할 레이어, see: 경계를 볼 그림 (보통 합친 그림). tol 0~1: 얼마나 다른 색까지 같은 곳으로 볼지.
-        /// joined: 이어진 곳만 (아니면 그림 전체의 비슷한 색). 새 그림을 돌려줘요. 누른 곳이 그림 밖이면 null.
+        /// 누른 곳과 비슷한 색인 곳. joined: 이어진 곳만. diff: 자리마다 누른 색과의 차이 (0~255), lim: 같은 곳으로 본 차이.
         /// </summary>
-        public static byte[] Fill(byte[] px, byte[] see, int W, int H, int x, int y, RGBA c, float opacity, float tol, bool joined)
+        static bool[] Find(byte[] see, int W, int H, int x, int y, float tol, bool joined, out Func<int, int> diffOut, out int limOut)
         {
-            if (x < 0 || y < 0 || x >= W || y >= H) return null;
             int s = (y * W + x) * 4, a0 = see[s + 3], r0 = see[s] * a0 / 255, g0 = see[s + 1] * a0 / 255, b0 = see[s + 2] * a0 / 255;
             // 차이: 투명도를 곱한 색끼리 (투명한 곳은 색이 뭐든 같아요)
             Func<int, int> diff = i =>
@@ -49,6 +48,55 @@ namespace DMNoteKeyViewer.Core
                     }
                 }
             }
+            diffOut = diff; limOut = lim;
+            return hit;
+        }
+
+        /// <summary>누른 곳과 이어진 그림 한 덩어리 (색은 상관없이, 투명한 곳에서 끊겨요). 빈 곳이면 null.</summary>
+        public static bool[] Blob(byte[] px, int W, int H, int x, int y)
+        {
+            if (x < 0 || y < 0 || x >= W || y >= H || px[(y * W + x) * 4 + 3] == 0) return null;
+            var hit = new bool[W * H]; var st = new Stack<int>(); st.Push(y * W + x); hit[y * W + x] = true;
+            while (st.Count > 0)
+            {
+                int i = st.Pop(), cx = i % W, cy = i / W;
+                for (int dy = -1; dy <= 1; dy++) for (int dx = -1; dx <= 1; dx++)
+                {
+                    int qx = cx + dx, qy = cy + dy, q = qy * W + qx;
+                    if (qx < 0 || qy < 0 || qx >= W || qy >= H || hit[q] || px[q * 4 + 3] == 0) continue;
+                    hit[q] = true; st.Push(q);
+                }
+            }
+            return hit;
+        }
+
+        /// <summary>요술봉: 비슷한 색으로 이어진 곳. 옅은 가장자리 한두 칸까지 넣어요 (옮긴 뒤에 테두리가 남지 않게). 그림 밖이면 null.</summary>
+        public static bool[] Region(byte[] see, int W, int H, int x, int y, float tol, bool joined)
+        {
+            if (x < 0 || y < 0 || x >= W || y >= H) return null;
+            Func<int, int> d; int lim; var hit = Find(see, W, H, x, y, tol, joined, out d, out lim);
+            for (int pass = 0; pass < 2; pass++)
+            {
+                var add = new List<int>();
+                for (int i = 0; i < hit.Length; i++)
+                {
+                    int a = see[i * 4 + 3], xx = i % W;
+                    if (hit[i] || a == 0 || a == 255) continue;
+                    if (xx > 0 && hit[i - 1] || xx < W - 1 && hit[i + 1] || i >= W && hit[i - W] || i < hit.Length - W && hit[i + W]) add.Add(i);
+                }
+                foreach (int i in add) hit[i] = true;
+            }
+            return hit;
+        }
+
+        /// <summary>
+        /// px: 칠할 레이어, see: 경계를 볼 그림 (보통 합친 그림). tol 0~1: 얼마나 다른 색까지 같은 곳으로 볼지.
+        /// joined: 이어진 곳만 (아니면 그림 전체의 비슷한 색). 새 그림을 돌려줘요. 누른 곳이 그림 밖이면 null.
+        /// </summary>
+        public static byte[] Fill(byte[] px, byte[] see, int W, int H, int x, int y, RGBA c, float opacity, float tol, bool joined)
+        {
+            if (x < 0 || y < 0 || x >= W || y >= H) return null;
+            Func<int, int> diff; int lim; var hit = Find(see, W, H, x, y, tol, joined, out diff, out lim);
 
             var o = (byte[])px.Clone();
             float op = Math.Max(0, Math.Min(1, opacity * c.A));
