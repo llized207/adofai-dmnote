@@ -22,7 +22,7 @@ namespace DMNoteKeyViewer
         Dictionary<string, object> paintHost; float paintNewS = PaintNewScale; // 새 그림을 붙일 키 (뒤에 비쳐 보여요), 작업 px당 키뷰어 px
         const float PaintNewScale = 0.5f;   // 새 그림: 캔버스 2px = 키뷰어 1px (또렷하게)
 
-        enum PT { Pen, Eraser, Restore, Cut, Pick, Move, Blur, Mosaic, Shape, Text, Pixel, Nukki, Fill, Select, Back }
+        enum PT { Pen, Eraser, Restore, Cut, Pick, Move, Blur, Mosaic, Shape, Text, Pixel, Nukki, Fill, Select, Back, Scratch }
         PT ptool = PT.Pen;
         // 도구 설정은 다음에 열 때도 그대로
         static float penSize = 12, eraseSize = 40, penHard = 1, eraseHard = 0.8f, penOpacity = 1;
@@ -36,9 +36,9 @@ namespace DMNoteKeyViewer
         static bool fxAll = true, eraseAll;   // 흐림·모자이크 / 지우개를 보이는 모든 레이어에
         bool EveryLayer { get { return paint.Layers.Count > 1 && (ptool == PT.Blur || ptool == PT.Mosaic ? fxAll : ptool == PT.Eraser && eraseAll); } }
 
-        static bool IsBrush(PT t) { return t == PT.Pen || t == PT.Eraser || t == PT.Restore || t == PT.Blur || t == PT.Mosaic; }
+        static bool IsBrush(PT t) { return t == PT.Pen || t == PT.Scratch || t == PT.Eraser || t == PT.Restore || t == PT.Blur || t == PT.Mosaic; }
         /// <summary>붓마다 굵기를 따로 기억해요.</summary>
-        float BrushSize { get { return ptool == PT.Nukki ? nukSize : ptool == PT.Pen ? penSize : ptool == PT.Eraser ? eraseSize : ptool == PT.Restore ? restoreSize : ptool == PT.Mosaic ? mosSize : blurSize; } }
+        float BrushSize { get { return ptool == PT.Nukki ? nukSize : ptool == PT.Pen ? penSize : ptool == PT.Scratch ? scrSize : ptool == PT.Eraser ? eraseSize : ptool == PT.Restore ? restoreSize : ptool == PT.Mosaic ? mosSize : blurSize; } }
         static float pHue, pSat, pVal = 1;
         static string cutShape = "rect";
         static bool cutAll;
@@ -245,7 +245,7 @@ namespace DMNoteKeyViewer
         void DestroyPaint()
         {
             ClosePaint();
-            if (svTex != null) Destroy(svTex); if (hueTex != null) Destroy(hueTex); if (gradTex != null) Destroy(gradTex); gradTex = null; gradTexFor = null; if (lineMat != null) Destroy(lineMat);
+            if (scrTex != null) Destroy(scrTex); scrTex = null; if (svTex != null) Destroy(svTex); if (hueTex != null) Destroy(hueTex); if (gradTex != null) Destroy(gradTex); gradTex = null; gradTexFor = null; if (lineMat != null) Destroy(lineMat);
             svTex = hueTex = null; lineMat = null;
         }
 
@@ -378,15 +378,15 @@ namespace DMNoteKeyViewer
 
             // 왼쪽: 도구
             float ty = 54;
-            ptStep = Mathf.Min(38, (WH - 58) / (paint.Cur.Doc.HasOriginal ? 16 : 15)); // 창이 낮으면 촘촘하게
-            PTool(ref ty, PT.Pen, "펜"); PTool(ref ty, PT.Fill, "페인트"); PTool(ref ty, PT.Pixel, "픽셀"); PTool(ref ty, PT.Eraser, "지우개");
+            ptStep = Mathf.Min(38, (WH - 58) / (paint.Cur.Doc.HasOriginal ? 17 : 16)); // 창이 낮으면 촘촘하게
+            PTool(ref ty, PT.Pen, "펜"); PTool(ref ty, PT.Scratch, "스크래치"); PTool(ref ty, PT.Fill, "페인트"); PTool(ref ty, PT.Pixel, "픽셀"); PTool(ref ty, PT.Eraser, "지우개");
             if (paint.Cur.Doc.HasOriginal) PTool(ref ty, PT.Restore, "되살리기");
             PTool(ref ty, PT.Shape, "도형"); PTool(ref ty, PT.Text, "텍스트"); PTool(ref ty, PT.Blur, "흐림"); PTool(ref ty, PT.Mosaic, "모자이크");
             PTool(ref ty, PT.Nukki, "누끼"); PTool(ref ty, PT.Cut, "자르기"); PTool(ref ty, PT.Select, "선택"); PTool(ref ty, PT.Move, "옮기기"); PTool(ref ty, PT.Pick, "스포이트"); PTool(ref ty, PT.Back, "배경");
 
             // 아래: 도움말
             string tip = ptool == PT.Cut ? (cutPts == null ? (cutShape == "lasso" ? "원하는 모양을 따라 그려 주세요" : "끌어서 모양을 그려 주세요 (Shift: 가로세로 같게)") : "안쪽을 끌면 옮겨져요. 오른쪽에서 남길지 지울지 골라 주세요")
-                : ptool == PT.Nukki ? NukkiTip() : ptool == PT.Select ? SelTip() : ptool == PT.Back ? "그림 뒤에 깔 색이나 이미지를 골라요 · 휠: 확대 · 오른쪽 버튼 끌기: 옮겨 보기" : ptool == PT.Fill ? "누른 곳과 이어진 같은 색이 한 번에 채워져요 · Alt+클릭: 색 뽑기 · 휠: 확대" : ptool == PT.Pixel ? "누르거나 끌면 칸에 맞춰 찍혀요 · Alt+클릭: 색 뽑기 · [ ]: 칸 크기 · 휠: 확대" : ptool == PT.Move ? "끌면 고른 레이어가 옮겨져요" : ptool == PT.Text ? TextTip() : ptool == PT.Shape ? "끌면 도형이 생겨요 · Ctrl+모서리 클릭: 그 모서리만 라운딩 · Shift: 가로세로 같게" : ptool == PT.Mosaic ? "칠한 곳만 픽셀로 바뀌어요 · 강도가 셀수록 픽셀이 커져요 · [ ]: 굵기" : ptool == PT.Blur ? "칠한 곳만 흐려져요 · 다시 칠하면 더 흐려져요 · [ ]: 굵기" : ptool == PT.Restore ? "지운 곳을 원래대로 되살려요" : ptool == PT.Pick ? (paintPicking ? "화면 아무 곳이나 클릭하면 그 색을 가져와요 (오른쪽 클릭·Esc 취소)" : "그림에서 색을 눌러 뽑아요") : "휠: 확대 · 오른쪽 버튼 끌기: 옮겨 보기 · [ ]: 굵기";
+                : ptool == PT.Nukki ? NukkiTip() : ptool == PT.Select ? SelTip() : ptool == PT.Scratch ? "긋는 자리마다 다른 색이 나와요 · [ ]: 굵기 · 휠: 확대" : ptool == PT.Back ? "그림 뒤에 깔 색이나 이미지를 골라요 · 휠: 확대 · 오른쪽 버튼 끌기: 옮겨 보기" : ptool == PT.Fill ? "누른 곳과 이어진 같은 색이 한 번에 채워져요 · Alt+클릭: 색 뽑기 · 휠: 확대" : ptool == PT.Pixel ? "누르거나 끌면 칸에 맞춰 찍혀요 · Alt+클릭: 색 뽑기 · [ ]: 칸 크기 · 휠: 확대" : ptool == PT.Move ? "끌면 고른 레이어가 옮겨져요" : ptool == PT.Text ? TextTip() : ptool == PT.Shape ? "끌면 도형이 생겨요 · Ctrl+모서리 클릭: 그 모서리만 라운딩 · Shift: 가로세로 같게" : ptool == PT.Mosaic ? "칠한 곳만 픽셀로 바뀌어요 · 강도가 셀수록 픽셀이 커져요 · [ ]: 굵기" : ptool == PT.Blur ? "칠한 곳만 흐려져요 · 다시 칠하면 더 흐려져요 · [ ]: 굵기" : ptool == PT.Restore ? "지운 곳을 원래대로 되살려요" : ptool == PT.Pick ? (paintPicking ? "화면 아무 곳이나 클릭하면 그 색을 가져와요 (오른쪽 클릭·Esc 취소)" : "그림에서 색을 눌러 뽑아요") : "휠: 확대 · 오른쪽 버튼 끌기: 옮겨 보기 · [ ]: 굵기";
             Ui.Text(Ui.R(88, WH - 30, WW - 400 - LayW, 29), tip, 11, Ui.Dim);
             Ui.Text(Ui.R(WW - 330 - LayW, WH - 30, 108, 29), paint.W + "×" + paint.H + " · " + Mathf.RoundToInt(pz * 100) + "%", 11, Ui.Dim, TextAnchor.MiddleRight);
 
@@ -487,6 +487,7 @@ namespace DMNoteKeyViewer
                 if (paint.Layers.Count > 1) NukToggle(x, ref y, w, "다른 레이어 선도 보기", ref fillSee);
                 return;
             }
+            if (ptool == PT.Scratch) { ScratchPanel(e, x, y, w); return; }
             if (ptool == PT.Restore)
             {
                 PSlide(e, "rs", "굵기", x, ref y, w, ref restoreSize, 1, MaxBrush, true, "px");
@@ -580,7 +581,7 @@ namespace DMNoteKeyViewer
         void StrokeNote()
         {
             if (paint.Turned != null) Toast(paint.Turned.IsText ? "텍스트가 그림으로 바뀌었어요. 텍스트로 되돌리려면 Ctrl+Z" : "도형이 그림으로 바뀌었어요. 도형으로 되돌리려면 Ctrl+Z");
-            else if (ptool != PT.Pen && ptool != PT.Restore && !(ptool == PT.Pixel && !pixErase) && paint.LastStroke == 1)
+            else if (ptool != PT.Pen && ptool != PT.Scratch && ptool != PT.Restore && !(ptool == PT.Pixel && !pixErase) && paint.LastStroke == 1)
                 Toast(paint.Layers.Count > 1 && !EveryLayer ? "고른 레이어에는 여기 그림이 없어요. 레이어를 고르거나 [모든 레이어에 적용]을 켜 주세요" : "여기엔 그림이 없어요");
             else if ((ptool == PT.Blur || ptool == PT.Mosaic) && paint.LastStroke == 2) Toast("한 가지 색인 곳은 바뀌지 않아요. 가장자리나 무늬가 있는 곳을 칠해 주세요");
         }
@@ -813,7 +814,7 @@ namespace DMNoteKeyViewer
             if (!IsBrush(ptool) && !NukPen) return;
             float s = BrushSize;
             s = Mathf.Clamp(s + d * Mathf.Max(1, Mathf.Round(s * 0.15f)), 1, MaxBrush);
-            if (NukPen) nukSize = s; else if (ptool == PT.Pen) penSize = s; else if (ptool == PT.Eraser) eraseSize = s; else if (ptool == PT.Restore) restoreSize = s; else if (ptool == PT.Mosaic) mosSize = s; else blurSize = s;
+            if (NukPen) nukSize = s; else if (ptool == PT.Pen) penSize = s; else if (ptool == PT.Scratch) scrSize = s; else if (ptool == PT.Eraser) eraseSize = s; else if (ptool == PT.Restore) restoreSize = s; else if (ptool == PT.Mosaic) mosSize = s; else blurSize = s;
         }
 
         void PaintInput(Event e, Rect view)
@@ -893,9 +894,10 @@ namespace DMNoteKeyViewer
                 else
                 {
                     var c = Color.HSVToRGB(pHue, pSat, pVal);
-                    bool pen = ptool == PT.Pen;
-                    paint.Begin(pen ? PaintTool.Pen : ptool == PT.Eraser ? PaintTool.Eraser : ptool == PT.Blur ? PaintTool.Blur : ptool == PT.Mosaic ? PaintTool.Mosaic : PaintTool.Restore,
-                        BrushSize, pen ? penHard : ptool == PT.Eraser ? eraseHard : ptool == PT.Blur ? blurHard : ptool == PT.Mosaic ? mosHard : restoreHard, pen ? penOpacity : 1, new RGBA(c.r, c.g, c.b, 1), ptool == PT.Mosaic ? mosPower : ptool == PT.Blur ? blurPower : 0, EveryLayer);
+                    bool pen = ptool == PT.Pen, scr = ptool == PT.Scratch;
+                    if (scr && scrFresh) ShuffleInk();
+                    paint.Begin(pen || scr ? PaintTool.Pen : ptool == PT.Eraser ? PaintTool.Eraser : ptool == PT.Blur ? PaintTool.Blur : ptool == PT.Mosaic ? PaintTool.Mosaic : PaintTool.Restore,
+                        BrushSize, pen ? penHard : scr ? scrHard : ptool == PT.Eraser ? eraseHard : ptool == PT.Blur ? blurHard : ptool == PT.Mosaic ? mosHard : restoreHard, pen ? penOpacity : scr ? scrOpacity : 1, new RGBA(c.r, c.g, c.b, 1), ptool == PT.Mosaic ? mosPower : ptool == PT.Blur ? blurPower : 0, EveryLayer, scr ? Ink() : null);
                     paint.Line(q.x, q.y, q.x, q.y);
                     pDrag = 1;
                 }

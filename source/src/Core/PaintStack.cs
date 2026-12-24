@@ -209,10 +209,10 @@ namespace DMNoteKeyViewer.Core
         public PaintShape Turned { get; private set; }
 
         /// <summary>every: 보이는 모든 레이어에 (획이 닿은 레이어만 골라서).</summary>
-        public void Begin(PaintTool t, float size, float hard, float op, RGBA c, float power = 0, bool every = false)
+        public void Begin(PaintTool t, float size, float hard, float op, RGBA c, float power = 0, bool every = false, ScratchInk scratch = null)
         {
             if (Busy) return;
-            startOn = d => d.Begin(t, size, hard, op, c, power);
+            startOn = d => d.Begin(t, size, hard, op, c, power, scratch);
             reach = size / 2 + 2 + (t == PaintTool.Blur ? power * 1.6f + 2 : t == PaintTool.Mosaic ? PaintDoc.MosaicBlock(power) : 0); // 옆에서 번져 들어오는 것까지
             stroke = new List<PaintLayer>(); waiting = null;
             if (every) waiting = Layers.FindAll(l => l.Visible && l.Opacity > 0);

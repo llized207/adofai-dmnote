@@ -96,12 +96,14 @@ namespace DMNoteKeyViewer.Core
         int sx0, sy0, sx1, sy1; // 이 획이 닿은 영역
         int cell; // 픽셀 찍기: 한 칸의 크기 (0이면 둥근 붓)
         PaintTool tool; float radius, hard, opacity, cr, cg, cb;
+        ScratchInk ink; // 스크래치 붓: 자리마다 다른 색
         public bool InStroke { get; private set; }
 
         /// <summary>power: 흐림 붓의 세기 (이미지 px) / 모자이크 강도 (0~100) / 펜·지우개는 픽셀 한 칸의 크기 (0 = 둥근 붓).</summary>
-        public void Begin(PaintTool t, float size, float hardness, float op, RGBA color, float power = 0)
+        public void Begin(PaintTool t, float size, float hardness, float op, RGBA color, float power = 0, ScratchInk scratch = null)
         {
             if (InStroke) End();
+            ink = t == PaintTool.Pen ? scratch : null;
             cell = t == PaintTool.Pen || t == PaintTool.Eraser ? Math.Max(0, (int)power) : 0;
             tool = t; radius = Math.Max(0.5f, size / 2f); hard = Math.Max(0, Math.Min(1, hardness));
             opacity = Math.Max(0, Math.Min(1, op)); cr = color.R * 255f; cg = color.G * 255f; cb = color.B * 255f;
@@ -195,8 +197,9 @@ namespace DMNoteKeyViewer.Core
             {
                 a = k + ab * (1 - k);
                 if (a <= 0) return;
-                float wb = ab * (1 - k);
-                r = (cr * k + before[i] * wb) / a; g = (cg * k + before[i + 1] * wb) / a; b = (cb * k + before[i + 2] * wb) / a;
+                float wb = ab * (1 - k), pr = cr, pg = cg, pb = cb;
+                if (ink != null) ink.At(m % W, m / W, out pr, out pg, out pb);
+                r = (pr * k + before[i] * wb) / a; g = (pg * k + before[i + 1] * wb) / a; b = (pb * k + before[i + 2] * wb) / a;
             }
             else
             {
