@@ -254,6 +254,8 @@ namespace DMNoteKeyViewer.Core
         // ── 고른 곳 ── sel: 캔버스 칸마다 골랐는지
         /// <summary>고른 곳의 그림만 옮겨 보여요 (고른 레이어에서). EndMove로 끝내요.</summary>
         public void FloatTo(bool[] sel, int[] box, int dx, int dy) { if (!Cur.Doc.InStroke && moveFrom == null) Cur.Doc.FloatTo(sel, box, dx, dy); }
+        /// <summary>고른 곳의 크기를 바꿔 보여요. EndMove로 끝내요.</summary>
+        public void ScaleTo(bool[] sel, int[] box, PaintPiece piece, int[] to, bool crisp) { if (!Cur.Doc.InStroke && moveFrom == null) Cur.Doc.ScaleTo(sel, box, piece, to, crisp); }
 
         static byte[] Without(byte[] px, bool[] sel, out bool any)
         {

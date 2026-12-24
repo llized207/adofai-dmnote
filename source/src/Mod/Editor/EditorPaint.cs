@@ -249,7 +249,7 @@ namespace DMNoteKeyViewer
             svTex = hueTex = null; lineMat = null;
         }
 
-        void AskClosePaint() { paint.EndMove(false); selDX = selDY = 0; pDrag = 0; if (paint.Dirty) pAsk = true; else ClosePaint(); }
+        void AskClosePaint() { paint.EndMove(false); selDX = selDY = 0; selTo = null; pDrag = 0; if (paint.Dirty) pAsk = true; else ClosePaint(); }
 
         // ── 저장 ──
         void SavePaint(bool asKey = false)
@@ -782,6 +782,7 @@ namespace DMNoteKeyViewer
                 else if (pDrag == 7) { paint.EndMove(false); pDrag = 0; }
                 else if (pDrag == NukDrag) { nukPts = null; pDrag = 0; }
                 else if (pDrag == SelMove) { EndSelMove(false); pDrag = 0; }
+                else if (pDrag == SelSize) { EndSelSize(false); pDrag = 0; }
                 else if (pDrag == SelDrag) { cutPts = null; pDrag = 0; }
                 else if (ptool == PT.Select && selMask != null) SetSel(null);
                 else if (pDrag >= 11) TextCancel();
@@ -826,7 +827,7 @@ namespace DMNoteKeyViewer
                     if (ptool == PT.Pen || ptool == PT.Pixel && !pixErase) Palette.Remember("#" + ColorUtility.ToHtmlStringRGB(Color.HSVToRGB(pHue, pSat, pVal)), false);
                 }
                 else if (pDrag == NukDrag) NukkiUp();
-                else if (pDrag == SelDrag || pDrag == SelMove) SelUp();
+                else if (pDrag == SelDrag || pDrag == SelMove || pDrag == SelSize) SelUp();
                 else if (pDrag == 6)
                 {
                     if (layMoved && layDrop >= 0)
@@ -902,7 +903,7 @@ namespace DMNoteKeyViewer
             if (e.type != EventType.MouseDrag || pDrag == 0 || pDrag == 5 || pDrag == 6) return;
             var a = PToImg(pLast); var n = PToImg(m);
             if (pDrag == 1) paint.Line(a.x, a.y, n.x, n.y);
-            else if (pDrag == SelDrag || pDrag == SelMove)
+            else if (pDrag == SelDrag || pDrag == SelMove || pDrag == SelSize)
             {
                 if (pDrag == SelDrag && selMode == "lasso" && (m - pLast).sqrMagnitude < 4) return;
                 SelDragTo(e, m, n);

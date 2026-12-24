@@ -389,6 +389,31 @@ namespace DMNoteKeyViewer.Core
         /// <summary>고른 곳(sel, 네모 box 안)만 처음 자리에서 (dx, dy)만큼 옮겨 보여요. EndMove로 끝내요.</summary>
         public void FloatTo(bool[] sel, int[] box, int dx, int dy)
         {
+            Lift(sel, box);
+            fx0 = Math.Max(0, Math.Min(W, box[0] + dx)); fx1 = Math.Max(fx0, Math.Min(W, box[2] + dx)); fy0 = Math.Max(0, Math.Min(H, box[1] + dy)); fy1 = Math.Max(fy0, Math.Min(H, box[3] + dy));
+            for (int y = fy0; y < fy1; y++)
+                for (int x = fx0; x < fx1; x++)
+                {
+                    int m = (y - dy) * W + x - dx;
+                    if (sel[m]) PaintStack.Mix(Px, (y * W + x) * 4, moveSrc, m * 4, 1);
+                }
+            if (fx1 > fx0 && fy1 > fy0) Mark(fx0, fy0, fx1, fy1);
+        }
+
+        /// <summary>고른 곳을 떼고 그 자리에 조각을 to 네모 크기로 놓아 보여요. EndMove로 끝내요.</summary>
+        public void ScaleTo(bool[] sel, int[] box, PaintPiece piece, int[] to, bool crisp)
+        {
+            Lift(sel, box);
+            int[] c; var d = piece.Draw(to, W, H, crisp, out c);
+            if (d == null) { fx0 = fx1 = fy0 = fy1 = 0; return; }
+            fx0 = c[0]; fy0 = c[1]; fx1 = c[2]; fy1 = c[3];
+            for (int y = fy0, j = 0; y < fy1; y++) for (int x = fx0; x < fx1; x++, j += 4) PaintStack.Mix(Px, (y * W + x) * 4, d, j, 1);
+            Mark(fx0, fy0, fx1, fy1);
+        }
+
+        /// <summary>처음이면 고른 곳을 떼어 내고, 아니면 지난번에 얹은 조각을 걷어요.</summary>
+        void Lift(bool[] sel, int[] box)
+        {
             if (InStroke) End();
             if (moveSrc == null)
             {
@@ -397,14 +422,6 @@ namespace DMNoteKeyViewer.Core
                 fx0 = box[0]; fy0 = box[1]; fx1 = box[2]; fy1 = box[3];
             }
             for (int y = fy0; y < fy1; y++) Buffer.BlockCopy(hole, (y * W + fx0) * 4, Px, (y * W + fx0) * 4, (fx1 - fx0) * 4);
-            if (fx1 > fx0 && fy1 > fy0) Mark(fx0, fy0, fx1, fy1);
-            fx0 = Math.Max(0, Math.Min(W, box[0] + dx)); fx1 = Math.Max(fx0, Math.Min(W, box[2] + dx)); fy0 = Math.Max(0, Math.Min(H, box[1] + dy)); fy1 = Math.Max(fy0, Math.Min(H, box[3] + dy));
-            for (int y = fy0; y < fy1; y++)
-                for (int x = fx0; x < fx1; x++)
-                {
-                    int m = (y - dy) * W + x - dx;
-                    if (sel[m]) PaintStack.Mix(Px, (y * W + x) * 4, moveSrc, m * 4, 1);
-                }
             if (fx1 > fx0 && fy1 > fy0) Mark(fx0, fy0, fx1, fy1);
         }
 

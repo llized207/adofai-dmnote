@@ -13,7 +13,7 @@ namespace DMNoteKeyViewer
     /// </summary>
     public sealed partial class EditorWindow
     {
-        const int SelDrag = -2, SelMove = -3; // pDrag: 고르는 중, 고른 곳을 옮기는 중
+        const int SelDrag = -2, SelMove = -3, SelSize = -4; // pDrag: 고르는 중, 고른 곳을 옮기는 중, 크기를 바꾸는 중
         static string selMode = "blob"; static int selOp; // 0 새로 1 더하기 2 빼기
         static float selTol = 0.15f;
         bool[] selMask; int[] selBox; int selCount; // 고른 곳과 그 둘레 네모
@@ -21,8 +21,26 @@ namespace DMNoteKeyViewer
         int selDX, selDY, selOpNow;
         bool[] selBack; int selBackAt = -1; // 옮기기 전의 고른 곳 (되돌리면 같이 돌아가게)
 
+        // 크기: 처음 떼어 낸 조각을 기억해서 여러 번 바꿔도 안 뭉개져요. 그림이 달라지면 (pieceVer) 새로 떼요
+        PaintPiece selPiece; int[] selPieceBox, selTo; PaintDoc pieceDoc; int pieceVer, selGrip;
+        static bool selCrisp;
+
+        /// <summary>크기를 바꿀 조각과 그 네모. 캔버스 밖으로 나간 부분도 들고 있어요.</summary>
+        bool TakePiece()
+        {
+            var d = paint.Cur.Doc;
+            if (selPiece == null || pieceDoc != d || pieceVer != d.Version) { selPiece = new PaintPiece(d.Px, paint.W, selMask, selBox); selPieceBox = (int[])selBox.Clone(); pieceDoc = d; pieceVer = d.Version; }
+            if (selPiece.Any) return true;
+            selPiece = null; Toast(Loc.F("고른 곳에 {0}의 그림이 없어요", paint.Cur.Name));
+            return false;
+        }
+
+        /// <summary>손잡이가 둘러싼 네모.</summary>
+        int[] SizeBox() { return selTo ?? (selPiece != null && pieceDoc == paint.Cur.Doc && pieceVer == pieceDoc.Version ? selPieceBox : selBox); }
+
         void SetSel(bool[] m)
         {
+            selPiece = null; selTo = null;
             selBox = null; selCount = 0;
             if (m != null)
             {
@@ -38,7 +56,7 @@ namespace DMNoteKeyViewer
             selMask = selCount > 0 ? m : null; selUp = true; selDX = selDY = 0;
         }
 
-        void ClearSel() { selMask = null; selBox = null; selCount = 0; selBack = null; selBackAt = -1; selDX = selDY = 0; if (selTex != null) { Destroy(selTex); selTex = null; } }
+        void ClearSel() { selPiece = null; pieceDoc = null; selTo = null; selMask = null; selBox = null; selCount = 0; selBack = null; selBackAt = -1; selDX = selDY = 0; if (selTex != null) { Destroy(selTex); selTex = null; } }
 
         /// <summary>새로 고른 m을 지금 것에 (새로 / 더하기 / 빼기).</summary>
         void PutSel(bool[] m)
@@ -58,6 +76,11 @@ namespace DMNoteKeyViewer
             bool inside = x >= 0 && y >= 0 && x < paint.W && y < paint.H;
             selOpNow = e.shift ? 1 : e.alt ? 2 : selOp;
             bool byKey = e.shift || e.alt;
+            if (!byKey && SelGrips())
+            {
+                int g = GripAt(PToScr(q.x, q.y));
+                if (g >= 0) { if (LayerOn() && TakePiece()) { selGrip = g; pDrag = SelSize; } return; }
+            }
             // 고른 곳 안을 끌면 옮기기 (Shift·Alt를 누르고 있으면 고르기)
             if (!byKey && selOp != 2 && inside && selMask != null && selMask[y * paint.W + x]) { if (LayerOn()) { pDrag = SelMove; selDX = selDY = 0; } return; }
             if (selMode == "rect" || selMode == "lasso") { cutPts = new List<float> { q.x, q.y }; pDrag = SelDrag; return; }
@@ -78,7 +101,16 @@ namespace DMNoteKeyViewer
         void SelDragTo(Event e, Vector2 m, Vector2 n)
         {
             var s = PToImg(pStart);
-            if (pDrag == SelMove)
+            if (pDrag == SelSize)
+            {
+                var f = selPieceBox; int gx = GX(selGrip), gy = GY(selGrip); float fw = f[2] - f[0], fh = f[3] - f[1];
+                float w = Mathf.Max(1, fw + (n.x - s.x) * gx), h = Mathf.Max(1, fh + (n.y - s.y) * gy);
+                if (gx != 0 && gy != 0 && !e.shift) { float k = Mathf.Max(w / fw, h / fh); w = fw * k; h = fh * k; } // 모서리는 비율 그대로
+                int iw = Mathf.Clamp(Mathf.RoundToInt(w), 1, MaxPiece), ih = Mathf.Clamp(Mathf.RoundToInt(h), 1, MaxPiece);
+                int x0 = gx < 0 ? f[2] - iw : f[0], y0 = gy < 0 ? f[3] - ih : f[1];
+                SizeTo(new[] { x0, y0, x0 + iw, y0 + ih });
+            }
+            else if (pDrag == SelMove)
             {
                 int dx = Mathf.RoundToInt(n.x - s.x), dy = Mathf.RoundToInt(n.y - s.y);
                 if (e.shift) { if (Mathf.Abs(dx) > Mathf.Abs(dy)) dy = 0; else dx = 0; } // 똑바로
@@ -93,6 +125,7 @@ namespace DMNoteKeyViewer
         void SelUp()
         {
             if (pDrag == SelMove) { EndSelMove(true); return; }
+            if (pDrag == SelSize) { EndSelSize(true); return; }
             var pts = cutPts; cutPts = null;
             if (pts == null) return;
             float x0 = float.MaxValue, y0 = float.MaxValue, x1 = float.MinValue, y1 = float.MinValue;
@@ -109,6 +142,7 @@ namespace DMNoteKeyViewer
             if (!paint.Cur.Doc.Moving) return;
             keep &= dx != 0 || dy != 0;
             var was = paint.Cur.Shape;
+            var pc = selPiece != null && pieceDoc == paint.Cur.Doc && pieceVer == pieceDoc.Version ? selPiece : null; var pb = selPieceBox;
             paint.EndMove(keep);
             if (!keep) return;
             if (was != null && paint.Cur.Shape == null) TurnedNote(was);
@@ -117,7 +151,65 @@ namespace DMNoteKeyViewer
                 for (int x = selBox[0]; x < selBox[2]; x++)
                     if (back[y * W + x] && x + dx >= 0 && y + dy >= 0 && x + dx < W && y + dy < H) m[(y + dy) * W + x + dx] = true;
             SetSel(m);
+            if (pc != null) KeepPiece(pc, new[] { pb[0] + dx, pb[1] + dy, pb[2] + dx, pb[3] + dy });
             selBack = back; selBackAt = paint.UndoCount;
+        }
+
+        void KeepPiece(PaintPiece p, int[] box) { selPiece = p; selPieceBox = box; pieceDoc = paint.Cur.Doc; pieceVer = pieceDoc.Version; }
+
+        // ── 크기 ──
+        const int MaxPiece = 16384;
+        static int GX(int g) { return g == 0 || g == 3 || g == 5 ? -1 : g == 1 || g == 6 ? 0 : 1; }
+        static int GY(int g) { return g < 3 ? -1 : g < 5 ? 0 : 1; }
+
+        bool SelGrips() { return selMask != null && selOp != 2 && !pAsk; }
+
+        /// <summary>손잡이 자리. 작은 그림도 안을 끌 수 있게 네모보다 조금 바깥이에요.</summary>
+        Vector2 SelGripAt(int g)
+        {
+            var b = SizeBox(); var a = PToScr(b[0], b[1]); var c = PToScr(b[2], b[3]); float o = 7 * K; int gx = GX(g), gy = GY(g);
+            return new Vector2(gx < 0 ? a.x - o : gx > 0 ? c.x + o : (a.x + c.x) / 2, gy < 0 ? a.y - o : gy > 0 ? c.y + o : (a.y + c.y) / 2);
+        }
+
+        int GripAt(Vector2 m)
+        {
+            int best = -1; float d = 9 * K;
+            for (int i = 0; i < 8; i++) { float k = (SelGripAt(i) - m).magnitude; if (k < d) { d = k; best = i; } }
+            return best;
+        }
+
+        void SizeTo(int[] to)
+        {
+            if (selTo != null && selTo[0] == to[0] && selTo[1] == to[1] && selTo[2] == to[2] && selTo[3] == to[3]) return;
+            selTo = to; paint.ScaleTo(selMask, selBox, selPiece, to, selCrisp);
+        }
+
+        void EndSelSize(bool keep)
+        {
+            var to = selTo; selTo = null;
+            if (!paint.Cur.Doc.Moving) return;
+            keep &= to != null && !(to[0] == selPieceBox[0] && to[1] == selPieceBox[1] && to[2] == selPieceBox[2] && to[3] == selPieceBox[3]);
+            var was = paint.Cur.Shape;
+            paint.EndMove(keep);
+            if (!keep) return;
+            if (was != null && paint.Cur.Shape == null) TurnedNote(was);
+            var p = selPiece; var back = selMask;
+            SetSel(p.Mask(to, paint.W, paint.H, selCrisp));
+            KeepPiece(p, to);
+            selBack = back; selBackAt = paint.UndoCount;
+        }
+
+        /// <summary>가운데를 두고 k배.</summary>
+        void SelScale(float k)
+        {
+            if (selMask == null || paint.Busy || !LayerOn() || !TakePiece()) return;
+            var b = selPieceBox; float w0 = b[2] - b[0], h0 = b[3] - b[1];
+            k = Mathf.Min(k, MaxPiece / Mathf.Max(w0, h0));
+            int w = Mathf.Max(1, Mathf.RoundToInt(w0 * k)), h = Mathf.Max(1, Mathf.RoundToInt(h0 * k));
+            // 아주 작은 그림도 한 번 누르면 바뀌게
+            if (k > 1) { w = Mathf.Max(w, (int)w0 + 1); h = Mathf.Max(h, (int)h0 + 1); }
+            int x = Mathf.RoundToInt((b[0] + b[2] - w) / 2f), y = Mathf.RoundToInt((b[1] + b[3] - h) / 2f);
+            SizeTo(new[] { x, y, x + w, y + h }); EndSelSize(true);
         }
 
         void TurnedNote(PaintShape was) { Toast(was.IsText ? "텍스트가 그림으로 바뀌었어요. 텍스트로 되돌리려면 Ctrl+Z" : "도형이 그림으로 바뀌었어요. 도형으로 되돌리려면 Ctrl+Z"); }
@@ -184,7 +276,15 @@ namespace DMNoteKeyViewer
             bool has = selMask != null && pDrag == 0 && !paint.Busy;
             if (PBtn(x, y, 92, 26, "선택 취소", false, has)) SetSel(null);
             if (PBtn(x + 96, y, 92, 26, "지우기", false, has)) EraseSel();
-            y += 36;
+            y += 34;
+            var sb = selMask != null ? SizeBox() : null;
+            Ui.Text(Ui.R(x, y, w, 18), sb == null ? Loc.T("크기") : Loc.T("크기") + "  " + (sb[2] - sb[0]) + " × " + (sb[3] - sb[1]), 12, Ui.Label, TextAnchor.MiddleLeft, true);
+            y += 22;
+            var by4 = new[] { "½배", "-10%", "+10%", "2배" }; var k4 = new[] { 0.5f, 0.9f, 1.1f, 2f };
+            for (int i = 0; i < 4; i++) if (PBtn(x + i * 48, y, 44, 26, by4[i], false, has)) { SelScale(k4[i]); return; }
+            y += 32;
+            NukToggle(x, ref y, w, "픽셀 또렷하게", ref selCrisp);
+            y += 4;
             Ui.Text(Ui.R(x, y, w, 18), "고른 그림을 레이어로 옮기기", 12, Ui.Label, TextAnchor.MiddleLeft, true);
             y += 22;
             // 맨 위 레이어부터 두 줄로. 자리가 모자라면 촘촘하게
@@ -202,7 +302,7 @@ namespace DMNoteKeyViewer
 
         string SelTip()
         {
-            return selMask == null ? "그림을 골라 주세요 · Shift: 더하기 · Alt: 빼기 · Ctrl+A: 전부" : "고른 곳을 끌면 옮겨져요 · 화살표: 1px씩 · Delete: 지우기 · Shift: 더하기 · Alt: 빼기 · Esc: 선택 취소";
+            return selMask == null ? "그림을 골라 주세요 · Shift: 더하기 · Alt: 빼기 · Ctrl+A: 전부" : "고른 곳을 끌면 옮겨져요 · 하얀 점: 크기 (Shift: 비율 자유) · 화살표: 1px씩 · Delete: 지우기 · Shift: 더하기 · Alt: 빼기 · Esc: 선택 취소";
         }
 
         /// <summary>고른 곳 표시: 연한 보라 + 하얀 테두리.</summary>
@@ -230,7 +330,11 @@ namespace DMNoteKeyViewer
                 selTex.LoadRawTextureData(px); selTex.Apply(false);
             }
             selTex.filterMode = pz >= 3 ? FilterMode.Point : FilterMode.Bilinear;
-            var a = PToScr(selDX, selDY); var b = PToScr(W + selDX, H + selDY);
+            // 크기를 바꾸는 동안엔 표시도 같이 늘려요
+            float sx = 1, sy = 1, ox = selDX, oy = selDY;
+            if (selTo != null) { var f = selPieceBox; sx = (selTo[2] - selTo[0]) / (float)(f[2] - f[0]); sy = (selTo[3] - selTo[1]) / (float)(f[3] - f[1]); ox = selTo[0] - f[0] * sx; oy = selTo[1] - f[1] * sy; }
+            if (SelGrips() && pDrag != SelMove) for (int i = 0; i < 8; i++) Dot(view, SelGripAt(i), 9, 2, Color.white, Ui.Accent);
+            var a = PToScr(ox, oy); var b = PToScr(W * sx + ox, H * sy + oy);
             float x0 = Mathf.Max(a.x, view.x), y0 = Mathf.Max(a.y, view.y), x1 = Mathf.Min(b.x, view.xMax), y1 = Mathf.Min(b.y, view.yMax);
             if (x1 <= x0 || y1 <= y0) return;
             float w = b.x - a.x, h = b.y - a.y, v0 = (y0 - a.y) / h, v1 = (y1 - a.y) / h;

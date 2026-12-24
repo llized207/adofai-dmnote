@@ -794,8 +794,11 @@ namespace DMNoteKeyViewer.Core
             new[] { "{0}(으)로 옮겼어요. 꺼져 있는 레이어라 안 보여요", "Moved to {0}. It's hidden, so you can't see it", "已移到 {0}，该图层已隐藏", "{0}へ移しました。非表示のレイヤーです" },
             new[] { "{0}(으)로 옮겼어요", "Moved to {0}", "已移到 {0}", "{0}へ移しました" },
             new[] { "그림을 골라 주세요 · Shift: 더하기 · Alt: 빼기 · Ctrl+A: 전부", "Pick part of the drawing · Shift: add · Alt: subtract · Ctrl+A: all", "请选择图画 · Shift：添加 · Alt：减去 · Ctrl+A：全选", "絵を選んでください · Shift: 追加 · Alt: 除く · Ctrl+A: 全部" },
-            new[] { "고른 곳을 끌면 옮겨져요 · 화살표: 1px씩 · Delete: 지우기 · Shift: 더하기 · Alt: 빼기 · Esc: 선택 취소", "Drag the selection to move · Arrows: 1px · Delete: erase · Shift: add · Alt: subtract · Esc: deselect", "拖动所选可移动 · 方向键：1px · Delete：擦除 · Shift：添加 · Alt：减去 · Esc：取消", "選択をドラッグで移動 · 矢印: 1px · Delete: 消す · Shift: 追加 · Alt: 除く · Esc: 解除" },
+            new[] { "고른 곳을 끌면 옮겨져요 · 하얀 점: 크기 (Shift: 비율 자유) · 화살표: 1px씩 · Delete: 지우기 · Shift: 더하기 · Alt: 빼기 · Esc: 선택 취소", "Drag the selection to move · White dots: resize (Shift: free) · Arrows: 1px · Delete: erase · Shift: add · Alt: subtract · Esc: deselect", "拖动所选可移动 · 白点：调整大小（Shift：自由比例） · 方向键：1px · Delete：擦除 · Shift：添加 · Alt：减去 · Esc：取消", "選択をドラッグで移動 · 白い点: サイズ (Shift: 比率自由) · 矢印: 1px · Delete: 消す · Shift: 追加 · Alt: 除く · Esc: 解除" },
             new[] { "지금 레이어: {0}", "Current layer: {0}", "当前图层：{0}", "今のレイヤー: {0}" },
+            new[] { "½배", "½×", "½倍", "½倍" },
+            new[] { "2배", "2×", "2倍", "2倍" },
+            new[] { "픽셀 또렷하게", "Keep pixels sharp", "保持像素清晰", "ドットをくっきり" },
         };
     }
 }
