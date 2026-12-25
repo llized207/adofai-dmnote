@@ -72,6 +72,7 @@ namespace DMNoteKeyViewer
         float d0x, d0y, d0w, d0h, d0r, view0x, view0y;
         int handle;
         bool dragMoved, rightDown;
+        int marqueeOn = -1; // Ctrl을 누르고 요소 위에서 상자 고르기를 시작했으면 그 요소 (안 끌고 떼면 이것만)
         int collapseOnUp = -1;
         int offsetUntilVersion = -1;
         float prevX, prevY, prevW, prevH; bool previewRect;
@@ -457,7 +458,7 @@ namespace DMNoteKeyViewer
             else if (e.type == EventType.MouseDown && interactive)
             {
                 CommitEditIfAny();
-                collapseOnUp = -1;
+                collapseOnUp = marqueeOn = -1;
                 if (e.button == 0)
                 {
                     bool ctrl = e.control || e.command;
@@ -476,6 +477,7 @@ namespace DMNoteKeyViewer
                     else
                     {
                         int hit = HitElement(m);
+                        if (hit >= 0 && ctrl && selKind < 0) { marqueeOn = Enc(elems[hit].Kind, elems[hit].Index); hit = -1; } // 고른 게 없을 때 Ctrl: 요소 위에서도 상자로 고르기
                         if (hit >= 0)
                         {
                             var el = elems[hit];
@@ -502,7 +504,7 @@ namespace DMNoteKeyViewer
                         }
                         else
                         {
-                            // 빈 곳 왼쪽 끌기: 상자로 고르기 (Ctrl이면 지금 선택에 더하기)
+                            // 빈 곳(고른 게 없고 Ctrl이면 요소 위도) 왼쪽 끌기: 상자로 고르기 (Ctrl이면 지금 선택에 더하기)
                             marqueeBase.Clear();
                             if (ctrl) foreach (var se in Selected()) marqueeBase.Add(se);
                             else selKind = -1;
@@ -541,6 +543,8 @@ namespace DMNoteKeyViewer
                 rightDown = false;
                 if (drag == DragMode.Move && !dragMoved && collapseOnUp >= 0) SelectSingle(KindOf(collapseOnUp), IndexOf(collapseOnUp));
                 collapseOnUp = -1;
+                if (drag == DragMode.Marquee && marqueeOn >= 0 && (m - dragStart).magnitude < 5 * K) SelectSingle(KindOf(marqueeOn), IndexOf(marqueeOn)); // 그냥 Ctrl+클릭한 것
+                marqueeOn = -1;
                 if (drag == DragMode.Move && dragMoved && Multi)
                 {
                     MoveSelected(moveDX, moveDY);

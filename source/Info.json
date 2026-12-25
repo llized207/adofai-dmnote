@@ -2,7 +2,7 @@
   "Id": "DMNoteKeyViewer",
   "DisplayName": "ADOFAI KeyViewer",
   "Author": "라이즈 llized",
-  "Version": "3.35.1",
+  "Version": "3.36.0",
   "ManagerVersion": "0.22.14.0",
   "AssemblyName": "ADOFAIKeyViewer.dll",
   "EntryMethod": "DMNoteKeyViewer.Main.Load",
