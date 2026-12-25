@@ -80,19 +80,15 @@ namespace DMNoteKeyViewer
         {
             if (fallbacks != null) return;
             var list = new List<OutlineFont>();
-            string dir = null;
-            try { dir = Environment.GetFolderPath(Environment.SpecialFolder.Fonts); } catch (Exception) { }
-            if (string.IsNullOrEmpty(dir)) dir = @"C:\Windows\Fonts";
-            foreach (var n in new[] { "malgun.ttf", "seguisym.ttf", "segoeui.ttf", "seguiemj.ttf", "arial.ttf" }) // 한국어 윈도우 브라우저처럼 맑은 고딕 먼저 (─ 같은 선 글자가 끊기지 않고 이어져요)
+            foreach (var path in Plat.FallbackFonts())
             {
                 try
                 {
-                    string path = System.IO.Path.Combine(dir, n);
                     if (!System.IO.File.Exists(path)) continue;
                     var f = OutlineFont.Parse(System.IO.File.ReadAllBytes(path));
                     if (f == null) continue;
                     list.Add(f);
-                    if (n == "seguiemj.ttf") emojiFont = f;
+                    if (path.EndsWith("seguiemj.ttf", StringComparison.Ordinal)) emojiFont = f;
                 }
                 catch (Exception) { }
             }

@@ -159,6 +159,7 @@ namespace DMNoteKeyViewer
         public static bool Load(UnityModManager.ModEntry modEntry)
         {
             Mod = modEntry;
+            Plat.Init();
             Settings.Repair(modEntry.Path);
             bool hadSettings = File.Exists(Path.Combine(modEntry.Path, "Settings.xml"));
             Settings = UnityModManager.ModSettings.Load<Settings>(modEntry);

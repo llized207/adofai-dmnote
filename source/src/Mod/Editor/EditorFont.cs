@@ -167,7 +167,7 @@ namespace DMNoteKeyViewer
 
         void OpenAddFontMenu(Rect anchor)
         {
-            var opts = Opts("폰트 파일 추가 (.ttf·.otf)", "file", "윈도우에 설치된 폰트 보기", "os");
+            var opts = Opts("폰트 파일 추가 (.ttf·.otf)", "file", Plat.Mac ? "설치된 폰트 보기" : "윈도우에 설치된 폰트 보기", "os");
             float h = (opts.Count * 28 + 8) * K;
             OpenDropdown(new Rect(anchor.x, anchor.yMax + 2 * K, 210 * K, h), opts, v =>
             {

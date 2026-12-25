@@ -135,7 +135,7 @@ namespace DMNoteKeyViewer
             {
                 try { if (labelToUnity != null && byCode.TryGetValue((KeyCode)labelToUnity.Invoke(null, new[] { lab }), out f)) l.AddRange(f); } catch (Exception) { }
                 // 한/영·한자처럼 게임 목록에 없는 키는 윈도우 키 번호로
-                if (l.Count == 0) foreach (var s in KeyLabels.Build((uint)native, 0, 0)) { string u = s.ToUpperInvariant(); if (tab.Contains(u) && !l.Contains(u)) l.Add(u); }
+                if (l.Count == 0) foreach (var s in Plat.Mac ? (MacKeys.IndexOf(native) >= 0 ? MacKeys.All[MacKeys.IndexOf(native)].Labels : None) : KeyLabels.Build((uint)native, 0, 0)) { string u = s.ToUpperInvariant(); if (tab.Contains(u) && !l.Contains(u)) l.Add(u); }
             }
             return known[id] = l.Count > 0 ? l.ToArray() : None;
         }

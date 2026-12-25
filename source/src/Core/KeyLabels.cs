@@ -163,9 +163,13 @@ namespace DMNoteKeyViewer.Core
             return d;
         }
 
+        /// <summary>맥이면 윈도우 키 자리를 Command로 보여줘요.</summary>
+        public static bool Mac;
+
         public static string Display(string globalKey)
         {
             string s;
+            if (Mac && (globalKey == "91" || globalKey == "92")) return globalKey == "91" ? "LCmd" : "RCmd";
             if (globalKey != null && DisplayMap.TryGetValue(globalKey, out s)) return s;
             return globalKey ?? "";
         }

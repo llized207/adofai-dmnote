@@ -173,6 +173,7 @@ namespace DMNoteKeyViewer
             wx = Mathf.Clamp(wx, -WW * K + 120, Screen.width - 120);
             wy = Mathf.Clamp(wy, 0, Screen.height - TitleH * K);
             Ui.K = K; Ui.Ox = wx; Ui.Oy = wy;
+            ScreenPicker.Swallow(e);
             CommitOnClickAway(e);
             FindTick(e);
             SlideInput(e);
@@ -307,13 +308,13 @@ namespace DMNoteKeyViewer
                 e.Use(); return;
             }
             if (pickEl != null && (e.keyCode == KeyCode.Return || e.keyCode == KeyCode.KeypadEnter)) { SplitPicked(Vector2.zero); e.Use(); return; }
-            if (e.control && e.keyCode == KeyCode.S) { Save(); e.Use(); return; }
-            if (e.control && e.keyCode == KeyCode.Z) { Undo(e.shift); e.Use(); return; }
+            if ((e.control || e.command) && e.keyCode == KeyCode.S) { Save(); e.Use(); return; }
+            if ((e.control || e.command) && e.keyCode == KeyCode.Z) { Undo(e.shift); e.Use(); return; }
             if ((e.control || e.command) && e.keyCode == KeyCode.C) { CopySelected(); e.Use(); return; }
             if ((e.control || e.command) && e.keyCode == KeyCode.G && selKind >= 0) { if (e.shift) UngroupSelected(); else GroupSelected(); e.Use(); return; }
             if ((e.control || e.command) && e.keyCode == KeyCode.L && selKind >= 0) { ToggleLockSelected(); e.Use(); return; }
             if ((e.control || e.command) && e.keyCode == KeyCode.V) { PasteClipboard(); e.Use(); return; }
-            if (e.control && e.keyCode == KeyCode.Y) { Undo(true); e.Use(); return; }
+            if ((e.control || e.command) && e.keyCode == KeyCode.Y) { Undo(true); e.Use(); return; }
             if (e.keyCode == KeyCode.Escape)
             {
                 if (pickEl != null) { if (pickChars.Count > 0) pickChars.Clear(); else pickEl = null; pickDrag = 0; }

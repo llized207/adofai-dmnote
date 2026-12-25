@@ -38,6 +38,7 @@ namespace DMNoteKeyViewer
             if (!File.Exists(path)) return "파일이 없어요";
             try
             {
+                if (Plat.Mac) return MacApi.Trash(Path.GetFullPath(path)) && !File.Exists(path) ? null : "파일이 남아 있어요";
                 var op = new SHFILEOPSTRUCT
                 {
                     wFunc = FO_DELETE,

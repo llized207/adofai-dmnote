@@ -894,6 +894,14 @@ namespace DMNoteKeyViewer.Core
             new[] { "원본 크기로 맞췄어요 ({0}×{1})", "Set to actual size ({0}×{1})", "已设为原始大小 ({0}×{1})", "原寸に合わせました ({0}×{1})" },
             new[] { "원본이 게임 화면보다 커서 다 안 보일 수 있어요 ({0}×{1})", "The original is bigger than the game screen, so part of it may not show ({0}×{1})", "原图比游戏画面大，可能显示不全 ({0}×{1})", "元画像がゲーム画面より大きいため、全体が見えないことがあります ({0}×{1})" },
             new[] { "이미지를 읽지 못했어요", "Couldn't read the image", "无法读取图片", "画像を読み込めませんでした" },
+            new[] { "맥 설정에서 화면 기록을 허용해 주세요\n(개인정보 보호 및 보안 → 화면 기록)", "Allow screen recording in macOS settings\n(Privacy & Security → Screen Recording)", "请在 macOS 设置中允许屏幕录制\n(隐私与安全性 → 屏幕录制)", "macOSの設定で画面収録を許可してください\n(プライバシーとセキュリティ → 画面収録)" },
+            new[] { "맥에서는 얼불춤이 캠을 쓸 수 없어요", "The game can't use the camera on this Mac", "在这台 Mac 上游戏无法使用摄像头", "このMacではゲームがカメラを使えません" },
+            new[] { "다른 창에서도 키 읽기", "Read keys outside the game window", "在其他窗口也读取按键", "他のウィンドウでもキーを読む" },
+            new[] { "켜져 있어요. 게임 창 밖에서 누른 키도 보여요.", "On. Keys pressed outside the game window are shown too.", "已开启。在游戏窗口外按下的键也会显示。", "オンです。ゲームウィンドウの外で押したキーも表示します。" },
+            new[] { "안 켜도 게임 안에서는 키뷰어가 잘 나와요. 켜려면 [권한 열기]를 누르고, 입력 모니터링에서 얼불춤을 켠 뒤 게임을 다시 켜 주세요.", "The key viewer works inside the game without this. To turn it on, press [Open permission], enable the game under Input Monitoring, then restart the game.", "不开启也能在游戏内正常显示。要开启，请点击[打开权限]，在“输入监控”中启用本游戏，然后重启游戏。", "オンにしなくてもゲーム内では表示されます。使うには[権限を開く]を押し、「入力監視」でゲームをオンにしてからゲームを再起動してください。" },
+            new[] { "권한 열기", "Open permission", "打开权限", "権限を開く" },
+            new[] { "설치된 폰트", "Installed fonts", "已安装字体", "インストール済みフォント" },
+            new[] { "설치된 폰트 보기", "Browse installed fonts", "查看已安装字体", "インストール済みのフォントを見る" },
         };
     }
 }

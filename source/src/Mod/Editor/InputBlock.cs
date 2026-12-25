@@ -209,7 +209,8 @@ namespace DMNoteKeyViewer
 
         static void TruePostfix(ref bool __result) { if (open) __result = true; }
         static bool SkipPrefix() { return !open; }
-        static bool FalsePrefix(ref bool __result) { if (!open) return true; __result = false; return false; }
+        internal static bool Own; // 우리가 직접 읽는 중 (맥: Unity 입력으로 키를 읽어서)
+        static bool FalsePrefix(ref bool __result) { if (!open || Own) return true; __result = false; return false; }
         static bool ZeroIntPrefix(ref int __result) { if (!open) return true; __result = 0; return false; }
         static bool ZeroFloatPrefix(ref float __result) { if (!open) return true; __result = 0f; return false; }
         static bool ZeroVecPrefix(ref Vector2 __result) { if (!open) return true; __result = Vector2.zero; return false; }

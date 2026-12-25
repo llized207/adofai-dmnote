@@ -52,7 +52,7 @@ namespace DMNoteKeyViewer
             return s + Key;
         }
 
-        static bool CtrlHeld { get { return Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl); } }
+        static bool CtrlHeld { get { return Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl) || Plat.Mac && (Input.GetKey(KeyCode.LeftCommand) || Input.GetKey(KeyCode.RightCommand)); } }
         static bool ShiftHeld { get { return Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift); } }
         static bool AltHeld { get { return Input.GetKey(KeyCode.LeftAlt) || Input.GetKey(KeyCode.RightAlt); } }
 

@@ -91,6 +91,8 @@ try {
                 try
                 {
                     Directory.CreateDirectory(dir);
+                    if (Plat.Mac) MacConvert(job, Math.Min(w, h));
+                    else {
                     string exe = Path.Combine(Environment.SystemDirectory, "WindowsPowerShell\\v1.0\\powershell.exe");
                     if (!File.Exists(exe)) throw new Exception(DMNoteKeyViewer.Core.Loc.T("윈도우 변환기를 찾을 수 없어요"));
                     var si = new ProcessStartInfo(exe, "-NoLogo -NoProfile -NonInteractive -Command \"" + OneLine(Script) + "\"")
@@ -112,6 +114,7 @@ try {
                         if (!job.Cancelled && p.ExitCode != 0)
                             job.Error = File.Exists(log) ? File.ReadAllText(log).Trim() : "exit " + p.ExitCode;
                     }
+                    }
                     if (job.Error == null && !job.Cancelled && (!File.Exists(job.Output) || new FileInfo(job.Output).Length < 1024)) job.Error = "0 byte";
                 }
                 catch (Exception e) { job.Error = e.Message; }
@@ -121,6 +124,24 @@ try {
                 job.Done = true;
             }) { IsBackground = true, Name = "DMNoteKeyViewer.VideoShrink" }.Start();
             return job;
+        }
+
+        /// <summary>맥에 들어 있는 변환기(avconvert)로. 크기는 정해진 것 중에서 골라요.</summary>
+        static void MacConvert(Job job, int size)
+        {
+            string preset = size >= 1080 ? "Preset1920x1080" : size >= 720 ? "Preset1280x720" : size >= 480 ? "Preset640x480" : "PresetMediumQuality";
+            var si = new ProcessStartInfo("/usr/bin/avconvert", "--source \"" + job.Input + "\" --output \"" + job.Output + "\" --preset " + preset)
+            { UseShellExecute = false, RedirectStandardError = true };
+            MacShell.Clean(si);
+            using (var p = Process.Start(si))
+            {
+                job.Proc = p;
+                if (job.Cancelled) Kill(job);
+                string err = p.StandardError.ReadToEnd();
+                p.WaitForExit();
+                job.Proc = null;
+                if (!job.Cancelled && p.ExitCode != 0) job.Error = err.Trim().Length > 0 ? err.Trim() : "exit " + p.ExitCode;
+            }
         }
 
         /// <summary>줄바꿈을 없애요 (명령줄에 한 줄로). 문장 끝에만 ;를 붙여요.</summary>

@@ -22,9 +22,9 @@ namespace DMNoteKeyViewer
             if (failed) return false;
             try
             {
-                POINT p;
-                if (!GetCursorPos(out p)) return false;
-                int w = GetSystemMetrics(0), h = GetSystemMetrics(1);
+                POINT p; int w, h;
+                if (Plat.Mac) { if (!MacPos(out p, out w, out h)) return false; }
+                else { if (!GetCursorPos(out p)) return false; w = GetSystemMetrics(0); h = GetSystemMetrics(1); }
                 if (have) { dx = p.X - lastX; dy = p.Y - lastY; }
                 lastX = p.X; lastY = p.Y; have = true;
                 if (w > 0 && h > 0) { u = p.X / (float)w; v = p.Y / (float)h; }
@@ -33,11 +33,23 @@ namespace DMNoteKeyViewer
             catch (Exception) { failed = true; return false; }
         }
 
+        static bool MacPos(out POINT p, out int w, out int h)
+        {
+            p = default(POINT); w = h = 0;
+            IntPtr ev = MacApi.CGEventCreate(IntPtr.Zero);
+            if (ev == IntPtr.Zero) return false;
+            var q = MacApi.CGEventGetLocation(ev); MacApi.CFRelease(ev);
+            var b = MacApi.CGDisplayBounds(MacApi.CGMainDisplayID());
+            p.X = (int)q.X; p.Y = (int)q.Y; w = (int)b.W; h = (int)b.H;
+            return true;
+        }
+
         /// <summary>주 모니터 비율 (가로/세로). 모르면 16:9.</summary>
         public static float Aspect
         {
             get
             {
+                if (Plat.Mac) try { var b = MacApi.CGDisplayBounds(MacApi.CGMainDisplayID()); return b.W > 0 && b.H > 0 ? (float)(b.W / b.H) : 16f / 10f; } catch (Exception) { return 16f / 10f; }
                 try { int w = GetSystemMetrics(0), h = GetSystemMetrics(1); return w > 0 && h > 0 ? w / (float)h : 16f / 9f; }
                 catch (Exception) { return 16f / 9f; }
             }

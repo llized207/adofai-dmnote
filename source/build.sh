@@ -49,3 +49,12 @@ cp presets/*.json "$OUT/$ID/Presets/" 2>/dev/null || true
 
 ( cd "$OUT" && rm -f "../$ZIPNAME" && zip -qr "../$ZIPNAME" "$ID" )
 echo "완료: build/$ZIPNAME (v$VER)"
+
+# 맥용 zip: dll은 같고 (안에서 맥인지 알아봐요), 안내 글과 자동 업데이트 주소만 달라요
+MACZIP=ADOFAI-KeyViewer-Mac.zip
+rm -rf build/mac && mkdir -p build/mac && cp -r "$OUT/$ID" build/mac/
+sed -i 's#/main/repository\.json#/main/repository-mac.json#' "build/mac/$ID/Info.json"
+grep -q repository-mac.json "build/mac/$ID/Info.json"
+sed "s/@VER@/$VER/" README-mac.txt > "build/mac/$ID/README.txt"
+( cd build/mac && rm -f "../$MACZIP" && zip -qr "../$MACZIP" "$ID" )
+echo "완료: build/$MACZIP (v$VER)"

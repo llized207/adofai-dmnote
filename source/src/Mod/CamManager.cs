@@ -35,6 +35,7 @@ namespace DMNoteKeyViewer
             if (names == null || Time.unscaledTime - namesAt > 5f)
             {
                 namesAt = Time.unscaledTime;
+                if (!Plat.CameraOk) return names = new string[0];
                 try
                 {
                     var d = WebCamTexture.devices;
@@ -70,6 +71,7 @@ namespace DMNoteKeyViewer
         {
             if (c.Tex != null) { try { c.Tex.Stop(); UnityEngine.Object.Destroy(c.Tex); } catch (Exception) { } }
             c.Mode = mode; c.StartedAt = Time.unscaledTime; c.FirstFrameAt = -1; c.GotFrame = false; c.Warned = false; c.Verified = false;
+            if (!Plat.CameraOk) { c.Tex = null; return; }
             try
             {
                 var m = Modes[mode];
@@ -160,6 +162,7 @@ namespace DMNoteKeyViewer
         {
             if (r != null && r.Screen) return MonitorManager.Status(r);
             if (r != null && r.Video) return VideoManager.Status(r);
+            if (!Plat.CameraOk) return "맥에서는 얼불춤이 캠을 쓸 수 없어요";
             if (DeviceNames().Length == 0) return "연결된 캠이 없어요";
             string dev = Resolve(r != null ? r.Device : null);
             if (dev == null) return "캠 없음";

@@ -417,6 +417,19 @@ namespace DMNoteKeyViewer
             // 여러 번 눌러도 도우미는 하나만 (둘이면 게임이 동시에 두 개 켜져서, 한쪽은 모드 파일을 반쯤 복사된 채로 읽어요)
             if (restarting) return;
             restarting = true;
+            if (Plat.Mac)
+            {
+                try { MacShell.Restart(Process.GetCurrentProcess().Id, Path.Combine(Main.Mod.Path, "restart.log")); }
+                catch (Exception e)
+                {
+                    Main.Log("Restart helper failed: " + e.Message);
+                    restarting = false;
+                    message = Loc.T("자동으로 다시 켤 수 없어요. 게임을 직접 껐다 켜 주세요");
+                    return;
+                }
+                Quit();
+                return;
+            }
             try
             {
                 var me = Process.GetCurrentProcess();
@@ -446,6 +459,11 @@ namespace DMNoteKeyViewer
                 message = Loc.T("자동으로 다시 켤 수 없어요. 게임을 직접 껐다 켜 주세요");
                 return;
             }
+            Quit();
+        }
+
+        static void Quit()
+        {
             Main.SaveSettings();
             if (HasUnsavedLevel())
             {

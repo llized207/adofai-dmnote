@@ -12,7 +12,7 @@
      `mscorlib.dll`, `netstandard.dll`, `System.dll`, `System.Core.dll`, `System.Xml.dll`,
      `System.IO.Compression.dll`
    - `A Dance of Fire and Ice_Data/Managed/UnityModManager/`: `UnityModManager.dll`, `0Harmony.dll`
-3. `./build.sh`를 실행하면 `build/ADOFAI-KeyViewer.zip`이 만들어져요. 경고가 하나라도 있으면 멈춰요.
+3. `./build.sh`를 실행하면 `build/ADOFAI-KeyViewer.zip`(윈도우)과 `build/ADOFAI-KeyViewer-Mac.zip`(맥)이 만들어져요. 경고가 하나라도 있으면 멈춰요.
 
 번역은 `tools/loc.tsv`(한국어 / English / 中文 / 日本語)에서 고치고 `python3 tools/gen_loc.py`로 `src/Core/LocData.cs`를 다시 만들어요.
 

@@ -74,8 +74,20 @@ namespace DMNoteKeyViewer
 
         public string Status { get; private set; }
 
+        MacInput mac; bool macGlobal;
+
+        /// <summary>맥에서 권한을 준 뒤 다시 켜 보기.</summary>
+        public void RetryMac() { if (mac != null) mac.Start(); }
+
         public void Start()
         {
+            if (Plat.Mac)
+            {
+                mac = new MacInput((labels, down, t) => { lock (gate) pending.Add(new InputEvent { Labels = labels, Down = down, Time = t }); });
+                Status = "폴링 (맥)";
+                mac.Start();
+                return;
+            }
             Status = "시작 중";
             thread = new Thread(Run) { IsBackground = true, Name = "DMNoteKeyViewer.InputHook" };
             thread.Start();
@@ -190,7 +202,7 @@ namespace DMNoteKeyViewer
             return CallNextHookEx(msHook, nCode, wParam, lParam);
         }
 
-        static readonly string[][] MouseLabels = { new[] { "MOUSE0" }, new[] { "MOUSE1" }, new[] { "MOUSE2" }, new[] { "MOUSE3" }, new[] { "MOUSE4" }, new[] { "MOUSE5" }, new[] { "MOUSE6" }, new[] { "MOUSE7" } };
+        internal static readonly string[][] MouseLabels = { new[] { "MOUSE0" }, new[] { "MOUSE1" }, new[] { "MOUSE2" }, new[] { "MOUSE3" }, new[] { "MOUSE4" }, new[] { "MOUSE5" }, new[] { "MOUSE6" }, new[] { "MOUSE7" } };
 
         void OnMouse(int btn, bool down, double t)
         {
@@ -205,7 +217,12 @@ namespace DMNoteKeyViewer
         /// <summary>메인 스레드에서 매 프레임: 쌓인 이벤트를 꺼내요.</summary>
         public List<InputEvent> Drain()
         {
-            if (pollKeyboard || pollMouse) Poll();
+            if (mac != null)
+            {
+                mac.Tick();
+                if (mac.Global != macGlobal) { macGlobal = mac.Global; Status = macGlobal ? "이벤트 탭 (맥)" : "폴링 (맥)"; }
+            }
+            else if (pollKeyboard || pollMouse) Poll();
             List<InputEvent> got;
             lock (gate)
             {
@@ -238,6 +255,7 @@ namespace DMNoteKeyViewer
 
         public void Dispose()
         {
+            if (mac != null) { mac.Dispose(); mac = null; }
             if (thread != null && hookReady) PostThreadMessage(threadId, WM_QUIT, IntPtr.Zero, IntPtr.Zero);
             thread = null;
         }

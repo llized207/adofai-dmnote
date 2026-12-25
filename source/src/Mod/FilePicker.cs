@@ -105,9 +105,20 @@ namespace DMNoteKeyViewer
             callback = onPick;
             bool forCallback = onPick != null;
             IntPtr owner = IntPtr.Zero;
-            try { owner = GetActiveWindow(); } catch (Exception) { }
+            if (!Plat.Mac) try { owner = GetActiveWindow(); } catch (Exception) { }
             var t = new Thread(() =>
             {
+                if (Plat.Mac)
+                {
+                    try
+                    {
+                        string path = MacDialog.Run(save, initialDir, filter, title, defaultName, defExt);
+                        if (path != null) { if (forCallback) cbResult = path; else result = path; }
+                    }
+                    catch (Exception e) { Main.Log("파일 선택 창을 열지 못했어요: " + e.Message); }
+                    finally { open = false; }
+                    return;
+                }
                 IntPtr buf = IntPtr.Zero;
                 bool com = false;
                 try
@@ -149,7 +160,7 @@ namespace DMNoteKeyViewer
                     open = false;
                 }
             }) { IsBackground = true, Name = "DMNoteKeyViewer.FilePicker" };
-            try { t.SetApartmentState(ApartmentState.STA); } catch (Exception) { }
+            if (!Plat.Mac) try { t.SetApartmentState(ApartmentState.STA); } catch (Exception) { }
             t.Start();
         }
 

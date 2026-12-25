@@ -30,6 +30,7 @@ C#(Unity IMGUI)으로 옮겨 쓰고, 얼불춤 안에서 돌아가도록 고쳤�
 |---|---|---|
 | `src/Core/Preset.cs` | 프리셋 저장 형식, `noteSettings`, `noteLengthPolicy`, 탭 순서(`tabOrder` → `customTabs`) | C# 객체로 읽고 쓰기 |
 | `src/Core/KeyLabels.cs` | `src-tauri/src/keyboard/labels.rs` 키 이름 규칙, `src/renderer/utils/input/KeyMaps.ts` 표시명 | Windows 가상 키 코드 기준으로 바꿈 |
+| `src/Core/MacKeys.cs` | `src-tauri/src/keyboard/daemon/macos.rs` 맥 키 이름 규칙 | C# 표로 새로 정리, Unity 키 번호와 이음 (2026-12-26) |
 | `src/Core/Notes.cs` | `useLayoutComputation`, `trackGeometry` 트랙 위치 계산, 노트 길이 규칙 | 옆 키와 겹치는 트랙 다듬기 추가 |
 | `src/Core/Stats.cs` | `keyStatsService`(KPS·AVG·MAX·Total) 계산, `normalizeCounterSettings` 기본값 | |
 | `src/Core/Scene.cs`, `src/Core/Bakers.cs` | 키·노트·카운터 모양(`InsideCounterLayout`, `OutsideCounter`), 테두리·그라데이션·그림자·페이드 규칙 | 텍스처를 미리 구워 GL로 그리기, 글자 그림자·캠 추가 |
@@ -85,6 +86,7 @@ Modified by: 라이즈 llized · Dates of modification: 2026-12-19 to 2026-12-20
 |---|---|---|
 | `src/Core/Preset.cs` | Preset format, `noteSettings`, `noteLengthPolicy`, tab order (`tabOrder` → `customTabs`) | Reads and writes C# objects |
 | `src/Core/KeyLabels.cs` | Key naming rules in `src-tauri/src/keyboard/labels.rs`, display names in `src/renderer/utils/input/KeyMaps.ts` | Based on Windows virtual key codes |
+| `src/Core/MacKeys.cs` | Mac key naming rules in `src-tauri/src/keyboard/daemon/macos.rs` | Rewritten as a C# table and linked to Unity key codes (2026-12-26) |
 | `src/Core/Notes.cs` | Track position calculation in `useLayoutComputation` and `trackGeometry`, note length rules | Added trimming of tracks that overlap neighboring keys |
 | `src/Core/Stats.cs` | `keyStatsService` (KPS, AVG, MAX, Total), defaults in `normalizeCounterSettings` | |
 | `src/Core/Scene.cs`, `src/Core/Bakers.cs` | Look of keys, notes and counters (`InsideCounterLayout`, `OutsideCounter`), rules for borders, gradients, shadows and fades | Textures are baked in advance and drawn with GL; added text shadows and cam |

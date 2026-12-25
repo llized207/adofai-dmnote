@@ -418,6 +418,17 @@ namespace DMNoteKeyViewer
             if (ToggleRow("키 리미터", "키뷰어에 있는 키만 얼불춤 판정에 들어가요. 게임의 키 제한 기능을 빌려 쓰고, 게임 설정은 바꾸지 않아요. 플레이 중에만 적용돼요." + (KeyLimiter.Status.Length > 0 ? " " + Loc.T(KeyLimiter.Status) : ""), ref s.KeyLimiter)) Main.SaveSettings();
             GUILayout.EndVertical();
 
+            if (Plat.Mac)
+            {
+                GUILayout.BeginVertical(section);
+                bool ok = MacInput.AllowedNow();
+                BeginRow("다른 창에서도 키 읽기", ok ? "켜져 있어요. 게임 창 밖에서 누른 키도 보여요." : "안 켜도 게임 안에서는 키뷰어가 잘 나와요. 켜려면 [권한 열기]를 누르고, 입력 모니터링에서 얼불춤을 켠 뒤 게임을 다시 켜 주세요.");
+                if (ok) ov.RetryMacInput();
+                else if (GUILayout.Button(Loc.T("권한 열기"), button)) MacInput.Ask();
+                EndRow();
+                GUILayout.EndVertical();
+            }
+
             GUILayout.BeginVertical(section);
             BeginRow("강조 색", "설정 화면의 버튼 색이에요. #RRGGBB 형식.");
             if (accentEdit == null) accentEdit = s.Accent;
@@ -481,8 +492,8 @@ namespace DMNoteKeyViewer
 
         static void OpenFolder()
         {
-            try { Process.Start(Main.PresetDir); }
-            catch (Exception) { Application.OpenURL("file:///" + Main.PresetDir.Replace('\\', '/')); }
+            try { Plat.OpenFolder(Main.PresetDir); }
+            catch (Exception) { Application.OpenURL(Plat.FileUrl(Main.PresetDir)); }
         }
     }
 }

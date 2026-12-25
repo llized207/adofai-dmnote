@@ -151,7 +151,7 @@ namespace DMNoteKeyViewer
             if (live.TryGetValue(r.Key, out s))
             {
                 if (s.Grab.State == ScreenGrab.Phase.Missing) return "이 모니터가 연결돼 있지 않아요";
-                if (s.Grab.State == ScreenGrab.Phase.Failed) return "모니터 화면을 가져오지 못했어요";
+                if (s.Grab.State == ScreenGrab.Phase.Failed) return s.Grab.Error == ScreenGrab.NeedAccess ? ScreenGrab.NeedAccess : "모니터 화면을 가져오지 못했어요";
             }
             return "모니터 화면 가져오는 중…";
         }

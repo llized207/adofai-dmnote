@@ -114,6 +114,8 @@ namespace DMNoteKeyViewer
         {
             k = KeyCode.None;
             if (string.IsNullOrEmpty(label)) return false;
+            if (Plat.Mac && (label == "91" || label == "LEFT WINDOWS")) { k = KeyCode.LeftCommand; return true; }
+            if (Plat.Mac && (label == "92" || label == "RIGHT WINDOWS")) { k = KeyCode.RightCommand; return true; }
             if (Named.TryGetValue(label, out k)) return true;
             if (label.Length == 1 && label[0] >= 'A' && label[0] <= 'Z') { k = (KeyCode)((int)KeyCode.A + (label[0] - 'A')); return true; }
             if (label.Length == 1 && label[0] >= '0' && label[0] <= '9') { k = (KeyCode)((int)KeyCode.Alpha0 + (label[0] - '0')); return true; }

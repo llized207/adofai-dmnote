@@ -363,7 +363,7 @@ namespace DMNoteKeyViewer
             var m = e.mousePosition;
             if (pickEl == null)
             {
-                if (e.type != EventType.MouseDown || e.button != 0 || e.clickCount != 2 || !interactive || e.control || e.shift) return false;
+                if (e.type != EventType.MouseDown || e.button != 0 || e.clickCount != 2 || !interactive || e.control || e.command || e.shift) return false;
                 int hit = HitElement(m);
                 if (hit < 0 || elems[hit].Kind != 2) return false;
                 var el = ElAt(Enc(2, elems[hit].Index));

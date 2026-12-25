@@ -295,9 +295,7 @@ namespace DMNoteKeyViewer
                 var list = new List<FontFiles.Face>();
                 try
                 {
-                    string win = Environment.GetFolderPath(Environment.SpecialFolder.Fonts);
-                    if (string.IsNullOrEmpty(win)) win = @"C:\Windows\Fonts";
-                    list = FontFiles.Scan(new[] { win, Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"Microsoft\Windows\Fonts") }, lang);
+                    list = FontFiles.Scan(Plat.FontDirs(), lang);
                 }
                 catch (Exception e) { Main.Log("설치된 글꼴을 읽지 못했어요: " + e.Message); }
                 osFaces = list;

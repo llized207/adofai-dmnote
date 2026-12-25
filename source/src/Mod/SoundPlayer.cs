@@ -112,7 +112,7 @@ namespace DMNoteKeyViewer
             catch (Exception e) { Main.Log("소리 캐시를 못 썼어요: " + e.Message); ok = false; }
             if (ok)
             {
-                var req = UnityWebRequestMultimedia.GetAudioClip("file:///" + path.Replace('\\', '/'), type);
+                var req = UnityWebRequestMultimedia.GetAudioClip(Plat.FileUrl(path), type);
                 yield return req.SendWebRequest();
                 AudioClip clip = null;
                 try { if (req.result == UnityWebRequest.Result.Success) clip = DownloadHandlerAudioClip.GetContent(req); }

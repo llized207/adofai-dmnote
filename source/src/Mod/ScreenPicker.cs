@@ -50,16 +50,20 @@ namespace DMNoteKeyViewer
         static HookProc procRef;            // GC 안 되게
         static bool prevBg, bgSet, delivered;
 
-        public static bool Active { get { return running; } }
+        public static bool Active { get { return running || MacPicker.Running; } }
+
+        /// <summary>맥: 고르는 클릭이 편집 창으로 새지 않게 (윈도우는 훅이 막아요).</summary>
+        public static void Swallow(Event e) { if (MacPicker.Running && (e.isMouse || e.type == EventType.ScrollWheel) && e.type != EventType.MouseMove) e.Use(); }
 
         /// <summary>지금 커서 아래 색 (고르는 중 미리보기).</summary>
         public static bool Live(out Color32 c) { lock (gate) { c = live; return liveOk; } }
 
         public static bool Start()
         {
-            if (Application.platform != RuntimePlatform.WindowsPlayer && Application.platform != RuntimePlatform.WindowsEditor) return false;
-            if (running) return true;
+            if (!Plat.Mac && Application.platform != RuntimePlatform.WindowsPlayer && Application.platform != RuntimePlatform.WindowsEditor) return false;
+            if (running || MacPicker.Running) return true;
             state = 0; delivered = false; stopReq = false; swallowUp = false; liveOk = false;
+            if (Plat.Mac) return MacPicker.Start(c => { lock (gate) { live = c; liveOk = true; } }, c => { if (c.HasValue) { lock (gate) picked = c.Value; state = 1; } else state = 2; }, () => stopReq);
             if (!bgSet) { prevBg = Application.runInBackground; bgSet = true; }
             Application.runInBackground = true;
             running = true;
@@ -70,7 +74,7 @@ namespace DMNoteKeyViewer
 
         public static void Cancel()
         {
-            if (!running) return;
+            if (!Active) return;
             if (state == 0) state = 2;
             stopReq = true;
         }

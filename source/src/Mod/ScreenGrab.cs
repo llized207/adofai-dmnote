@@ -53,6 +53,7 @@ namespace DMNoteKeyViewer
         /// <summary>이 스레드의 좌표를 실제 픽셀로. 되돌릴 값을 돌려줘요 (옛 윈도우엔 없어서 0).</summary>
         internal static IntPtr RealPixels()
         {
+            if (Plat.Mac) return IntPtr.Zero;
             try { return SetThreadDpiAwarenessContext(new IntPtr(-4)); } catch (Exception) { return IntPtr.Zero; }
         }
         internal static void Restore(IntPtr old) { if (old != IntPtr.Zero) try { SetThreadDpiAwarenessContext(old); } catch (Exception) { } }
@@ -69,6 +70,7 @@ namespace DMNoteKeyViewer
         /// <summary>번호는 윈도우 이름(DISPLAY1, 2 …) 순서대로 1부터.</summary>
         public static List<MonitorInfo> List()
         {
+            if (Plat.Mac) return MacScreen.List();
             var l = new List<MonitorInfo>();
             IntPtr old = RealPixels();
             try
@@ -110,6 +112,7 @@ namespace DMNoteKeyViewer
         /// <summary>게임 창이 있는 모니터 이름. 모르면 null.</summary>
         public static string OfGame()
         {
+            if (Plat.Mac) return null;
             uint me = GetCurrentProcessId(), pid;
             IntPtr w = IntPtr.Zero;
             for (int i = 0; i < 64; i++)
@@ -165,6 +168,7 @@ namespace DMNoteKeyViewer
 
         const uint SRCCOPY = 0x00CC0020;
 
+        public const string NeedAccess = "맥 설정에서 화면 기록을 허용해 주세요\n(개인정보 보호 및 보안 → 화면 기록)";
         public enum Phase { Starting, Running, Missing, Failed }
 
         public readonly string Device, Id; public readonly bool Cursor;
@@ -232,6 +236,18 @@ namespace DMNoteKeyViewer
                         string lay = "";
                         foreach (var m in all) lay += m.X + "," + m.Y + "," + m.W + "," + m.H + ";";
                         if (lay != layout) { layout = lay; Free(); } // 배치가 바뀌면 화면 핸들도 새로
+                    }
+                    if (Plat.Mac)
+                    {
+                        if (!MacScreen.Allowed()) { Error = NeedAccess; State = Phase.Failed; next = now + 3000; continue; }
+                        int mw, mh;
+                        if (!MacScreen.Grab(mon.Device, wantW, wantH, ref back, out mw, out mh)) { if (++bad > 20) { Error = null; State = Phase.Failed; next = now + 3000; } else next = now + 200; continue; }
+                        bad = 0;
+                        lock (Gate) { var t = Front; Front = back; back = t; W = mw; H = mh; Serial++; }
+                        State = Phase.Running;
+                        float cost = (float)(clock.Elapsed.TotalMilliseconds - now); CostMs = CostMs <= 0 ? cost : CostMs * 0.9f + cost * 0.1f;
+                        next = Math.Max(next, now + cost * 2.5); // 큰 화면이면 장면 수를 줄여서 컴퓨터가 안 버거워지게
+                        continue;
                     }
                     if (!Ready(mon)) { if (++bad > 20) { State = Phase.Failed; next = now + 3000; } else next = now + 200; continue; }
                     if (!BitBlt(mem, 0, 0, bw, bh, screen, mon.X, mon.Y, SRCCOPY))

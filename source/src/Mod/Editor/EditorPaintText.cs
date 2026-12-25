@@ -286,7 +286,7 @@ namespace DMNoteKeyViewer
                 var r = Ui.R(x + i * (w / 2 + 2), y, w / 2 - 2, 24);
                 bool on = fontOs == (i == 1);
                 Ui.Box(r, on ? Ui.TabSel : !Ui.Blocked && Ui.Hover(r) ? Ui.PillHover : Ui.Pill, 6, on ? Ui.Accent : (Color?)null, on ? 1 : 0);
-                Ui.Text(r, i == 0 ? "프리셋" : "윈도우 폰트", 12, on ? Ui.Value : Ui.Label, TextAnchor.MiddleCenter, on);
+                Ui.Text(r, i == 0 ? "프리셋" : Plat.Mac ? "설치된 폰트" : "윈도우 폰트", 12, on ? Ui.Value : Ui.Label, TextAnchor.MiddleCenter, on);
                 if (!on && Ui.Click(r)) { fontOs = i == 1; fontRow = 0; }
             }
             y += 30;

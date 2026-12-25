@@ -97,6 +97,7 @@ namespace DMNoteKeyViewer
         public readonly List<string> Warnings = new List<string>();
         public Preset CurrentPreset { get { return loadedPreset; } }
         public string CurrentTab { get { return scene != null ? scene.Layout.TabId : null; } }
+        public void RetryMacInput() { if (input != null) input.RetryMac(); }
         public string InputStatus { get { return input != null ? input.Status : "-"; } }
         public bool IsBusy { get { return stage != Stage.Idle; } }
 
@@ -699,7 +700,7 @@ namespace DMNoteKeyViewer
                 bool ok = false;
                 if (path != null)
                 {
-                    var req = UnityEngine.Networking.UnityWebRequestTexture.GetTexture("file:///" + path.Replace('\\', '/'), false);
+                    var req = UnityEngine.Networking.UnityWebRequestTexture.GetTexture(Plat.FileUrl(path), false);
                     yield return req.SendWebRequest();
                     try
                     {
@@ -1188,6 +1189,7 @@ namespace DMNoteKeyViewer
         {
             CamManager.StopAll();
             VideoShrink.Cancel();
+            MacPicker.Running = false;
             SaveCounts(false);
             generation++;
             if (scene != null) scene.Dispose();
