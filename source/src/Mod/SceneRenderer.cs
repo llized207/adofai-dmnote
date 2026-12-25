@@ -623,7 +623,8 @@ namespace DMNoteKeyViewer
                 {
                     var c = cmds[ci]; // (큰 구조체라 아래로는 ref로 넘겨요)
                     if (gl && GlDraw(ref c, baseX, baseY, s, opacity)) continue;
-                    if (canvas) { GUI.matrix = baseMatrix; if (CanvasDraw(ref c, baseX, baseY, s, opacity)) continue; GlBatch.Break(); }
+                    // GL로 모아 그리는 동안에는 GUI.matrix를 건드리면 안 돼요: 캔버스 위치가 한 번 더 더해져서 그림이 통째로 밀리고 잘려요
+                    if (canvas) { if (CanvasDraw(ref c, baseX, baseY, s, opacity)) continue; GlBatch.Break(); }
                     if (gl) { GlBatch.Break(); imguiDraws++; } // 이건 IMGUI로 (OS 글꼴 글자 등)
                     GUI.matrix = baseMatrix;
                     if (c.Kind == CmdKind.Texture && (c.Extra is TriMesh || c.Extra is QuadMesh))
