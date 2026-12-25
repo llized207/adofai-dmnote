@@ -1,0 +1,51 @@
+// ADOFAI KeyViewer (얼불춤 UMM 모드) - Copyright (C) 2026 라이즈 llized
+// SPDX-License-Identifier: GPL-3.0-only
+using System.Collections.Generic;
+
+namespace DMNoteKeyViewer.Core
+{
+    /// <summary>얼불춤 판정 → 눌린 키 색. 정확 초록, 빠름·느림 노랑, 빠름!·느림! 주황, 너무 빠름·너무 느림 빨강, 과부하·놓침 보라.</summary>
+    public static class Judge
+    {
+        public const int Good = 0, Near = 1, Far = 2, Bad = 3, Fail = 4, Count = 5;
+
+        public static readonly RGBA[] Colors =
+        {
+            Css.Rgba(61, 220, 104, 1), Css.Rgba(255, 225, 64, 1), Css.Rgba(255, 128, 20, 1), Css.Rgba(255, 48, 56, 1), Css.Rgba(176, 84, 255, 1),
+        };
+
+        /// <summary>게임의 HitMargin 이름 → 색 번호. 번호는 게임 버전마다 달라서 이름으로 봐요. 키와 상관없는 것(자동·미드스핀)은 -1.</summary>
+        public static int KindOf(string margin)
+        {
+            switch (margin)
+            {
+                case "Perfect": case "PerfectMinus": case "XPerfect": case "PerfectPlus": return Good;
+                case "EarlyPerfect": case "LatePerfect": return Near;
+                case "VeryEarly": case "VeryLate": return Far;
+                case "TooEarly": case "TooLate": return Bad;
+                case "FailOverload": case "FailMiss": case "Multipress": case "OverPress": return Fail;
+                default: return -1;
+            }
+        }
+    }
+
+    /// <summary>
+    /// 게임이 '눌린 키 개수만큼' 쌓아 두고 하나씩 판정하는 줄(keyTimes)과 같은 순서로, 어느 키였는지를 쌓아 둬요.
+    /// </summary>
+    public sealed class JudgeQueue
+    {
+        readonly List<string[]> q = new List<string[]>();
+        public int Count { get { return q.Count; } }
+
+        /// <summary>게임 줄의 길이에 맞춰요. 넘치면 앞에서 버리고, 모자라면 앞에 '모름'(null)을 넣어요.</summary>
+        public void Fit(int n)
+        {
+            if (q.Count > n) q.RemoveRange(0, q.Count - n);
+            while (q.Count < n) q.Insert(0, null);
+        }
+
+        public void Add(string[] labels) { q.Add(labels); }
+        public string[] Peek() { return q.Count > 0 ? q[0] : null; }
+        public void Pop() { if (q.Count > 0) q.RemoveAt(0); }
+    }
+}

@@ -193,6 +193,8 @@ namespace DMNoteKeyViewer.Core
             public int TextCount = int.MinValue; public string CountText; // 숫자 글자는 바뀔 때만 만들어요
             public double PopStart = -10;
             public bool Pressed;
+            // 판정 색 (JudgeHook): 이번에 누른 시각보다 뒤에 온 판정이면 그 색으로
+            public object[] JudgeTex; public Baked[] JudgeBaked; public int JudgeKind = -1; public double JudgeAt = -10, DownAt;
             public float AnimAmt, AnimSec;            // 누를 때 작아졌다 돌아오기: 강도 (0.1 = 10% 작게, 음수 = 크게), 걸리는 시간
             public double AnimAt = -10; public float AnimFrom; // 누른 시각, 그때 이미 줄어 있던 정도 (연타)
             public TrackGeom Track;
@@ -500,7 +502,8 @@ namespace DMNoteKeyViewer.Core
 
         public Scene(Preset preset, string tabId, float scale, IGfx gfx) : this(preset, tabId, scale, gfx, null) { }
 
-        public Scene(Preset preset, string tabId, float scale, IGfx gfx, BakeCache sharedCache)
+        /// <summary>judge: 판정마다 눌린 모양을 색만 바꿔 더 구워 둬요.</summary>
+        public Scene(Preset preset, string tabId, float scale, IGfx gfx, BakeCache sharedCache, bool judge = false)
         {
             this.gfx = gfx;
             cache = sharedCache ?? new BakeCache();
@@ -926,6 +929,7 @@ namespace DMNoteKeyViewer.Core
 
             RunJobs();
             SetupGroupShadows(preset, decode);
+            if (judge) foreach (var el in elems) if (el.Key != null && el.Kind == 0 && el.Key.Key.Names.Count > 0) BakeJudge(el.Key, el.Group != null, decode);
             RunJobs();
             ComputeBounds();
         }
@@ -1116,6 +1120,67 @@ namespace DMNoteKeyViewer.Core
             else { v.Idle = sb.Body; v.IdleTex = sb.BodyTex; v.IdleAnim = sb.BodyAnim; v.IdleShadow = sb.Shadow; v.IdleShadowTex = sb.ShadowTex; }
             });
         }
+
+        sealed class JudgeBake { public object[] Tex = new object[Judge.Count]; public Baked[] Baked = new Baked[Judge.Count]; }
+
+        void BakeJudge(KeyVis v, bool grouped, Func<EmbeddedResource, Img> decode)
+        {
+            var face = v.ActiveFace; var k = v.Key;
+            if (face == null || face.Invisible) return;
+            int part = grouped && face.Shadow != null ? 2 : 0; // 그룹이면 그림자는 따로 그려요
+            Later("judge|" + StyleKey(k.Raw, false) + "|" + k.W + "x" + k.H + "|" + part, () =>
+            {
+                var r = new JudgeBake();
+                var img = decode(face.Image);
+                for (int i = 0; i < Judge.Count; i++)
+                {
+                    var b = KeyBaker.Bake(face.Judged(Judge.Colors[i]), k.W, k.H, Scale, img, part);
+                    if (b == null) continue;
+                    if (img != null) Tinge(b, k.W, k.H, Judge.Colors[i], 0.55f);
+                    r.Baked[i] = b; r.Tex[i] = Up(b.Canvas);
+                }
+                return r;
+            }, r => { v.JudgeTex = r.Tex; v.JudgeBaked = r.Baked; });
+        }
+
+        /// <summary>이미지가 있는 키: 상자 안을 그 색 쪽으로 물들여요 (바깥 그림자는 그대로).</summary>
+        static void Tinge(Baked b, float w, float h, RGBA c, float amt)
+        {
+            var cv = b.Canvas;
+            for (int y = 0; y < cv.H; y++)
+            {
+                float fy = (y + 0.5f) / b.Scale - b.PadY;
+                if (fy < 0 || fy > h) continue;
+                for (int x = 0; x < cv.W; x++)
+                {
+                    float fx = (x + 0.5f) / b.Scale - b.PadX;
+                    if (fx < 0 || fx > w) continue;
+                    int i = (y * cv.W + x) * 4; float a = cv.Px[i + 3]; // (미리 곱한 색)
+                    if (a <= 0) continue;
+                    cv.Px[i] += (c.R * a - cv.Px[i]) * amt; cv.Px[i + 1] += (c.G * a - cv.Px[i + 1]) * amt; cv.Px[i + 2] += (c.B * a - cv.Px[i + 2]) * amt;
+                }
+            }
+        }
+
+        /// <summary>판정이 왔어요. labels: 그 판정을 낸 키 (null이면 가장 최근에 눌러서 아직 누르고 있는 키). at: 판정 시각.</summary>
+        public void ApplyJudge(string[] labels, int kind, double at)
+        {
+            if (labels != null)
+            {
+                foreach (var l in labels)
+                {
+                    List<KeyVis> list;
+                    if (byLabel.TryGetValue(l, out list)) foreach (var v in list) { v.JudgeKind = kind; v.JudgeAt = at; }
+                }
+                return;
+            }
+            double last = double.MinValue;
+            foreach (var v in keys) if (v.Pressed && !v.IsStat && v.Key.Names.Count > 0) last = Math.Max(last, v.DownAt);
+            foreach (var v in keys) if (v.Pressed && !v.IsStat && v.Key.Names.Count > 0 && v.DownAt == last) { v.JudgeKind = kind; v.JudgeAt = at; }
+        }
+
+        /// <summary>지금 보여줄 판정 색 번호. 없으면 -1. (키 입력을 받는 곳이 게임과 따로라 5ms까지는 앞서도 같은 누름으로 봐요)</summary>
+        static int JudgeOf(KeyVis v) { return v.JudgeTex != null && v.JudgeKind >= 0 && v.JudgeAt >= v.DownAt - 0.005 && v.JudgeTex[v.JudgeKind] != null ? v.JudgeKind : -1; }
 
         static float Clamp01(float v) { return v < 0 ? 0 : v > 0.9f ? 0.9f : v; }
 
@@ -1338,6 +1403,7 @@ namespace DMNoteKeyViewer.Core
                     if (now != v.Pressed)
                     {
                         v.Pressed = now;
+                        if (now) v.DownAt = e.Time;
                         if (now && v.AnimAmt != 0) { v.AnimFrom = PressCurve(v, visT); v.AnimAt = visT; }
                         if (v.Key.Id != null)
                         {
@@ -1681,6 +1747,11 @@ namespace DMNoteKeyViewer.Core
                 var an = pr ? v.ActiveAnim : v.IdleAnim;
                 var tex = an != null ? an.At(now) : (pr ? v.ActiveTex : v.IdleTex);
                 var face = pr ? v.ActiveFace : v.IdleFace;
+                if (pr && PressVisible)
+                {
+                    int jk = JudgeOf(v);
+                    if (jk >= 0) { b = v.JudgeBaked[jk]; tex = v.JudgeTex[jk]; }
+                }
                 float cx = k.X + k.W / 2f, cy = k.Y + k.H / 2f;
                 if (b != null && tex != null)
                     cmds.Add(Tex(tex, k.X - b.PadX, k.Y - b.PadY, b.DrawW, b.DrawH, RGBA.White, k.Rotation, cx, cy));

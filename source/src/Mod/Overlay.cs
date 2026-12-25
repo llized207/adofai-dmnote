@@ -710,10 +710,11 @@ namespace DMNoteKeyViewer
             string useTab = workTab;
             float useScale = workScale;
             var cache = bakeCache;
+            bool judge = settings.JudgeColors;
             var j = job = new Job();
             new Thread(() =>
             {
-                try { j.Scene = new Scene(preset, useTab, useScale, gfx, cache) { NotesEnabled = notes, BackgroundEnabled = bg }; }
+                try { j.Scene = new Scene(preset, useTab, useScale, gfx, cache, judge) { NotesEnabled = notes, BackgroundEnabled = bg }; }
                 catch (Exception e) { j.Error = e; }
                 j.Done = true;
             }) { IsBackground = true }.Start();
@@ -788,6 +789,14 @@ namespace DMNoteKeyViewer
             // 숨기기 단축키
             if (!string.IsNullOrEmpty(settings.HideKey) && !EditorWindow.IsOpen && !SettingsUI.CapturingKey && Application.isFocused && Hotkey.Parse(settings.HideKey).DownNow())
                 HiddenByKey = !HiddenByKey;
+            // 판정 색
+            JudgeHook.Sync(settings.JudgeColors && scene != null);
+            if (settings.JudgeColors && (!ReferenceEquals(scene, judgeScene) || !ReferenceEquals(scene2, judgeScene2)))
+            {
+                judgeScene = scene; judgeScene2 = scene2;
+                JudgeHook.SetLabels(LimiterLabels());
+            }
+            ApplyJudges();
             // 키 리미터: 키뷰어 키만 판정에 (보이는 탭들의 키)
             // (장면이 바뀌거나 켜고 끌 때만 다시 맞춰요: 매 프레임 목록을 만들지 않게)
             bool limOn = settings.KeyLimiter && scene != null;
@@ -1016,11 +1025,11 @@ namespace DMNoteKeyViewer
             var pl = Main.GetPlacement(settings.PresetFile, t2);
             float sc2 = Mathf.Max(0.1f, pl.Size * Screen.height / 1080f);
             var gfx = loadedGfx; var cache = bakeCache;
-            bool notes = settings.ShowNotes, bg = settings.ShowBackground;
+            bool notes = settings.ShowNotes, bg = settings.ShowBackground, judge = settings.JudgeColors;
             var j = job2 = new Job();
             new Thread(() =>
             {
-                try { j.Scene = new Scene(preset, t2, sc2, gfx, cache) { NotesEnabled = notes, BackgroundEnabled = bg }; }
+                try { j.Scene = new Scene(preset, t2, sc2, gfx, cache, judge) { NotesEnabled = notes, BackgroundEnabled = bg }; }
                 catch (Exception e) { j.Error = e; }
                 j.Done = true;
             }) { IsBackground = true }.Start();
@@ -1038,6 +1047,21 @@ namespace DMNoteKeyViewer
             PushCountsToScene(scene2);
             if (!EditorWindow.IsOpen && loadedGfx != null) loadedGfx.DropDecoded();
             ApplyToggles();
+        }
+
+        Scene judgeScene, judgeScene2;
+
+        /// <summary>그사이 나온 판정을 키 색에. (게임 판정이 이 모드보다 늦게 나올 수 있어서 그리기 직전에도 한 번 더)</summary>
+        void ApplyJudges()
+        {
+            var l = JudgeHook.Hits;
+            if (l.Count == 0) return;
+            foreach (var h in l)
+            {
+                if (scene != null) scene.ApplyJudge(h.Labels, h.Kind, h.At);
+                if (scene2 != null) scene2.ApplyJudge(h.Labels, h.Kind, h.At);
+            }
+            l.Clear();
         }
 
         IEnumerable<string> LimiterLabels()
@@ -1099,6 +1123,7 @@ namespace DMNoteKeyViewer
             if (!settings.RecordMode) Updater.DrawToast();
             if (scene == null || !settings.Visible || (HiddenByKey && !EditorWindow.IsOpen)) return;
             if (Event.current.type != EventType.Repaint) return;
+            ApplyJudges();
             // 편집 중에는 '플레이 중에만'이어도 보여줘요 (바꾼 내용을 바로 확인)
             if (settings.PlayOnly && !EditorWindow.IsOpen && !GameState.IsPlaying()) return;
 
