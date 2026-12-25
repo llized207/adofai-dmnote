@@ -28,6 +28,7 @@ namespace DMNoteKeyViewer
                 opts.Add(LockOpt(false));
                 if (SelKeyIndices().Count > 0 && ClipMaps() > 0) opts.Add(new KeyValuePair<string, string>("매핑만 붙여넣기", "pastemap"));
                 if (SelectionHasGroup()) opts.Add(new KeyValuePair<string, string>("그룹 풀기", "ungroup"));
+                if (selKind == 0) opts.Add(new KeyValuePair<string, string>("횟수 정하기", "setcount"));
                 if (PickedTexts().Count > 1) opts.Add(new KeyValuePair<string, string>("텍스트 연결", "textjoin"));
                 opts.Add(new KeyValuePair<string, string>(Loc.F("{0}개 삭제", sel.Count), "del"));
             }
@@ -46,6 +47,7 @@ namespace DMNoteKeyViewer
                     opts.Add(new KeyValuePair<string, string>("키 그림 그리기", "drawidle"));
                     opts.Add(new KeyValuePair<string, string>("눌린 모습 그리기", "drawactive"));
                     opts.Add(new KeyValuePair<string, string>("복제", "dup"));
+                    opts.Add(new KeyValuePair<string, string>("횟수 정하기", "setcount"));
                     opts.Add(new KeyValuePair<string, string>("카운터 초기화", "count"));
                     opts.Add(new KeyValuePair<string, string>("키 삭제", "del"));
                 }
@@ -98,6 +100,7 @@ namespace DMNoteKeyViewer
                         if (name != null) { ov.ResetKeyCount(name); Toast("카운터를 초기화했어요"); }
                         break;
                     }
+                case "setcount": StartCountEdit(); break;
                 case "del": DeleteSelected(); break;
                 case "add": AddKey(rx, ry); break;
                 case "addstat": AddStat(rx, ry); break;

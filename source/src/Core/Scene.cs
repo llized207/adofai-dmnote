@@ -114,6 +114,8 @@ namespace DMNoteKeyViewer.Core
         public string[] Labels;
         public bool Down;
         public double Time;
+        /// <summary>글자를 적던 중에 누른 키: 횟수에 안 넣어요 (키 표시 지연이 있어도 맞게 이벤트에 적어 둬요).</summary>
+        public bool NoCount;
     }
 
     /// <summary>
@@ -484,6 +486,8 @@ namespace DMNoteKeyViewer.Core
         public readonly StatsTracker Stats = new StatsTracker();
         /// <summary>키 칸에도 누른 횟수를 보여줄지 (DM Note 설정 '키 카운터 표시', 기본 꺼짐).</summary>
         public bool KeyCountersEnabled;
+        /// <summary>편집 창에 글자를 적는 동안: 누른 횟수를 안 세요 (적은 횟수가 바로 바뀌지 않게).</summary>
+        public bool HoldCounts;
         /// <summary>글자 크기 재기: (글자, 크기px, 굵게) → [너비, 높이] (원래 px). 없으면 어림값.</summary>
         public Func<string, float, bool, string, float[]> Measure;
         readonly HashSet<string> tabKeyNames = new HashSet<string>();
@@ -1245,6 +1249,7 @@ namespace DMNoteKeyViewer.Core
 
         public void Apply(InputEvent e)
         {
+            if (HoldCounts) e.NoCount = true;
             if (KeyDelay > 0 || delayed.Count > 0)
             {
                 // 키 표시 지연: 노트·소리는 바로, 키 모양·카운터·스프라이트는 나중에 (Pump)
@@ -1320,7 +1325,7 @@ namespace DMNoteKeyViewer.Core
             foreach (var raw in e.Labels)
             {
                 string label = raw.ToUpperInvariant();
-                if (vis && Count(held, label, e.Down) && tabKeyNames.Contains(label)) Stats.CountKey(label);
+                if (vis && Count(held, label, e.Down) && !e.NoCount && tabKeyNames.Contains(label)) Stats.CountKey(label);
                 if (note) Count(heldN, label, e.Down);
                 List<KeyVis> list;
                 if (byLabel.TryGetValue(label, out list)) touched.AddRange(list);

@@ -863,6 +863,10 @@ namespace DMNoteKeyViewer.Core
             new[] { "모니터 화면을 가져오지 못했어요", "Could not capture the monitor", "无法获取显示器画面", "モニター画面を取得できませんでした" },
             new[] { "모니터 화면 가져오는 중…", "Getting the monitor view…", "正在获取显示器画面…", "モニター画面を取得中…" },
             new[] { "캠을 추가했어요", "Cam added", "已添加摄像头", "カメラを追加しました" },
+            new[] { "누른 횟수", "Press count", "按键次数", "押した回数" },
+            new[] { "횟수 정하기", "Set press count", "设置按键次数", "押した回数を設定" },
+            new[] { "숫자만 적어 주세요", "Numbers only", "请只输入数字", "数字だけ入力してください" },
+            new[] { "키 매핑을 먼저 정해 주세요", "Map a key first", "请先设置按键映射", "先にキーを割り当ててください" },
         };
     }
 }

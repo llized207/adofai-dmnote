@@ -46,7 +46,7 @@ Ctrl+F10 → [프리셋] → [편집 열기]로 DM Note의 편집 화면을 참�
 - 노트: 속도, 트랙 높이, 위쪽 페이드, 자동 Y 보정, 너비·정렬·오프셋, 색·불투명도·그라데이션, 테두리, 빛 번짐, 이미지(한 장 / 반복 / 늘리기)
 - 스프라이트: 이미지, 회전, 기준점, 포즈, whileHeld / onPress, easing
 - KPS·AVG·MAX·Total 칸: 이름·숫자 배치(안쪽/바깥), 숫자 색, 숫자 튀는 효과. 누른 횟수는 탭마다 저장
-- 키 카운터 표시 (설정에서 켜기)
+- 키 카운터 표시, 키마다 누른 횟수 직접 정하기 (편집 창의 카운터 탭)
 - 언어: 한국어 · English · 中文 · 日本語 (설정 화면의 Language 버튼)
 - 입력: 게임 창 포커스와 상관없이 읽어요 (넘패드·한/영·한자·마우스 버튼 포함)
 
@@ -115,7 +115,7 @@ You can also open it with Ctrl+F10 → [Preset] → [Open editor]. It runs insid
 - Notes: speed, track height, top fade, automatic Y correction, width, alignment, offset, color, opacity, gradients, borders, glow, images (single / repeat / stretch)
 - Sprites: images, rotation, pivot, poses, whileHeld / onPress, easing
 - KPS, AVG, MAX and Total boxes: label and number layout (inside/outside), number color, number bounce effect. Press counts are saved per tab
-- Counters on keys (turn on in the settings)
+- Counters on keys, with a press count you can set by hand for each key (Counter tab in the editor)
 - Languages: 한국어 · English · 中文 · 日本語
 - Input: read whether or not the game window has focus (including the numpad, Korean/English and Hanja keys, and mouse buttons)
 

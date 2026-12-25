@@ -354,6 +354,17 @@ namespace DMNoteKeyViewer
                     if (!before.Contains(kv.Key)) { try { loadedGfx.DecodeOnMainThread(kv.Value); } catch (Exception) { } }
         }
 
+        /// <summary>키 하나의 누른 횟수 (지금 탭).</summary>
+        public int KeyCount(string name) { return scene != null ? scene.Stats.CountOf(name) : 0; }
+
+        /// <summary>키들의 누른 횟수를 직접 정해요 (편집 화면). 바로 저장돼요.</summary>
+        public void SetKeyCounts(List<string> names, int n)
+        {
+            if (scene == null) return;
+            foreach (var name in names) scene.Stats.SetCount(name, n);
+            SaveCounts(true);
+        }
+
         /// <summary>키 하나의 누른 횟수 지우기 (편집 화면 오른쪽 클릭).</summary>
         public void ResetKeyCount(string name)
         {
@@ -755,6 +766,9 @@ namespace DMNoteKeyViewer
             }
             if (abandoned.Count > 0) CleanupAbandoned();
 
+            bool typing = EditorWindow.Typing;
+            if (scene != null) scene.HoldCounts = typing;
+            if (scene2 != null) scene2.HoldCounts = typing;
             var events = input != null ? input.Drain() : null;
             if (events != null && InputCapture != null)
                 foreach (var e in events) if (InputCapture != null) InputCapture(e);

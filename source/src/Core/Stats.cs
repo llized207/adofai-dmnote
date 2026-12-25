@@ -114,8 +114,46 @@ namespace DMNoteKeyViewer.Core
             int n;
             KeyCounts.TryGetValue(name, out n);
             KeyCounts[name] = n + 1;
-            Total++;
+            if (Total < int.MaxValue) Total++;
             Dirty = true;
+        }
+
+        /// <summary>직접 적을 수 있는 가장 큰 횟수.</summary>
+        public const int MaxSet = 99999999;
+
+        public int CountOf(string name)
+        {
+            int n;
+            return name != null && KeyCounts.TryGetValue(name, out n) ? n : 0;
+        }
+
+        /// <summary>키 하나의 누른 횟수를 직접 정해요. Total은 다시 더해요.</summary>
+        public void SetCount(string name, int n)
+        {
+            if (string.IsNullOrEmpty(name)) return;
+            if (n <= 0) KeyCounts.Remove(name); else KeyCounts[name] = Math.Min(n, MaxSet);
+            SumTotal();
+            Dirty = true;
+        }
+
+        void SumTotal()
+        {
+            long t = 0;
+            foreach (var v in KeyCounts.Values) t += v;
+            Total = (int)Math.Min(int.MaxValue, t);
+        }
+
+        /// <summary>적은 글자를 횟수로 ("12,345"도 돼요). 숫자가 아니면 -1, 너무 크면 MaxSet.</summary>
+        public static int ParseCount(string s)
+        {
+            long n = 0; int digits = 0;
+            foreach (char c in s ?? "")
+            {
+                if (c == ',' || c == ' ') continue;
+                if (c < '0' || c > '9') return -1;
+                n = Math.Min(MaxSet, n * 10 + (c - '0')); digits++;
+            }
+            return digits == 0 ? -1 : (int)n;
         }
 
         public bool Dirty;
@@ -125,7 +163,8 @@ namespace DMNoteKeyViewer.Core
             KeyCounts.Clear();
             Total = 0;
             if (counts == null) return;
-            foreach (var kv in counts) { KeyCounts[kv.Key] = kv.Value; Total += kv.Value; }
+            foreach (var kv in counts) KeyCounts[kv.Key] = kv.Value;
+            SumTotal();
         }
 
         public void ResetAll()

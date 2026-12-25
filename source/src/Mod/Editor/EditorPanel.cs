@@ -80,7 +80,7 @@ namespace DMNoteKeyViewer
         }
 
         // ── 줄 정의 ──
-        enum RK { Toggle, Number, XY, Dropdown, ColorRow, Button, TextIn, KeyMap, FontStyle, Segment, Info, AlignIcons }
+        enum RK { Toggle, Number, XY, Dropdown, ColorRow, Button, TextIn, KeyMap, FontStyle, Segment, Info, AlignIcons, Count }
 
         sealed class Row
         {
@@ -639,6 +639,7 @@ namespace DMNoteKeyViewer
                 GetB = () => J.Bool(CounterR(el), "enabled", true),
                 SetB = v => { cs()["enabled"] = v; Changed(); },
             });
+            if (!stat) a.Rows.Add(CountRow());
             cards.Add(a);
 
             var b = new CardDef();
@@ -970,6 +971,13 @@ namespace DMNoteKeyViewer
                         if (Ui.Click(r)) { lastBtnRect = ToScreen(r); row.Click(); }
                         break;
                     }
+                case RK.Count:
+                    {
+                        string shown = row.GetS();
+                        float cw = editId == row.Id ? 78 : Mathf.Max(54, Ui.TextWidth(shown, 12, true) + 14);
+                        ValueField(row.Id, Ui.R(right - cw, y + 5, cw, 22), shown, null, true, row.SetS);
+                        break;
+                    }
                 case RK.TextIn:
                     {
                         float bw = row.Wide > 0 ? row.Wide : 54;
@@ -1096,7 +1104,7 @@ namespace DMNoteKeyViewer
         static float Up(float v) { return v == 0 ? 0 : -v; }
 
         // ── 숫자·글자 입력 ──
-        void ValueField(string id, Rect r, string shown, Action<float> set, bool drawBox)
+        void ValueField(string id, Rect r, string shown, Action<float> set, bool drawBox, Action<string> setText = null)
         {
             if (drawBox) Ui.Box(r, editId == id ? Ui.PillHover : (Ui.Hover(r) ? Ui.PillHover : Ui.Pill), 6, editId == id ? Ui.Accent : (Color?)null, editId == id ? 1 : 0);
             if (editId == id)
@@ -1111,7 +1119,7 @@ namespace DMNoteKeyViewer
                 editId = id;
                 string num = shown == "Mixed" ? "" : shown.TrimEnd('x', 'p', '%', '°', 'm', 's', ' ');
                 editBuf = num;
-                editCommit = s =>
+                editCommit = setText ?? (s =>
                 {
                     float v;
                     string t = s.Replace("px", "").Replace("%", "").Replace("°", "").Replace("ms", "").Replace("s", "").Trim();
@@ -1120,7 +1128,7 @@ namespace DMNoteKeyViewer
                     if (colon > 0 && float.TryParse(t.Substring(0, colon), NumberStyles.Float, CultureInfo.InvariantCulture, out mm)
                         && float.TryParse(t.Substring(colon + 1), NumberStyles.Float, CultureInfo.InvariantCulture, out ss)) { set(mm * 60 + ss); return; }
                     if (float.TryParse(t, NumberStyles.Float, CultureInfo.InvariantCulture, out v)) set(v);
-                };
+                });
                 focusPending = true;
             }
         }

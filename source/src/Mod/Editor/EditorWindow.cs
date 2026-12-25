@@ -23,6 +23,17 @@ namespace DMNoteKeyViewer
         public static bool IsOpen { get; private set; }
         public static EditorWindow Instance;
 
+        static double typedAt = -100;
+        /// <summary>편집 창에 글자를 적는 중 (끝낸 Enter까지: 조금 더 기다려요).</summary>
+        public static bool Typing
+        {
+            get
+            {
+                if (IsOpen && Instance != null && Instance.editId != null) typedAt = InputHook.Now;
+                return InputHook.Now - typedAt < 0.15;
+            }
+        }
+
         // 설계 크기 (DM Note 창 스크린샷 기준)
         readonly HashSet<int> previewDown = new HashSet<int>();
         readonly HashSet<int> pressPlayKeys = new HashSet<int>(); double pressPlayAt = -10; // 누르는 애니메이션 미리보기
