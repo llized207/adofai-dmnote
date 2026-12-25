@@ -164,7 +164,7 @@ namespace DMNoteKeyViewer
                 if (bg != null)
                 {
                     // 자동: 테두리만 얇게 지워지면(액자 같은 그림) AI로
-                    if (nukMode == "bg" || Cutout.Removed(from, Cutout.Flood(from, paint.W, paint.H, bg, nukTol, -1, -1, false)) > 0.15f)
+                    if (nukMode == "bg" || Cutout.Removed(from, Cutout.Tight(from, paint.W, paint.H, (p, w, h, l, t) => Cutout.Flood(p, w, h, bg, nukTol, -1, -1, false))) > 0.15f)
                     { RunNukki(new NukDone { Kind = "bg", Base = from, Bg = bg }, again); return; }
                 }
                 else if (nukMode == "bg") { Toast("가장자리가 한 가지 색이 아니에요. 지울 배경을 그림에서 눌러 주세요"); return; }
@@ -217,7 +217,7 @@ namespace DMNoteKeyViewer
         {
             if (nukJob != null || paint.Busy) return;
             d.Range = nukRange; d.Tol = nukTol; d.Keep = nukKeep; d.Spread = nukSpread;
-            if (d.Kind == "bg") { d.A = Cutout.Flood(d.Base, paint.W, paint.H, d.Bg, d.Tol, d.X, d.Y, !d.Keep && d.X < 0); ApplyNukki(d, again); return; }
+            if (d.Kind == "bg") { d.A = Cutout.Tight(d.Base, paint.W, paint.H, (p, w, h, l, t) => Cutout.Flood(p, w, h, d.Bg, d.Tol, d.X < 0 ? -1 : d.X - l, d.Y - t, !d.Keep && d.X < 0)); ApplyNukki(d, again); return; }
             bool pro = CutPro.On;
             if (again && d.Kind == "line") pro = d.Pro; // 막대만 움직인 것은 처음에 쓴 AI 그대로
             else if (again && d.Kind == "ai" && nukAiPro == d.Pro && !fresh) pro = d.Pro;
@@ -242,7 +242,7 @@ namespace DMNoteKeyViewer
                     }
                     else
                     {
-                        j.Ai = Cutout.Ai(j.Net, d.Base, j.W, j.H, p => j.Progress = p, () => j.Stop);
+                        j.Ai = Cutout.Tight(d.Base, j.W, j.H, (px, w, h, l, t) => Cutout.Ai(j.Net, px, w, h, p => j.Progress = p, () => j.Stop));
                         d.A = j.Ai != null ? Cutout.Alpha(j.Ai, j.W, j.H, d.Range, d.Keep) : null;
                     }
                 }

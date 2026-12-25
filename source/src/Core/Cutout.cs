@@ -13,6 +13,27 @@ namespace DMNoteKeyViewer.Core
     /// </summary>
     public static class Cutout
     {
+        /// <summary>그림이 있는 네모만 잘라서 계산해요 (둘레의 빈 여유 때문에 결과가 달라지지 않게). 바깥은 0. fn: (px, w, h, 왼쪽, 위).</summary>
+        public static float[] Tight(byte[] px, int w, int h, Func<byte[], int, int, int, int, float[]> fn)
+        {
+            byte[] c; int[] b = Crop(px, w, h, out c);
+            if (b == null) return fn(px, w, h, 0, 0);
+            int cw = b[2] - b[0], ch = b[3] - b[1]; var a = fn(c, cw, ch, b[0], b[1]); if (a == null) return null;
+            var o = new float[w * h]; for (int y = 0; y < ch; y++) Array.Copy(a, y * cw, o, (b[1] + y) * w + b[0], cw);
+            return o;
+        }
+
+        /// <summary>비어 있지 않은 네모. 전체거나 다 비었으면 null.</summary>
+        static int[] Crop(byte[] px, int w, int h, out byte[] c)
+        {
+            int x0 = w, y0 = h, x1 = 0, y1 = 0; c = null;
+            for (int y = 0, i = 3; y < h; y++) for (int x = 0; x < w; x++, i += 4) if (px[i] >= 8) { if (x < x0) x0 = x; if (x >= x1) x1 = x + 1; if (y < y0) y0 = y; y1 = y + 1; }
+            if (x1 <= x0 || x0 == 0 && y0 == 0 && x1 == w && y1 == h) return null;
+            int cw = x1 - x0; c = new byte[cw * (y1 - y0) * 4];
+            for (int y = y0; y < y1; y++) Buffer.BlockCopy(px, (y * w + x0) * 4, c, (y - y0) * cw * 4, cw * 4);
+            return new[] { x0, y0, x1, y1 };
+        }
+
         // ── AI ──
         /// <summary>물체일 확률 (W×H, 경계는 그림에 맞춰 다듬은 것). 그만두면 null.</summary>
         public static float[] Ai(CutNet net, byte[] px, int w, int h, Action<float> progress, Func<bool> stop)
@@ -158,6 +179,7 @@ namespace DMNoteKeyViewer.Core
         /// <summary>그림 테두리가 거의 한 색이면 그 색 (단색 배경). 아니면 null.</summary>
         public static byte[] FlatEdge(byte[] px, int w, int h)
         {
+            byte[] tight; var tb = Crop(px, w, h, out tight); if (tb != null) { px = tight; w = tb[2] - tb[0]; h = tb[3] - tb[1]; }
             var hist = new Dictionary<int, int[]>(); int n = 0;
             Action<int, int> add = (x, y) =>
             {

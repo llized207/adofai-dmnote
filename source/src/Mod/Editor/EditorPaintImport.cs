@@ -33,7 +33,8 @@ namespace DMNoteKeyViewer
         void PutPaintImage(Img im, string name)
         {
             var piece = PaintPiece.Whole(im.Rgba, im.W, im.H, MaxImport);
-            var to = PaintPiece.FitBox(im.W, im.H, paint.W, paint.H);
+            var ar = PaintArea(); var to = PaintPiece.FitBox(im.W, im.H, ar[2] - ar[0], ar[3] - ar[1]);
+            to[0] += ar[0]; to[2] += ar[0]; to[1] += ar[1]; to[3] += ar[1];
             if (!paint.AddImage(paint.NextName(k => k == 1 ? name : name + " " + k), piece.DrawFull(to, paint.W, paint.H, false))) { Toast("지금은 넣을 수 없어요. 그리던 것을 끝내고 다시 해 주세요"); return; }
             ptool = PT.Select; cutPts = null; if (selOp == 2) selOp = 0;
             SetSel(piece.Mask(to, paint.W, paint.H, false));

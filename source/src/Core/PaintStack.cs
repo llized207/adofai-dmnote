@@ -34,6 +34,27 @@ namespace DMNoteKeyViewer.Core
 
         public PaintStack(int w, int h) { W = w; H = h; Flat = new byte[w * h * 4]; }
 
+        /// <summary>둘레에 빈 자리를 더한 새 묶음 (왼·위·오른·아래 px). 레이어·원본·도형은 그대로 옮겨요.</summary>
+        public PaintStack Padded(int l, int t, int r, int b)
+        {
+            int w = W + l + r, h = H + t + b; var o = new PaintStack(w, h);
+            Func<byte[], byte[]> pad = src =>
+            {
+                if (src == null) return null;
+                var d = new byte[w * h * 4];
+                for (int y = 0; y < H; y++) Buffer.BlockCopy(src, y * W * 4, d, ((y + t) * w + l) * 4, W * 4);
+                return d;
+            };
+            foreach (var q in Layers)
+            {
+                var n = new PaintLayer { Doc = new PaintDoc(w, h, pad(q.Doc.Px), pad(q.Doc.Original)), Name = q.Name, Visible = q.Visible, Opacity = q.Opacity, KeepOriginal = q.KeepOriginal };
+                if (q.Shape != null) n.Shape = q.Shape.Box(q.Shape.X + l, q.Shape.Y + t, q.Shape.W, q.Shape.H);
+                o.Load(n);
+            }
+            o.Active = Active;
+            return o;
+        }
+
         /// <summary>메모리를 너무 먹지 않게: 큰 이미지일수록 적게.</summary>
         public int MaxLayers { get { return Math.Max(4, Math.Min(20, (int)(40000000L / Math.Max(1, (long)W * H)))); } }
 

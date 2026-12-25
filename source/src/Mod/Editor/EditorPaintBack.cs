@@ -59,10 +59,11 @@ namespace DMNoteKeyViewer
         /// <summary>이미지가 놓일 자리 (캔버스 좌표, 밖으로 나갈 수 있어요). 0 꽉 채우기 1 전부 보이기 2 늘리기</summary>
         int[] BackBox()
         {
-            if (settings.PaintBackFit == 2) return new[] { 0, 0, paint.W, paint.H };
-            float a = (float)paint.W / bgImg.W, b = (float)paint.H / bgImg.H, k = settings.PaintBackFit == 1 ? Mathf.Min(a, b) : Mathf.Max(a, b);
+            var ar = PaintArea(); int aw = ar[2] - ar[0], ah = ar[3] - ar[1];
+            if (settings.PaintBackFit == 2) return ar;
+            float a = (float)aw / bgImg.W, b = (float)ah / bgImg.H, k = settings.PaintBackFit == 1 ? Mathf.Min(a, b) : Mathf.Max(a, b);
             int w = Mathf.Max(1, Mathf.RoundToInt(bgImg.W * k)), h = Mathf.Max(1, Mathf.RoundToInt(bgImg.H * k));
-            int x = Mathf.RoundToInt((paint.W - w) / 2f), y = Mathf.RoundToInt((paint.H - h) / 2f);
+            int x = ar[0] + Mathf.RoundToInt((aw - w) / 2f), y = ar[1] + Mathf.RoundToInt((ah - h) / 2f);
             return new[] { x, y, x + w, y + h };
         }
 
@@ -70,6 +71,10 @@ namespace DMNoteKeyViewer
         void BackDraw(Rect r)
         {
             InitBack(); if (bgSaved == null) bgSaved = BackKey();
+            if (settings.PaintBackKind == 0) return;
+            var ar = PaintArea(); var p = PToScr(ar[0], ar[1]); var q = PToScr(ar[2], ar[3]); // 상자가 될 자리에만
+            r = Rect.MinMaxRect(Mathf.Max(r.x, p.x), Mathf.Max(r.y, p.y), Mathf.Min(r.xMax, q.x), Mathf.Min(r.yMax, q.y));
+            if (r.width <= 0 || r.height <= 0) return;
             if (settings.PaintBackKind == 1) { Ui.Fill(r, Color.HSVToRGB(bgHue, bgSat, bgVal)); return; }
             if (settings.PaintBackKind != 2 || !BackImage()) return;
             var bx = BackBox(); var a = PToScr(bx[0], bx[1]); var b = PToScr(bx[2], bx[3]);
@@ -111,6 +116,7 @@ namespace DMNoteKeyViewer
                 px = new PaintPiece(bgImg.Rgba, bgImg.W, all, new[] { 0, 0, bgImg.W, bgImg.H }).DrawFull(BackBox(), W, H, false);
                 op = settings.PaintBackAlpha;
             }
+            OnlyIn(px, null, PaintArea());
             if (!paint.AddBottom(paint.NextName(k => k == 1 ? Loc.T("배경") : Loc.T("배경") + " " + k), px, op)) return;
             settings.PaintBackKind = 0; // 두 겹으로 보이지 않게
             Toast("배경을 맨 아래 레이어로 넣었어요");

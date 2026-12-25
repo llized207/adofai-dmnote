@@ -41,6 +41,7 @@ Ctrl+F10 → [프리셋] → [편집 열기]로 DM Note의 편집 화면을 참�
 
 ### 그림판·3D 보기
 - 그림판: 펜, 스크래치 붓, 페인트, 픽셀 찍기, 지우개, 도형, 텍스트, 흐림, 모자이크, 누끼 따기, 자르기, 부분 선택(옮기기·크기·다른 레이어로), 이미지 불러오기, 레이어, 배경 색·이미지
+- 이미 있는 이미지 밖으로 더 그리면 적용할 때 상자도 같이 커지기 (돌려 놓은 이미지도)
 - 그린 그림은 이미지로 넣거나 키로 만들거나, 키에 붙일 수 있어요
 - 3D 보기: 요소들이 쌓인 순서를 돌려 보면서 바꿔요 (편집 창에서만)
 
@@ -115,6 +116,7 @@ You can also open it with Ctrl+F10 → [Preset] → [Open editor]. It runs insid
 ### Paint editor and 3D view
 - Paint editor: pen, scratch brush, fill, pixel drawing, eraser, shapes, text, blur, mosaic, background removal, cutting, partial selection (move, resize, send to another layer), importing images, layers, backdrop color or image
 - A drawing can be added as an image, turned into a key, or attached to a key
+- Draw past the edge of an existing image and its box grows to fit when you apply (rotated images too)
 - 3D view: rotate the stacked elements to see their order, and change it (editor only)
 
 ### What it supports

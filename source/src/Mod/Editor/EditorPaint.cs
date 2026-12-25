@@ -98,12 +98,52 @@ namespace DMNoteKeyViewer
                 // 이미지가 없는 스프라이트: 상자 크기 빈 캔버스
                 float bw = Mathf.Clamp(J.Num(el, "width", 100), 8, 1000), bh = Mathf.Clamp(J.Num(el, "height", 100), 8, 1000);
                 StartPaint(OneLayer(Mathf.RoundToInt(bw * 2), Mathf.RoundToInt(bh * 2), null), el, pose, 1);
+                PaintRoom();
                 ptool = PT.Pen;
                 return;
             }
             if (target == null && OpenTextPaint(el)) return;
-            if (OpenLayers(J.Obj(target ?? el, "paintLayers"), rf, el, pose)) return;
-            OpenImage(rf, el, pose);
+            if (OpenLayers(J.Obj(target ?? el, "paintLayers"), rf, el, pose) || OpenImage(rf, el, pose)) PaintRoom();
+        }
+
+        /// <summary>이미 있는 이미지를 열 때: 이미지 밖으로도 그릴 수 있게 둘레에 여유를 둬요 (저장하면 그린 데까지 상자가 커져요).</summary>
+        void PaintRoom()
+        {
+            var g = paintRegion; int m = Mathf.Clamp(Mathf.RoundToInt(Mathf.Max(g[2] - g[0], g[3] - g[1]) * 0.35f), 60, 400), cell = Mathf.Max(1, Mathf.RoundToInt(pixCell));
+            // 픽셀 찍기 칸이 어긋나지 않게 칸 크기의 배수로
+            Func<int, int> need = has => has >= m ? 0 : (m - has + cell - 1) / cell * cell;
+            int l = need(g[0]), t = need(g[1]), r = need(paint.W - g[2]), b = need(paint.H - g[3]);
+            if (l + t + r + b == 0 || paint.W + l + r > 4096 || paint.H + t + b > 4096) return;
+            var el = paintEl; int pose = paintPose; float nat = paintNat;
+            StartPaint(paint.Padded(l, t, r, b), el, pose, nat);
+            paintRegion = new[] { g[0] + l, g[1] + t, g[2] + l, g[3] + t };
+        }
+
+        int[] areaNow; PaintStack areaOf; long areaVer;
+
+        /// <summary>적용하면 상자가 될 자리: 있던 이미지 자리 + 지금까지 그린 데 (새 그림·키는 캔버스 전체).</summary>
+        int[] PaintArea()
+        {
+            if (paintEl == null || paintKey >= 0) return new[] { 0, 0, paint.W, paint.H };
+            long v = paint.UndoCount; foreach (var l in paint.Layers) v = v * 31 + l.Doc.Version * 2 + (l.Visible ? 1 : 0);
+            if (areaOf != paint || areaNow == null || v != areaVer && !paint.Busy)
+            {
+                var a = (int[])paintRegion.Clone(); int x0, y0, x1, y1;
+                foreach (var l in paint.Layers) if (l.Visible && l.Doc.Bounds(out x0, out y0, out x1, out y1)) { a[0] = Math.Min(a[0], x0); a[1] = Math.Min(a[1], y0); a[2] = Math.Max(a[2], x1); a[3] = Math.Max(a[3], y1); }
+                areaNow = a; areaOf = paint; areaVer = v;
+            }
+            return (int[])areaNow.Clone();
+        }
+
+        /// <summary>g 밖은 back으로 (없으면 비워요).</summary>
+        void OnlyIn(byte[] px, byte[] back, int[] g)
+        {
+            for (int y = 0; y < paint.H; y++)
+                for (int x = 0; x < paint.W; x++)
+                {
+                    if (y >= g[1] && y < g[3] && x == g[0]) { x = g[2] - 1; continue; }
+                    int i = (y * paint.W + x) * 4; for (int k = 0; k < 4; k++) px[i + k] = back != null ? back[i + k] : (byte)0;
+                }
         }
 
         /// <summary>이미지 하나를 그림판으로. 못 열면 false.</summary>
@@ -281,39 +321,21 @@ namespace DMNoteKeyViewer
             var poses = Poses(el, false);
             var target = paintPose >= 0 && poses != null && paintPose < poses.Count ? poses[paintPose] as Dictionary<string, object> : null;
 
-            // 잘라 내고 남은 부분에 상자를 맞춰요 (화면에 보이는 자리는 그대로). 돌려 놓았거나 포즈 이미지가 따로 있으면 어긋날 수 있어서 상자는 그대로 둬요
-            var idle = J.Obj(el, "idleTransform");
-            bool trim = target == null && J.Num(el, "rotation", 0) == 0 && J.Num(idle, "rotation", 0) == 0 && J.Num(idle, "scale", 1) == 1;
-            if (poses != null) foreach (var p in poses) if (!string.IsNullOrEmpty(J.Str(p, "imageOverride"))) trim = false;
+            // 그린 부분에 상자를 맞춰요: 밖에 그렸으면 커지고, 잘라 냈으면 작아져요 (원래 그림은 화면에서 제자리)
             var rg = paintRegion; // 지금 상자가 차지하는 자리
-            if (!trim) { x0 = rg[0]; y0 = rg[1]; x1 = rg[2]; y1 = rg[3]; }
+            var to = new[] { x0, y0, x1, y1 };
+            SpriteFit.Region(el, target, rg, to);
+            x0 = to[0]; y0 = to[1]; x1 = to[2]; y1 = to[3];
             string reference = ov.AddImage(flat.Encode(x0, y0, x1, y1), "png", true);
             // 캔버스 텍스트를 열어서 텍스트 하나로만 고쳤으면 계속 텍스트로 (폰트·글자·연결을 이어서 쓸 수 있게)
             var keepText = target == null && TextStyle(el) != null && paint.Layers.Count == 1 && paint.Cur.Visible && paint.Cur.Opacity >= 1 && paint.Cur.Shape != null && paint.Cur.Shape.IsText ? paint.Cur.Shape : null;
-            var metrics = new Dictionary<string, object> { { "source", reference }, { "width", Math.Round((double)(x1 - x0) * paintNat) }, { "height", Math.Round((double)(y1 - y0) * paintNat) } };
             var layers = keepText != null ? null : SaveLayers(reference, x0, y0, x1, y1);
             var owner = target ?? el;
             if (layers != null) owner["paintLayers"] = layers; else owner.Remove("paintLayers");
-            if (target != null) { target["imageOverride"] = reference; target["imageOverrideMetrics"] = metrics; }
+            if (target != null) SpriteFit.Pose(el, target, rg, to, paintNat, reference);
             else
             {
-                float bw = J.Num(el, "width", 100), bh = J.Num(el, "height", 100);
-                if (x0 != rg[0] || y0 != rg[1] || x1 != rg[2] || y1 != rg[3])
-                {
-                    float fx = bw / (rg[2] - rg[0]), fy = bh / (rg[3] - rg[1]);
-                    float ox = (J.Bool(el, "imageFlipX", false) ? rg[2] - x1 : x0 - rg[0]) * fx, oy = (J.Bool(el, "imageFlipY", false) ? rg[3] - y1 : y0 - rg[1]) * fy;
-                    float nw = Mathf.Max(1, (x1 - x0) * fx), nh = Mathf.Max(1, (y1 - y0) * fy);
-                    if (poses != null && poses.Count > 0)
-                    {
-                        // 포즈가 이 점을 축으로 돌고 커지니까 축은 제자리에
-                        var pv = J.Obj(el, "pivot");
-                        el["pivot"] = new Dictionary<string, object> { { "x", (double)((J.Num(pv, "x", 0.5f) * bw - ox) / nw) }, { "y", (double)((J.Num(pv, "y", 0.5f) * bh - oy) / nh) } };
-                    }
-                    el["dx"] = Round(J.Num(el, "dx", 0) + ox); el["dy"] = Round(J.Num(el, "dy", 0) + oy);
-                    el["width"] = Round(nw); el["height"] = Round(nh);
-                }
-                el["baseImage"] = reference;
-                el["referenceNaturalSize"] = metrics;
+                SpriteFit.Base(el, rg, to, paintNat, reference);
                 if (keepText != null)
                 {
                     var ts = J.Obj(el, "textStyle"); float k = Mathf.Max(0.01f, J.Num(ts, "k", 1));
@@ -627,7 +649,9 @@ namespace DMNoteKeyViewer
             byte[] see = paint.Cur.Doc.Px;
             if (fillSee && paint.Layers.Count > 1) { if (paint.Compose()) paintUp = true; see = paint.Flat; }
             var px = Bucket.Fill(paint.Cur.Doc.Px, see, paint.W, paint.H, x, y, new RGBA(c.r, c.g, c.b, 1), fillOpacity, fillTol, fillJoined);
-            if (px == null || !paint.SetPixels(px)) return;
+            if (px == null) return;
+            var ar = PaintArea(); if (x >= ar[0] && y >= ar[1] && x < ar[2] && y < ar[3]) OnlyIn(px, paint.Cur.Doc.Px, ar); // 상자 안을 눌렀으면 둘레 여유까지 번지지 않게
+            if (!paint.SetPixels(px)) return;
             Palette.Remember("#" + ColorUtility.ToHtmlStringRGB(c), false);
             if (was != null) Toast(was.IsText ? "텍스트가 그림으로 바뀌었어요. 텍스트로 되돌리려면 Ctrl+Z" : "도형이 그림으로 바뀌었어요. 도형으로 되돌리려면 Ctrl+Z");
         }
@@ -1039,11 +1063,18 @@ namespace DMNoteKeyViewer
             bool txt = ptool == PT.Text && !pAsk;
             bool dots = !pAsk && ptool == PT.Pixel;
             bool ring = ptool == PT.Nukki && nukMode == "line" && nukPts != null && nukPts.Count >= 4;
-            if (!brush && cutPts == null && shp == null && !txt && !dots && !ring) return;
+            var box = paintEl != null && paintKey < 0 ? PaintArea() : null;
+            if (box != null && box[0] <= 0 && box[1] <= 0 && box[2] >= paint.W && box[3] >= paint.H) box = null;
+            if (!brush && cutPts == null && shp == null && !txt && !dots && !ring && box == null) return;
             GL.PushMatrix();
             GL.LoadPixelMatrix(0, Screen.width, Screen.height, 0);
             lineMat.SetPass(0);
             GL.Begin(GL.LINES);
+            if (box != null) // 이미지 상자 (밖에 그리면 같이 커져요)
+            {
+                GL.Color(new Color(Ui.Accent.r, Ui.Accent.g, Ui.Accent.b, 0.55f)); Vector2 a = PToScr(box[0], box[1]), b = PToScr(box[2], box[3]);
+                PLine(view, a, new Vector2(b.x, a.y)); PLine(view, new Vector2(b.x, a.y), b); PLine(view, b, new Vector2(a.x, b.y)); PLine(view, new Vector2(a.x, b.y), a);
+            }
             if (cutPts != null && cutPts.Count >= 4)
                 for (int pass = 0; pass < 2; pass++)
                 {
