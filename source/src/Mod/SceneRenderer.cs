@@ -65,6 +65,8 @@ namespace DMNoteKeyViewer
             GlBatch.Quad(tex, tl, tr, br, bl, uv, c, c, cb, cb);
         }
 
+        static Color RampAt(NoteRamp r, float f, float s, float opacity) { var c = r.At(f, s); return new Color(c.R, c.G, c.B, c.A * opacity); }
+
         /// <summary>파일 글꼴 글자를 GL로 (그라데이션은 꼭짓점 색으로).</summary>
         void GlText(Rect rect, ref DrawCmd c, float opacity, bool rot, Vector2 pv, float cs, float sn)
         {
@@ -441,6 +443,23 @@ namespace DMNoteKeyViewer
                 }
                 bool rot = c.Rotation != 0;
                 float rad = c.Rotation * Mathf.Deg2Rad;
+                var ramp = c.Extra as NoteRamp;
+                if (ramp != null)
+                {
+                    // 기울어진 그라데이션: 세로줄로 나눠 꼭짓점마다 그 자리 색
+                    float rcs = Mathf.Cos(rad), rsn = Mathf.Sin(rad); var rpv = new Vector2(baseX + c.PivotX * s, baseY + c.PivotY * s);
+                    Color lt = RampAt(ramp, 0, c.SA, opacity), lb = RampAt(ramp, 0, c.SB, opacity);
+                    for (int i = 0; i < NoteRamp.Cols; i++)
+                    {
+                        float f0 = i / (float)NoteRamp.Cols, f1 = (i + 1) / (float)NoteRamp.Cols, xa = rect.x + rect.width * f0, xb = rect.x + rect.width * f1;
+                        Color rt = RampAt(ramp, f1, c.SA, opacity), rb = RampAt(ramp, f1, c.SB, opacity);
+                        Vector2 p0 = new Vector2(xa, rect.yMin), p1 = new Vector2(xb, rect.yMin), p2 = new Vector2(xb, rect.yMax), p3 = new Vector2(xa, rect.yMax);
+                        if (rot) { p0 = RotP(p0, rpv, rcs, rsn); p1 = RotP(p1, rpv, rcs, rsn); p2 = RotP(p2, rpv, rcs, rsn); p3 = RotP(p3, rpv, rcs, rsn); }
+                        GlBatch.Quad(tx, p0, p1, p2, p3, new Rect(uv.x + uv.width * f0, uv.y, uv.width / NoteRamp.Cols, uv.height), lt, rt, rb, lb);
+                        lt = rt; lb = rb;
+                    }
+                    return true;
+                }
                 var colB = c.VGrad ? new Color(c.Tint2.R, c.Tint2.G, c.Tint2.B, c.Tint2.A * opacity) : col;
                 GlRect(tx, rect, uv, col, colB, rot, new Vector2(baseX + c.PivotX * s, baseY + c.PivotY * s), Mathf.Cos(rad), Mathf.Sin(rad), 1f, Vector2.zero);
                 return true;
@@ -633,6 +652,17 @@ namespace DMNoteKeyViewer
                             continue;
                         }
                         if (c.Tex is CamRef) huv = CoverUV(huv, ht, c.W, c.H);
+                        var hramp = c.Extra as NoteRamp;
+                        if (hramp != null)
+                        {
+                            for (int k = 0; k < NoteRamp.Cols; k++)
+                            {
+                                float f0 = k / (float)NoteRamp.Cols, fw = 1f / NoteRamp.Cols;
+                                GUI.color = RampAt(hramp, f0 + fw / 2, (c.SA + c.SB) / 2, opacity);
+                                GUI.DrawTextureWithTexCoords(new Rect(rect.x + rect.width * f0, rect.y, rect.width * fw, rect.height), ht, new Rect(huv.x + huv.width * f0, huv.y, huv.width * fw, huv.height));
+                            }
+                            continue;
+                        }
                         if (c.VGrad)
                         {
                             // IMGUI는 꼭짓점 색이 없어서 얇은 띠로 나눠 그려요

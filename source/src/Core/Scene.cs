@@ -84,6 +84,7 @@ namespace DMNoteKeyViewer.Core
         public RGBA Tint;
         public bool VGrad;        // 세로 그라데이션: Tint = 위쪽 색, Tint2 = 아래쪽 색 (노트 끝 페이드)
         public RGBA Tint2;
+        public float SA, SB;      // Extra가 NoteRamp일 때: 위쪽·아래쪽의 트랙 거리
         public float Rotation, PivotX, PivotY;
         // 아핀 변환 (Affine = true 일 때 Rotation 대신): 그림 로컬 (x,y) → 원래 px
         //   X' = A*x + B*y + E,  Y' = C*x + D*y + F.  그림 상자는 (X,Y,W,H) 로컬 좌표
@@ -205,6 +206,7 @@ namespace DMNoteKeyViewer.Core
             public TrackTextures TrackTex;
             public object BodyTex, BodyCapTex, BorderCapTex, GlowTex, GlowCapTex;
             public object BodyCapFlipTex, BorderCapFlipTex, GlowCapFlipTex; // 가까운 끝용 (위아래 뒤집음)
+            public NoteRamp BodyRamp, GlowRamp; // 기울어진 그라데이션일 때만
             public NoteLane Lane;
             public NoteImage NoteImg; public object NoteImgTex; public Anim NoteImgAnim; // 노트에 넣은 이미지 (없으면 null)
             public QuadMesh NoteMesh; public List<KeyValuePair<float, float>> Raws; // 이번 프레임의 노트 이미지 모양, 자르지 않은 노트 구간
@@ -628,6 +630,8 @@ namespace DMNoteKeyViewer.Core
                     }, tb =>
                     {
                         v.TrackTex = tb.Tex;
+                        if (tb.Tex.BodySlant) v.BodyRamp = new NoteRamp { Note = note, W = tgg.Width, H = tgg.Length, Fade = FadePack, P1 = tgg.Width };
+                        if (tb.Tex.GlowSlant) v.GlowRamp = new NoteRamp { Note = note, W = tgg.Width, H = tgg.Length, Fade = FadePack, P0 = -tb.Tex.GlowSize, P1 = tgg.Width + tb.Tex.GlowSize, Glow = true };
                         v.BodyTex = tb.Body; v.BodyCapTex = tb.BodyCap; v.BorderCapTex = tb.BorderCap;
                         v.GlowTex = tb.Glow; v.GlowCapTex = tb.GlowCap;
                         v.BodyCapFlipTex = tb.BodyCapFlip; v.BorderCapFlipTex = tb.BorderCapFlip; v.GlowCapFlipTex = tb.GlowCapFlip;
@@ -2108,6 +2112,7 @@ namespace DMNoteKeyViewer.Core
                 var c = Tex(tex, t.OriginX, y + y0, t.Width, y1 - y0, grad ? CapTint(v, t, border, sTop - y0, H, fade) : a, t.Rotation, t.PivotX, t.PivotY);
                 if (grad) { c.VGrad = true; c.Tint2 = CapTint(v, t, border, sTop - y1, H, fade); }
                 c.V = 1 - y1 / cap; c.VH = (y1 - y0) / cap; // 텍스처 v는 아래가 0, 사각형 위 = v 1
+                if (!border && v.BodyRamp != null) { c.Extra = v.BodyRamp; c.SA = sTop - y0; c.SB = sTop - y1; }
                 Lane(ref c, t);
                 cmds.Add(c);
             }
@@ -2118,6 +2123,13 @@ namespace DMNoteKeyViewer.Core
         static RGBA CapTint(KeyVis v, TrackGeom t, bool border, float s, float H, float fade)
         {
             return border ? NoteBaker.BorderTint(v.Note, s, H, fade) : NoteBaker.BodyTint(v.Note, s, t.Width, H, fade, v.TrackTex.BodyCapColored);
+        }
+
+        /// <summary>편집 창: 이 키의 노트 길 (노트를 껐으면 null).</summary>
+        public TrackGeom TrackOf(int index)
+        {
+            foreach (var v in keys) if (v.ElemKind == 0 && !v.IsStat && v.Key.Index == index) return v.Track;
+            return null;
         }
 
         /// <summary>piece: 0 몸통, 1 먼 끝, 2 가까운 끝.</summary>
@@ -2139,8 +2151,11 @@ namespace DMNoteKeyViewer.Core
             }
             else if (v.GlowCapTex != null)
             {
-                if (piece == 1) cmds.Add(Tex(v.GlowCapTex, t.OriginX - g, t.OriginY - hi - g, t.Width + 2 * g, g, NoteBaker.GlowTint(v.Note, hi, t.Width, H, fade), t.Rotation, t.PivotX, t.PivotY));
-                else cmds.Add(Tex(v.GlowCapFlipTex, t.OriginX - g, t.OriginY - lo, t.Width + 2 * g, g, NoteBaker.GlowTint(v.Note, lo, t.Width, H, fade), t.Rotation, t.PivotX, t.PivotY));
+                bool far = piece == 1; float at = far ? hi : lo;
+                var c = far ? Tex(v.GlowCapTex, t.OriginX - g, t.OriginY - hi - g, t.Width + 2 * g, g, NoteBaker.GlowTint(v.Note, hi, t.Width, H, fade), t.Rotation, t.PivotX, t.PivotY)
+                    : Tex(v.GlowCapFlipTex, t.OriginX - g, t.OriginY - lo, t.Width + 2 * g, g, NoteBaker.GlowTint(v.Note, lo, t.Width, H, fade), t.Rotation, t.PivotX, t.PivotY);
+                if (v.GlowRamp != null) { c.Extra = v.GlowRamp; c.SA = c.SB = at; }
+                cmds.Add(c);
             }
         }
 

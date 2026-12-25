@@ -339,7 +339,23 @@ namespace DMNoteKeyViewer.Core
         public Canvas Glow;        // (W+2g) × H
         public Canvas GlowCap;     // (W+2g) × g, 먼 끝 바깥쪽 마스크 (흰색)
         public float GlowSize;
+        public bool BodySlant, GlowSlant; // 그라데이션이 기울어서 노트 끝 조각 안에서도 색이 바뀌어요 (NoteRamp로 칠해요)
         public float Scale;
+    }
+
+    /// <summary>노트 끝 조각(흰 마스크)에 칠할 기울어진 그라데이션. 그리는 쪽이 조각을 세로줄로 나눠 꼭짓점마다 색을 물어봐요.</summary>
+    public sealed class NoteRamp
+    {
+        public const int Cols = 8;
+        public NoteStyle Note; public float W, H, Fade, P0, P1; public bool Glow; // P0~P1 = 조각의 가로 범위 (0~W가 노트)
+
+        /// <summary>가로 f (0 왼쪽 ~ 1 오른쪽), 키에서 잰 거리 s의 색 (페이드까지).</summary>
+        public RGBA At(float f, float s)
+        {
+            float p = Math.Max(0, Math.Min(W, P0 + (P1 - P0) * f)); s = Math.Max(0, Math.Min(H, s));
+            var c = (Glow ? Note.GlowAt(p, s, W, H, Note.BodyAt(p, s, W, H).A) : Note.FillAt(p, s, W, H)).ToStraight();
+            return c.WithAlpha(c.A * NoteBaker.Fade(s, H, Fade));
+        }
     }
 
     public static class NoteBaker
@@ -367,6 +383,8 @@ namespace DMNoteKeyViewer.Core
             if (bottom > 0) f = Math.Min(f, Css.Clamp01((1f - flow) / (bottom / h)));
             return f;
         }
+
+        static bool Slant(Gradient g) { return g != null && Math.Abs(Math.Sin(g.Angle * Math.PI / 180.0)) > 0.05; }
 
         public static TrackTextures Bake(NoteStyle n, float w, float h, float fadeTop, float scale)
         {
@@ -412,7 +430,8 @@ namespace DMNoteKeyViewer.Core
             {
                 t.CapH = capH;
                 int cp = Math.Max(1, (int)Math.Ceiling(capH * scale));
-                bool horizontalPaint = n.BodyGradient != null && Math.Abs(Math.Sin(n.BodyGradient.Angle * Math.PI / 180.0)) > 0.05;
+                bool horizontalPaint = Slant(n.BodyGradient) && Math.Abs(Math.Cos(n.BodyGradient.Angle * Math.PI / 180.0)) < 0.005;
+                t.BodySlant = Slant(n.BodyGradient) && !horizontalPaint;
                 // 본체 색이 노트 길이 방향으로 안 바뀌고 불투명하면 테두리까지 한 장에 구워요.
                 // (두 장으로 나누면 안쪽 경계에서 텍스처 보간 때문에 반투명한 줄이 생겨 뒤가 비쳐요)
                 bool solidBody = n.BodyGradient == null || horizontalPaint;
@@ -462,7 +481,7 @@ namespace DMNoteKeyViewer.Core
             if (n.Glow && n.GlowSize > 0)
             {
                 float g = n.GlowSize;
-                t.GlowSize = g;
+                t.GlowSize = g; t.GlowSlant = Slant(n.GlowGradient) || Slant(n.BodyGradient);
                 int gw = Math.Max(1, (int)Math.Ceiling((w + 2 * g) * scale));
                 t.Glow = new Canvas(gw, hp);
                 for (int py = 0; py < hp; py++)

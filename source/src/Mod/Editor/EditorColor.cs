@@ -220,13 +220,21 @@ namespace DMNoteKeyViewer
                 popRect.x = Mathf.Max(wx + 8 * K, subRect.xMax - PW * K);
                 popRect.y = Mathf.Max(wy + 34 * K, subRect.y - hh * K - 8 * K);
             }
+            FitPicker();
+        }
+
+        /// <summary>높이가 바뀌면 (단색 ↔ 그라데이션) 창 안에 다 보이게 자리도 맞춰요.</summary>
+        void FitPicker()
+        {
+            popRect.height = PickerHeight() * K;
+            popRect.y = Mathf.Max(wy + 4 * K, Mathf.Min(popRect.y, wy + (BarY - 4) * K - popRect.height));
         }
 
         float PickerHeight()
         {
             float h = 10;
             if (cpRow.Stateful) h += 26 + 12;
-            if (cpGrad) h += 12 + 12;
+            if (cpGrad) h += 12 + 12 + (cpRow.NoAngle ? 0 : 26 + 12);
             h += 118 + 12 + 10 + 6 + 10 + 12 + 26 + 12 + 16 + 6 + 16 + 12;
             h += 20 + 8; // 팔레트 탭 (최근 / 고정 / 이 키뷰어)
             if (CpAcc().CanGradient) h += 26 + 10; else h += -2;
@@ -310,7 +318,7 @@ namespace DMNoteKeyViewer
                 SetHsv(c);
             }
             cpChanged = true;
-            popRect.height = PickerHeight() * K;
+            FitPicker();
         }
 
         void EndColorEdit()
@@ -416,7 +424,7 @@ namespace DMNoteKeyViewer
                     bool on = (i == 1) == activeState;
                     if (on) Ui.Box(sr, Ui.TabSel, 6, Ui.TabSelBorder, 1);
                     Ui.Text(sr, i == 0 ? "대기" : "입력", 11.5f, on ? Ui.Value : Ui.Dim, TextAnchor.MiddleCenter, on);
-                    if (Ui.Click(sr) && !on) { if (cpChanged) RememberColor(); activeState = i == 1; cpSel = 0; cpChanged = false; LoadPicker(); popRect.height = PickerHeight() * K; return; }
+                    if (Ui.Click(sr) && !on) { if (cpChanged) RememberColor(); activeState = i == 1; cpSel = 0; cpChanged = false; LoadPicker(); FitPicker(); return; }
                 }
                 y += 38 * K;
             }
@@ -441,6 +449,18 @@ namespace DMNoteKeyViewer
                     Knob(kc, 13 * K, new Color(col.R, col.G, col.B, 1), i == cpSel ? Ui.Accent : Color.white, i == cpSel ? 2.5f : 2f);
                 }
                 y += 24 * K;
+                if (!cpRow.NoAngle)
+                {
+                    // 방향 (0° 아래→위, 90° 왼→오른쪽, 180° 위→아래)
+                    float ang = SlideNow("cp_ang", cpG.Angle); SlideRange sr; SlideRange.Find("cp_ang", out sr);
+                    Action<float> setAng = v => { if (pop != Pop.Color || cpG == null) return; cpG.Angle = Norm(Mathf.Round(v)); WriteGradient(); };
+                    var ar = new Rect(x0, y, 62 * K, 26 * K);
+                    Ui.Box(ar, Ui.Hex("#1d1d1f"), 7, Ui.Hex("#2e2e31"), 1);
+                    Ui.IconAt(new Rect(ar.x + 7 * K, ar.center.y - 6 * K, 12 * K, 12 * K), "angle", Ui.Dim);
+                    ValueField("cp_ang", new Rect(ar.x + 18 * K, ar.y, ar.width - 20 * K, ar.height), Mathf.RoundToInt(ang) + "°", setAng, false);
+                    SlideBar("cp_ang", (ar.xMax - Ui.Ox) / K + 12, (ar.center.y - Ui.Oy) / K, w / K - 62 - 20, ang, sr, setAng);
+                    y += 38 * K;
+                }
             }
 
             // 채도·명도
@@ -566,7 +586,7 @@ namespace DMNoteKeyViewer
                             cpSel = 0;
                             SetHsv(cpG.Stops[0].Color);
                             WriteGradient();
-                            popRect.height = PickerHeight() * K;
+                            FitPicker();
                         }
                     }
                 }
@@ -684,6 +704,16 @@ namespace DMNoteKeyViewer
             if (el == null) return false;
             float x = J.Num(el, "dx", 0), y = J.Num(el, "dy", 0);
             bw = J.Num(el, "width", 60); bh = J.Num(el, "height", 60); rot = J.Num(el, "rotation", 0);
+            if (cpRow.Track)
+            {
+                // 노트 색은 노트 길 전체에 깔려요 → 길 위에
+                var t = Sc != null && selKind == 0 ? Sc.TrackOf(selIndex) : null;
+                if (t == null) return false;
+                bw = t.Width; bh = t.Length; rot = t.Rotation;
+                float tr = rot * Mathf.Deg2Rad, mx = t.OriginX + bw / 2 - t.PivotX, my = t.OriginY - bh / 2 - t.PivotY;
+                x = t.PivotX + mx * Mathf.Cos(tr) - my * Mathf.Sin(tr) + Sc.Layout.OffsetX - bw / 2;
+                y = t.PivotY + mx * Mathf.Sin(tr) + my * Mathf.Cos(tr) + Sc.Layout.OffsetY - bh / 2;
+            }
             c = new Vector2(canvasRect.x + (x + bw / 2 - viewX) * Z, canvasRect.y + (y + bh / 2 - viewY) * Z);
             float rad = cpG.Angle * Mathf.Deg2Rad, srad = (cpG.Angle + rot) * Mathf.Deg2Rad;
             dir = new Vector2(Mathf.Sin(srad), -Mathf.Cos(srad));

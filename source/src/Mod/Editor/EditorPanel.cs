@@ -103,6 +103,8 @@ namespace DMNoteKeyViewer
             // 색 (상태별: false 대기, true 입력)
             public Func<bool, CAcc> Acc;
             public bool Stateful;
+            public bool Track;                // 그 방향 표시를 키 대신 노트 길 위에
+            public bool NoAngle;              // 평균 색만 써서 방향이 뜻 없는 색
             public bool Overlay;              // 캔버스에 그라데이션 방향 표시 (키 면 색)
             public string ExtraIcon;
             public Func<bool> ExtraOn;
@@ -597,11 +599,11 @@ namespace DMNoteKeyViewer
             cards.Add(b);
 
             var c = new CardDef();
-            c.Rows.Add(new Row { Kind = RK.ColorRow, Label = "노트 색상", Acc = active => CAcc.Note(el) });
+            c.Rows.Add(new Row { Kind = RK.ColorRow, Label = "노트 색상", Overlay = true, Track = true, Acc = active => CAcc.Note(el) });
             c.Rows.Add(Num("nop", "노트 불투명도", "noteOpacity", 80, "%", el, 0, 100));
             c.Rows.Add(SubBtn("노트 이미지", SubPop.NoteImage));
             var nb = SingleColor("테두리 색상", el, "noteBorderColor", "noteBorderGradient", RGBA.White);
-            nb.ExtraIcon = "square";
+            nb.NoAngle = true; nb.ExtraIcon = "square";
             nb.Extra = () => OpenDropdown(new Rect(Ui.Mouse.x - 100 * K, Ui.Mouse.y + 10 * K, 110 * K, 92 * K), Opts("전체", "all", "좌우", "vertical", "상하", "horizontal"), v => { el["noteBorderSide"] = v; Changed(); });
             c.Rows.Add(nb);
             c.Rows.Add(Num("nbw", "테두리 두께", "noteBorderWidth", 0, "px", el, 0, 20));
@@ -615,7 +617,7 @@ namespace DMNoteKeyViewer
                 RGBA col;
                 return Css.TryParseColor(J.Str(el, "noteColor"), out col) ? col : RGBA.White;
             });
-            gc.ExtraIcon = "link";
+            gc.Overlay = gc.Track = true; gc.ExtraIcon = "link";
             gc.ExtraOn = () => J.Raw(el, "noteGlowColor") == null;
             gc.Extra = () =>
             {
