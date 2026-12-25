@@ -192,7 +192,7 @@ namespace DMNoteKeyViewer
                 elemsVersion = ov.SceneVersion;
             }
             canvasRect = Ui.R(0, TitleH, WW, WH - TitleH);
-            if (!viewInit) { InitialView(); viewInit = true; }
+            FollowView();
 
             TrackPrimary();
             UndoTick();
