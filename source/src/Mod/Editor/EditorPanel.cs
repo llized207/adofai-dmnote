@@ -592,6 +592,7 @@ namespace DMNoteKeyViewer
             var c = new CardDef();
             c.Rows.Add(new Row { Kind = RK.ColorRow, Label = "노트 색상", Acc = active => CAcc.Note(el) });
             c.Rows.Add(Num("nop", "노트 불투명도", "noteOpacity", 80, "%", el, 0, 100));
+            c.Rows.Add(SubBtn("노트 이미지", SubPop.NoteImage));
             var nb = SingleColor("테두리 색상", el, "noteBorderColor", "noteBorderGradient", RGBA.White);
             nb.ExtraIcon = "square";
             nb.Extra = () => OpenDropdown(new Rect(Ui.Mouse.x - 100 * K, Ui.Mouse.y + 10 * K, 110 * K, 92 * K), Opts("전체", "all", "좌우", "vertical", "상하", "horizontal"), v => { el["noteBorderSide"] = v; Changed(); });

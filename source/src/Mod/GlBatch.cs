@@ -122,22 +122,45 @@ namespace DMNoteKeyViewer
                     return;
                 }
             }
-            if (!ReferenceEquals(tex, cur) || !open || mode != GL.QUADS || !ReferenceEquals(curMat, mat))
-            {
-                if (open) GL.End();
-                Push();
-                mat.mainTexture = tex;
-                mat.SetPass(0);
-                curMat = mat;
-                GL.Begin(GL.QUADS);
-                hasCol = false;
-                cur = tex; open = true; mode = GL.QUADS;
-                DrawCalls++;
-            }
+            Quads(tex);
             Col(ctl); GL.TexCoord2(uv.xMin, uv.yMax); GL.Vertex3(tl.x, tl.y, 0);
             Col(ctr); GL.TexCoord2(uv.xMax, uv.yMax); GL.Vertex3(tr.x, tr.y, 0);
             Col(cbr); GL.TexCoord2(uv.xMax, uv.yMin); GL.Vertex3(br.x, br.y, 0);
             Col(cbl); GL.TexCoord2(uv.xMin, uv.yMin); GL.Vertex3(bl.x, bl.y, 0);
+        }
+
+        /// <summary>꼭짓점마다 텍스처 좌표가 다른 사각형 (노트 이미지). 순서는 왼위·오위·오아래·왼아래.</summary>
+        public static void Quad(Texture tex, Vector2 a, Vector2 b, Vector2 c, Vector2 d, Vector2 ua, Vector2 ub, Vector2 uc, Vector2 ud, Color ca, Color cb, Color cc, Color cd)
+        {
+            if (tex == null) return;
+            if (mapped)
+            {
+                clipPoly.Clear();
+                clipPoly.Add(new CamDraw.V { P = M(a), Uv = ua, C = ca }); clipPoly.Add(new CamDraw.V { P = M(b), Uv = ub, C = cb });
+                clipPoly.Add(new CamDraw.V { P = M(c), Uv = uc, C = cc }); clipPoly.Add(new CamDraw.V { P = M(d), Uv = ud, C = cd });
+                Clipped(null, tex);
+                return;
+            }
+            Quads(tex);
+            Col(ca); GL.TexCoord2(ua.x, ua.y); GL.Vertex3(a.x, a.y, 0);
+            Col(cb); GL.TexCoord2(ub.x, ub.y); GL.Vertex3(b.x, b.y, 0);
+            Col(cc); GL.TexCoord2(uc.x, uc.y); GL.Vertex3(c.x, c.y, 0);
+            Col(cd); GL.TexCoord2(ud.x, ud.y); GL.Vertex3(d.x, d.y, 0);
+        }
+
+        /// <summary>이 텍스처로 사각형을 이어 그릴 준비 (같은 텍스처가 이어지면 그대로).</summary>
+        static void Quads(Texture tex)
+        {
+            if (ReferenceEquals(tex, cur) && open && mode == GL.QUADS && ReferenceEquals(curMat, mat)) return;
+            if (open) GL.End();
+            Push();
+            mat.mainTexture = tex;
+            mat.SetPass(0);
+            curMat = mat;
+            GL.Begin(GL.QUADS);
+            hasCol = false;
+            cur = tex; open = true; mode = GL.QUADS;
+            DrawCalls++;
         }
 
         /// <summary>삼각형 하나 (볼록 다각형을 부채꼴로 나눠 그릴 때).</summary>

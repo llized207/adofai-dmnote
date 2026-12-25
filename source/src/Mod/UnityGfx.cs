@@ -17,6 +17,7 @@ namespace DMNoteKeyViewer
     {
         public int W, H;
         public byte[] Bytes;      // RGBA32, 첫 줄 = 아래
+        public bool Repeat, Mips; // 이어 붙이기 / 작게 줄여 그리기 (Canvas와 같아요)
         public Texture2D Tex;
     }
 
@@ -40,7 +41,7 @@ namespace DMNoteKeyViewer
 
         public object Upload(Canvas c)
         {
-            var h = new TexHandle { W = c.W, H = c.H, Bytes = c.ToRgba32(true) };
+            var h = new TexHandle { W = c.W, H = c.H, Bytes = c.ToRgba32(true), Repeat = c.Repeat, Mips = c.Mips };
             lock (pendGate) pending.Add(h);
             return h;
         }
@@ -173,11 +174,12 @@ namespace DMNoteKeyViewer
                     pending.RemoveAt(pending.Count - 1);
                 }
                 if (h.Bytes == null) continue;
-                var tex = new Texture2D(h.W, h.H, TextureFormat.RGBA32, false);
-                tex.wrapMode = TextureWrapMode.Clamp;
-                tex.filterMode = FilterMode.Bilinear;
-                tex.LoadRawTextureData(h.Bytes);
-                tex.Apply(false, true);
+                var tex = new Texture2D(h.W, h.H, TextureFormat.RGBA32, h.Mips);
+                tex.wrapMode = h.Repeat ? TextureWrapMode.Repeat : TextureWrapMode.Clamp;
+                tex.filterMode = h.Mips ? FilterMode.Trilinear : FilterMode.Bilinear;
+                if (h.Mips) { tex.anisoLevel = 8; tex.SetPixelData(h.Bytes, 0); } // 한쪽으로만 납작해져도 덜 흐리게
+                else tex.LoadRawTextureData(h.Bytes);
+                tex.Apply(h.Mips, true);
                 h.Tex = tex;
                 h.Bytes = null;
             }

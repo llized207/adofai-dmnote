@@ -340,7 +340,7 @@ namespace DMNoteKeyViewer.Core
         /// </summary>
         public static float PackFade(float top, float bottom) { return Math.Max(0, top) + (float)Math.Round(Math.Max(0, bottom)) * 1024f; }
 
-        static float Fade(float s, float h, float fadeTop)
+        public static float Fade(float s, float h, float fadeTop)
         {
             if (fadeTop < 1024f)
             {
@@ -374,11 +374,11 @@ namespace DMNoteKeyViewer.Core
                 float s = h - (py + 0.5f) / scale;
                 float fade = Fade(s, h, fadeTop);
                 bool flat = n.BodyGradient == null; // 가로로 색이 안 변하면 줄마다 한 번만
-                var rowC = flat ? n.BodyAt(0, s, w, h) : default(PRGBA);
+                var rowC = flat ? n.FillAt(0, s, w, h) : default(PRGBA);
                 for (int px = 0; px < wp; px++)
                 {
                     float p = (px + 0.5f) / scale;
-                    var c = flat ? rowC : n.BodyAt(p, s, w, h);
+                    var c = flat ? rowC : n.FillAt(p, s, w, h);
                     if (sideV)
                     {
                         // 테두리를 먼저 겹친 뒤 페이드를 한 번만 (전엔 페이드가 두 번 곱해져 가장자리만 진했어요)
@@ -406,7 +406,7 @@ namespace DMNoteKeyViewer.Core
                 // 본체 색이 노트 길이 방향으로 안 바뀌고 불투명하면 테두리까지 한 장에 구워요.
                 // (두 장으로 나누면 안쪽 경계에서 텍스처 보간 때문에 반투명한 줄이 생겨 뒤가 비쳐요)
                 bool solidBody = n.BodyGradient == null || horizontalPaint;
-                bool combined = bw > 0 && solidBody && n.BodyAt(w / 2f, h * 0.5f, w, h).A >= 0.999f;
+                bool combined = bw > 0 && solidBody && n.FillAt(w / 2f, h * 0.5f, w, h).A >= 0.999f;
                 t.BodyCapColored = horizontalPaint || combined;
                 t.BodyCap = new Canvas(wp, cp);
                 if (bw > 0 && !combined) t.BorderCap = new Canvas(wp, cp);
@@ -421,7 +421,7 @@ namespace DMNoteKeyViewer.Core
                         float dOuter = Sdf.RoundRect(x, y, 0, 0, w, tall, r) * scale;
                         float covO = Sdf.Cov(dOuter);
                         if (covO <= 0) continue;
-                        PRGBA col = horizontalPaint || combined ? n.BodyAt(x, h * 0.5f, w, h) : new PRGBA(1, 1, 1, 1);
+                        PRGBA col = horizontalPaint || combined ? n.FillAt(x, h * 0.5f, w, h) : new PRGBA(1, 1, 1, 1);
                         if ((horizontalPaint || combined) && col.A > 1e-4f) col = col.Scale(1f / col.A); // 알파는 틴트로
                         if (combined)
                         {
@@ -502,10 +502,10 @@ namespace DMNoteKeyViewer.Core
             if (coloredCap)
             {
                 // 색은 캡에 구워져 있고, 알파만 (가운데 열 기준)
-                float a = n.BodyAt(w / 2f, s, w, h).A;
+                float a = n.FillAt(w / 2f, s, w, h).A;
                 return new RGBA(1, 1, 1, a * fade);
             }
-            var c = n.BodyAt(w / 2f, s, w, h).ToStraight();
+            var c = n.FillAt(w / 2f, s, w, h).ToStraight();
             return c.WithAlpha(c.A * fade);
         }
 

@@ -39,6 +39,8 @@ namespace DMNoteKeyViewer.Core
         public Gradient GlowGradient;        // 색 그라데이션 (트랙 고정)
         public bool GlowUseGradientAlpha;
         public float GlowMultiplier = 1f;
+        /// <summary>노트 색은 안 칠하고 테두리·빛 번짐만 (노트 이미지만 보일 때).</summary>
+        public bool Bare;
 
         static void ColorPair(object v, out RGBA top, out RGBA bottom)
         {
@@ -115,6 +117,9 @@ namespace DMNoteKeyViewer.Core
             }
             return PRGBA.From(RGBA.Lerp(ColorTop, ColorBottom, flow));
         }
+
+        /// <summary>실제로 칠할 본체 색 (Bare면 투명).</summary>
+        public PRGBA FillAt(float p, float s, float w, float h) { return Bare ? new PRGBA(0, 0, 0, 0) : BodyAt(p, s, w, h); }
 
         /// <summary>빛 번짐 색 (premultiplied, falloff 제외). bodyAlpha와 불투명도까지 곱한 값.</summary>
         public PRGBA GlowAt(float p, float s, float w, float h, float bodyAlpha)
@@ -343,9 +348,16 @@ namespace DMNoteKeyViewer.Core
         /// 지금 보이는 노트 구간들 [lo, hi] (키에서 잰 거리, 0~length).
         /// 트랙을 완전히 지나간 노트는 지워요.
         /// </summary>
-        public void Visible(double now, float speed, float length, List<KeyValuePair<float, float>> outSpans)
+        public void Visible(double now, float speed, float length, List<KeyValuePair<float, float>> outSpans) { Visible(now, speed, length, outSpans, 0, null); }
+
+        /// <summary>
+        /// raw를 주면 트랙 길이로 자르지 않은 [lo, hi]도 넣어요 (최근 노트부터). 노트 이미지는 머리가 트랙 밖으로 나간 뒤에도 계속 흘러가야 해서요.
+        /// tail: 노트가 다 지나간 뒤에도 머리에서 이만큼 지날 때까지는 남겨 둬요.
+        /// </summary>
+        public void Visible(double now, float speed, float length, List<KeyValuePair<float, float>> outSpans, float tail, List<KeyValuePair<float, float>> raw)
         {
             outSpans.Clear();
+            if (raw != null) raw.Clear();
             for (int i = Notes.Count - 1; i >= 0; i--)
             {
                 var n = Notes[i];
@@ -360,7 +372,13 @@ namespace DMNoteKeyViewer.Core
                     double len = Math.Min(Math.Max(0, (n.End - n.Start) * speed), length);
                     lo = (now - n.End) * speed;
                     hi = lo + len;
-                    if (lo >= length) { Notes.RemoveAt(i); continue; }
+                    if (lo >= length && (tail <= 0 || (now - n.Start) * speed - tail >= length)) { Notes.RemoveAt(i); continue; }
+                }
+                if (raw != null)
+                {
+                    double head = (now - n.Start) * speed;
+                    if (head > 0 && head >= lo) raw.Add(new KeyValuePair<float, float>((float)lo, (float)head));
+                    if (lo >= length) continue; // 노트는 지나갔고 그림만 남았어요
                 }
                 if (hi <= 0 || hi < lo) continue; // 아직 안 나타난 노트 (지연)
                 outSpans.Add(new KeyValuePair<float, float>((float)Math.Max(0, lo), (float)Math.Min(length, hi)));

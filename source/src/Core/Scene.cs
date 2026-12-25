@@ -183,6 +183,9 @@ namespace DMNoteKeyViewer.Core
             public object BodyTex, BodyCapTex, BorderCapTex, GlowTex, GlowCapTex;
             public object BodyCapFlipTex, BorderCapFlipTex, GlowCapFlipTex; // 가까운 끝용 (위아래 뒤집음)
             public NoteLane Lane;
+            public NoteImage NoteImg; public object NoteImgTex; public Anim NoteImgAnim; // 노트에 넣은 이미지 (없으면 null)
+            public QuadMesh NoteMesh; public List<KeyValuePair<float, float>> Raws; // 이번 프레임의 노트 이미지 모양, 자르지 않은 노트 구간
+            public NoteLane Demo; // 편집 창 미리보기용 가짜 노트
             public readonly List<KeyValuePair<float, float>> Spans = new List<KeyValuePair<float, float>>();
         }
 
@@ -362,7 +365,7 @@ namespace DMNoteKeyViewer.Core
             foreach (var kv in raw)
             {
                 bool isNote = kv.Key.StartsWith("note");
-                if (notes ? !isNote : (isNote || NotFaceKeys.Contains(kv.Key))) continue;
+                if (notes ? !isNote || kv.Key.StartsWith("noteImage") : (isNote || NotFaceKeys.Contains(kv.Key))) continue; // 노트 이미지는 따로 구워요
                 keys.Add(kv.Key);
             }
             keys.Sort(StringComparer.Ordinal);
@@ -549,7 +552,13 @@ namespace DMNoteKeyViewer.Core
                 {
                     v.Track = tg;
                     v.Note = NoteStyle.Resolve(k);
-                    string tk = "track|" + StyleKey(k.Raw, true) + "|" + tg.Width + "x" + tg.Length + "|" + FadePack;
+                    v.NoteImg = NoteImage.Parse(k.Raw, preset);
+                    if (v.NoteImg != null)
+                    {
+                        v.Note.Bare = !v.NoteImg.Bar && v.NoteImg.Mode != NoteImage.How.One;
+                        BakeNoteImage(v, tg, decode);
+                    }
+                    string tk = "track|" + StyleKey(k.Raw, true) + "|" + tg.Width + "x" + tg.Length + "|" + FadePack + (v.Note.Bare ? "|bare" : "");
                     var note = v.Note;
                     var tgg = tg;
                     Later(tk, () =>
@@ -1110,7 +1119,8 @@ namespace DMNoteKeyViewer.Core
                 {
                     var t = v.Track;
                     float g = v.TrackTex.GlowSize;
-                    GrowRotated(grow, t.OriginX - g, t.OriginY - t.Length - g, t.Width + 2 * g, t.Length + 2 * g, t.Rotation, t.PivotX, t.PivotY);
+                    float gx = v.NoteImg != null && v.NoteImg.Mode == NoteImage.How.One ? Math.Max(g, (v.NoteImg.PicW(t.Width) - t.Width) / 2) : g; // 노트보다 넓은 그림
+                    GrowRotated(grow, t.OriginX - gx, t.OriginY - t.Length - g, t.Width + 2 * gx, t.Length + 2 * g, t.Rotation, t.PivotX, t.PivotY);
                 }
             }
             foreach (var cv in cams)
@@ -1378,7 +1388,8 @@ namespace DMNoteKeyViewer.Core
             //    다만 노트가 나오는 키보다 아래(zIndex)에 있는 스프라이트는 노트에 가려지게,
             //    그 키 아래쪽 마지막 스프라이트 바로 위에 그 키의 노트를 그려요.
             float speed = NoteSpeedOverride > 0 ? NoteSpeedOverride : NoteCfg.Speed;
-            if (NotesEnabled) DrawNoteGroup(-1, now, speed, cmds);
+            bool notes = NotesEnabled || PreviewNoteKeys != null;
+            if (notes) DrawNoteGroup(-1, now, speed, cmds);
             // 2. 키·스프라이트 (zIndex 순), 사이사이 그 자리의 노트
             if (groupShadowDone.Count > 0) groupShadowDone.Clear();
             for (int ei = 0; ei < elems.Count; ei++)
@@ -1402,7 +1413,7 @@ namespace DMNoteKeyViewer.Core
                 PressScale(el, now, before, cmds);
                 ApplyOff(el, before, cmds);
                 if (Spans != null) { int sk, si; IdOf(el, out sk, out si); Spans.Add(new CmdSpan { Kind = sk, Index = si, Start = first, End = cmds.Count }); }
-                if (NotesEnabled && el.Sprite != null) DrawNoteGroup(ei, now, speed, cmds);
+                if (notes && el.Sprite != null) DrawNoteGroup(ei, now, speed, cmds);
             }
         }
 
@@ -1473,17 +1484,26 @@ namespace DMNoteKeyViewer.Core
             }
             List<KeyVis> keysHere;
             if (!slotKeys.TryGetValue(slot, out keysHere)) return;
-            for (int pass = 0; pass < 2; pass++)
+            // 빛 번짐 → 본체 → 노트 이미지
+            for (int pass = 0; pass < (noteImages ? 3 : 2); pass++)
                 for (int ki = 0; ki < keysHere.Count; ki++)
                 {
                     var v = keysHere[ki];
-                    if (v.Lane.Notes.Count == 0) continue;
+                    var lane = v.Lane;
+                    if (!NotesEnabled)
+                    {
+                        if (!PreviewNoteKeys.Contains(v.Key.Index)) continue;
+                        lane = pass == 0 ? DemoLane(v, now, speed) : v.Demo;
+                    }
+                    if (pass == 2) { if (v.NoteImg != null && lane.Notes.Count > 0) AddNoteImage(v, now, cmds); continue; }
+                    if (lane.Notes.Count == 0) continue;
                     var t = v.Track;
                     var spans = v.Spans;
                     if (pass == 0)
                     {
                         // 보이는 구간은 한 번만 계산해요 (본체 단계에서 다시 씀)
-                        v.Lane.Visible(now, speed, t.Length, spans);
+                        if (v.NoteImg == null) lane.Visible(now, speed, t.Length, spans);
+                        else ImageSpans(v, lane, now, speed, t);
                         if (NoteCfg.Reverse)
                         {
                             // 거꾸로: 트랙 안에서 위치만 뒤집어요 (DM Note 셰이더와 같이)
@@ -1494,7 +1514,7 @@ namespace DMNoteKeyViewer.Core
                             }
                         }
                     }
-                    if (spans.Count == 0) continue;
+                    if (spans.Count == 0 || pass == 1 && v.Note.Bare && v.Note.BorderWidth <= 0) continue;
                     // 같은 조각끼리 모아 그려요 (같은 텍스처가 이어지면 한 번에 그려져요).
                     // 한 레인의 노트끼리는 겹치지 않아서 순서를 바꿔도 결과가 같아요.
                     int pieces = pass == 0 ? 3 : 5;
@@ -1506,6 +1526,122 @@ namespace DMNoteKeyViewer.Core
                             else AddBody(v, sp.Key, sp.Value, cmds, pc);
                         }
                 }
+        }
+
+        // ── 노트 이미지 ──
+        bool noteImages; // 이미지를 넣은 노트가 하나라도 있는지
+        sealed class NoteImgBake { public object Tex; public Anim Anim; public float Aspect = 1; }
+
+        /// <summary>노트 이미지를 보이는 크기로 구워요 (움직이는 이미지면 장면마다).</summary>
+        void BakeNoteImage(KeyVis v, TrackGeom t, Func<EmbeddedResource, Img> decode)
+        {
+            noteImages = true;
+            var ni = v.NoteImg; var res = ni.Res;
+            v.NoteMesh = new QuadMesh(); v.Raws = new List<KeyValuePair<float, float>>();
+            bool stretch = ni.Mode == NoteImage.How.Stretch, repeat = ni.Mode == NoteImage.How.Repeat;
+            int want = Math.Max(1, (int)Math.Round((stretch ? t.Width : ni.PicW(t.Width)) * Scale));
+            int tall = stretch ? Math.Max(1, (int)Math.Ceiling(t.Length * Scale)) : 0; // 늘리기는 긴 노트에서도 또렷하게
+            Later("noteimg|" + res.Signature + "|" + want + "x" + tall + (repeat ? "|r" : ""), () =>
+            {
+                var b = new NoteImgBake();
+                var im = decode(res);
+                if (im == null) return b;
+                b.Aspect = (float)im.H / im.W;
+                int tw = Math.Max(1, Math.Min(2048, Math.Min(im.W, want))), th = (int)Math.Round(tw * b.Aspect);
+                if (stretch && !im.Animated) th = Math.Max(th, tall);
+                th = Math.Max(1, Math.Min(2048, Math.Min(im.H, th)));
+                Func<Img, Canvas> make = src => { var c = src.Resample(tw, th); c.Repeat = repeat; c.Mips = stretch; return c; };
+                if (!im.Animated) { b.Tex = Up(make(im)); return b; }
+                b.Anim = new Anim { Delays = im.Delays, Total = im.TotalMs, Tex = UpMany(im.Frames.Length, i => make(im.Frames[i])) };
+                b.Tex = b.Anim.Tex[0];
+                return b;
+            }, b => { v.NoteImgTex = b.Tex; v.NoteImgAnim = b.Anim; ni.Aspect = b.Aspect; });
+        }
+
+        /// <summary>이미지가 있는 노트의 보이는 구간. 한 장짜리는 그림 뒤로 따라오는 막대만 남겨요.</summary>
+        void ImageSpans(KeyVis v, NoteLane lane, double now, float speed, TrackGeom t)
+        {
+            var ni = v.NoteImg; var spans = v.Spans; float tail = ni.Tail(t.Width);
+            lane.Visible(now, speed, t.Length, spans, tail, v.Raws);
+            if (ni.Mode != NoteImage.How.One) return;
+            spans.Clear();
+            if (!ni.Bar) return;
+            float under = Math.Min(tail / 2, Math.Min(v.Note.Radius, t.Width / 2)); // 막대의 둥근 끝은 그림 밑으로
+            for (int i = 0; i < v.Raws.Count; i++)
+            {
+                float lo = Math.Max(0, v.Raws[i].Key), hi = Math.Min(t.Length, v.Raws[i].Value - tail + under);
+                if (hi - lo > under + 0.5f) spans.Add(new KeyValuePair<float, float>(lo, hi));
+            }
+        }
+
+        /// <summary>이 키의 노트 이미지들을 한 번에 (같은 텍스처라 한 묶음으로 그려져요).</summary>
+        void AddNoteImage(KeyVis v, double now, List<DrawCmd> cmds)
+        {
+            var ni = v.NoteImg; var t = v.Track; var m = v.NoteMesh; var raws = v.Raws;
+            var tex = v.NoteImgAnim != null ? v.NoteImgAnim.At(now) : v.NoteImgTex;
+            if (tex == null || raws.Count == 0 || ni.Alpha <= 0) return;
+            m.Clear();
+            float W = t.Width, H = t.Length; bool rev = NoteCfg.Reverse;
+            if (ni.Mode == NoteImage.How.One)
+            {
+                float w = ni.PicW(W), h = ni.PicH(W);
+                m.Left = (W - w) / 2; m.Right = (W + w) / 2; m.Cover = false;
+                // 오래된 것부터 그려서 나중에 친 노트가 위에
+                for (int i = raws.Count - 1; i >= 0; i--)
+                    NoteImageMesh.One(m, W, H, rev ? H - raws[i].Value : raws[i].Value - h, w, h, ni.Alpha, FadePack);
+            }
+            else
+            {
+                m.Left = 0; m.Right = W; m.Cover = true;
+                var n = v.Note; float bw = n.BorderWidth, capH = v.TrackTex.CapH, r = Math.Min(n.Radius, W / 2);
+                bool sideV = bw > 0 && (n.BorderSide == "all" || n.BorderSide == "vertical"), sideH = bw > 0 && (n.BorderSide == "all" || n.BorderSide == "horizontal");
+                float ri = bw > 0 ? Math.Max(0, r - bw) : r, tw = ni.PicW(W), th = ni.PicH(W);
+                var p = new NoteImageMesh.Shape { W = W, H = H, Ix = sideV ? bw : 0, Rx = ri, Alpha = ni.Alpha, Fade = FadePack, Px = 1f / Scale };
+                for (int i = raws.Count - 1; i >= 0; i--)
+                {
+                    float lo = Math.Max(0, raws[i].Key), hi = Math.Min(H, raws[i].Value), a = raws[i].Key, b = raws[i].Value;
+                    if (hi - lo <= 0.01f) continue;
+                    if (ni.Mode == NoteImage.How.Stretch) b = Math.Min(b, a + H); // 트랙보다 길게 눌러도 그림은 트랙 길이까지만 늘려요
+                    // 짧은 노트는 모서리도 세로로 눌려요 (막대의 끝 조각과 같게)
+                    float k = capH > 0 ? Math.Min(capH, (hi - lo) / 2) / capH : 1;
+                    p.Ry = ri * k; p.Iy = sideH ? bw * k : 0;
+                    if (rev) { float x = lo; lo = H - hi; hi = H - x; x = a; a = H - b; b = H - x; }
+                    p.Lo = lo; p.Hi = hi;
+                    if (ni.Mode == NoteImage.How.Stretch) { p.U0 = 0; p.Du = 1 / W; p.Dv = 1 / Math.Max(0.01f, b - a); p.V0 = -a * p.Dv; }
+                    else
+                    {
+                        // 노트 머리에 붙어서 같이 움직여요. 오래 눌러도 좌표가 커지지 않게 한 장만큼씩 덜어요
+                        p.Du = 1 / tw; p.U0 = 0.5f - W / 2 * p.Du; p.Dv = 1 / th;
+                        p.V0 = rev ? -a * p.Dv : 1 - b * p.Dv;
+                        p.V0 -= (float)Math.Floor(p.V0 + lo * p.Dv);
+                    }
+                    NoteImageMesh.Fill(m, ref p);
+                }
+            }
+            if (m.Count == 0) return;
+            var c = Tex(tex, t.OriginX, t.OriginY - H, W, H, RGBA.White, t.Rotation, t.PivotX, t.PivotY);
+            c.Extra = m;
+            cmds.Add(c);
+        }
+
+        /// <summary>편집 창 미리보기: 노트를 안 그리는 동안에도 이 키들에서는 견본 노트가 계속 올라와요.</summary>
+        public HashSet<int> PreviewNoteKeys;
+        const double DemoCycle = 2.2;
+        static readonly double[] DemoNotes = { 0, 0.06, 0.3, 0.06, 0.8, 0.75 }; // 시작, 길이 (초): 짧게 두 번, 길게 한 번
+
+        NoteLane DemoLane(KeyVis v, double now, float speed)
+        {
+            var l = v.Demo ?? (v.Demo = new NoteLane());
+            l.Clear();
+            double span = (v.Track.Length + (v.NoteImg != null ? v.NoteImg.Tail(v.Track.Width) : 0)) / Math.Max(1, speed) + 1;
+            for (double c = Math.Floor((now - span) / DemoCycle); c * DemoCycle <= now; c++)
+                for (int i = 0; i < DemoNotes.Length; i += 2)
+                {
+                    double s = c * DemoCycle + DemoNotes[i], e = s + DemoNotes[i + 1];
+                    if (s > now) continue;
+                    l.Notes.Add(new NoteLane.Note { Start = s, Down = s, End = now < e ? double.NaN : e });
+                }
+            return l;
         }
 
         void BuildElement(Elem el, double now, List<DrawCmd> cmds)

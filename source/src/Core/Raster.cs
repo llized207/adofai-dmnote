@@ -135,6 +135,8 @@ namespace DMNoteKeyViewer.Core
     {
         public readonly int W, H;
         public float[] Px;
+        /// <summary>텍스처로 바꿀 때: 이어 붙일 수 있게 / 작게 줄여 그려도 안 자글거리게.</summary>
+        public bool Repeat, Mips;
         /// <summary>텍스처로 바꾼 뒤: 크기만 남기고 픽셀은 놓아줘요.</summary>
         public void Release() { Px = null; }
 

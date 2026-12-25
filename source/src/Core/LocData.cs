@@ -831,6 +831,14 @@ namespace DMNoteKeyViewer.Core
             new[] { "이미지를 넣지 못했어요", "Couldn't add the image", "无法添加图片", "画像を追加できませんでした" },
             new[] { "이미지와 겹친 키가 없어요. 이미지를 키 뒤로 옮겨 주세요", "No key overlaps the image. Move it behind the keys", "没有与图片重叠的按键，请将图片移到按键后方", "画像と重なるキーがありません。キーの後ろへ動かしてください" },
             new[] { "키 {0}개에 이미지를 넣었어요 (Ctrl+Z로 되돌리기)", "Added the image to {0} keys (Ctrl+Z to undo)", "已为 {0} 个按键添加图片（Ctrl+Z 撤销）", "キー{0}個に画像を入れました（Ctrl+Zで元に戻す）" },
+            new[] { "노트 이미지", "Note image", "音符图片", "ノート画像" },
+            new[] { "방식", "Mode", "方式", "方式" },
+            new[] { "한 장", "Single", "单张", "1枚" },
+            new[] { "반복", "Repeat", "重复", "くり返し" },
+            new[] { "노트 색 보이기", "Show note color", "显示音符颜色", "ノートの色を表示" },
+            new[] { "노트마다 한 장이 통째로 올라가요", "One whole image per note", "每个音符一张完整图片", "ノートごとに1枚まるごと" },
+            new[] { "노트 길이만큼 이미지가 이어져요", "Image repeats along the note", "图片沿音符重复", "ノートの長さだけ画像が続きます" },
+            new[] { "노트 길이에 맞춰 늘어나요", "Image stretches to the note", "图片随音符拉伸", "ノートの長さに合わせて伸びます" },
         };
     }
 }

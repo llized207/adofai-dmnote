@@ -309,6 +309,34 @@ namespace DMNoteKeyViewer
             }
         }
 
+        /// <summary>노트 이미지: 텍스처를 입힌 사각형 묶음.</summary>
+        static void GlQuads(Texture tex, QuadMesh m, ref DrawCmd c, float baseX, float baseY, float s, float opacity)
+        {
+            float x0 = baseX + c.X * s, y0 = baseY + c.Y * s, kx = s;
+            bool rot = c.Rotation != 0;
+            if (!rot && m.Right > m.Left)
+            {
+                // 양옆을 화면 픽셀에 맞춰요 (막대는 노트 막대와 같은 자리, 그림은 가장 또렷하게)
+                float l = x0 + m.Left * s, r = x0 + m.Right * s;
+                float pl = m.Cover ? Mathf.Floor(l + 0.01f) : Mathf.Round(l), pr = m.Cover ? Mathf.Ceil(r - 0.01f) : pl + Mathf.Round(r - l);
+                if (pr <= pl) pr = pl + 1;
+                kx = (pr - pl) / (m.Right - m.Left); x0 = pl - m.Left * kx;
+            }
+            float rad = c.Rotation * Mathf.Deg2Rad, cs = Mathf.Cos(rad), sn = Mathf.Sin(rad);
+            var pv = new Vector2(baseX + c.PivotX * s, baseY + c.PivotY * s);
+            var col = new Color(c.Tint.R, c.Tint.G, c.Tint.B, 1); float op = c.Tint.A * opacity;
+            float[] X = m.X, Y = m.Y, U = m.U, V = m.V, A = m.A;
+            for (int i = 0; i + 3 < m.Count; i += 4)
+            {
+                Vector2 a = new Vector2(x0 + X[i] * kx, y0 + Y[i] * s), b = new Vector2(x0 + X[i + 1] * kx, y0 + Y[i + 1] * s);
+                Vector2 d = new Vector2(x0 + X[i + 2] * kx, y0 + Y[i + 2] * s), f = new Vector2(x0 + X[i + 3] * kx, y0 + Y[i + 3] * s);
+                if (rot) { a = RotP(a, pv, cs, sn); b = RotP(b, pv, cs, sn); d = RotP(d, pv, cs, sn); f = RotP(f, pv, cs, sn); }
+                Color ca = col, cb = col, cd = col, cf = col;
+                ca.a = A[i] * op; cb.a = A[i + 1] * op; cd.a = A[i + 2] * op; cf.a = A[i + 3] * op;
+                GlBatch.Quad(tex, a, b, d, f, new Vector2(U[i], V[i]), new Vector2(U[i + 1], V[i + 1]), new Vector2(U[i + 2], V[i + 2]), new Vector2(U[i + 3], V[i + 3]), ca, cb, cd, cf);
+            }
+        }
+
         /// <summary>GL로 그릴 수 있으면 그리고 true.</summary>
         bool GlDraw(ref DrawCmd c, float baseX, float baseY, float s, float opacity)
         {
@@ -330,6 +358,8 @@ namespace DMNoteKeyViewer
                     if (x1 <= x0) x1 = x0 + 1;
                     rect.x = x0; rect.width = x1 - x0;
                 }
+                var qm = c.Extra as QuadMesh;
+                if (qm != null) { GlQuads(tx, qm, ref c, baseX, baseY, s, opacity); return true; }
                 var mesh = c.Extra as TriMesh;
                 if (mesh != null) { GlMesh(tx, mesh, ref c, baseX, baseY, s, opacity); return true; }
                 Scene.CamVis camv; int camPart;
@@ -456,6 +486,15 @@ namespace DMNoteKeyViewer
                     if (gl && GlDraw(ref c, baseX, baseY, s, opacity)) continue;
                     if (gl) { GlBatch.Break(); imguiDraws++; } // 이건 IMGUI로 (OS 글꼴 글자 등)
                     GUI.matrix = baseMatrix;
+                    if (c.Kind == CmdKind.Texture && (c.Extra is TriMesh || c.Extra is QuadMesh))
+                    {
+                        // 삼각형·사각형 묶음 (그래프 선, 노브 막대, 커서, 노트 이미지)은 GL로만 그릴 수 있어요. 편집 창에서는 캔버스 안쪽만
+                        if (!GlBatch.Begin()) continue;
+                        GlBatch.SetMap(new Plane2 { A = 1, D = 1, E = ScreenOffset.x, F = ScreenOffset.y }, ScreenClip);
+                        try { GlDraw(ref c, baseX, baseY, s, opacity); }
+                        finally { GlBatch.ClearMap(); GlBatch.End(); }
+                        continue;
+                    }
                     if (c.Affine)
                     {
                         // 이 모드의 아핀은 항상 회전 × 같은 배율 → 회전·배율 두 번으로 그려요
@@ -481,7 +520,6 @@ namespace DMNoteKeyViewer
                     }
                     if (c.Rotation != 0)
                         GUIUtility.RotateAroundPivot(c.Rotation, new Vector2(baseX + c.PivotX * s, baseY + c.PivotY * s));
-                    if (c.Kind == CmdKind.Texture && c.Extra is TriMesh) continue; // 그래프는 GL로만
                     if (c.Kind == CmdKind.Texture)
                     {
                         var ht = TexOf(c.Tex);
