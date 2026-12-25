@@ -86,6 +86,7 @@ namespace DMNoteKeyViewer
         Pop pop;
         Rect popRect;
         List<KeyValuePair<string, string>> popOptions;
+        int popCols = 1;
         bool popIcons; // 이름 왼쪽에 그림 (요소 추가 메뉴)
         Action<string> popPick;
 
@@ -917,6 +918,13 @@ namespace DMNoteKeyViewer
             float need = 0; foreach (var o in opts) need = Mathf.Max(need, (Ui.TextWidth(o.Key, 12, false) + (icons ? 24 + IconGap : 24)) * K);
             need = Mathf.Min(need, Mathf.Min(320 * K, r.xMax - wx - 6 * K));
             if (need > r.width) { r.x = r.xMax - need; r.width = need; }
+            // 목록이 창보다 길면 두 줄로 나눠요
+            popCols = opts.Count * 28 + 8 > WH - 12 ? 2 : 1;
+            if (popCols > 1)
+            {
+                float right = r.xMax; r.width = Mathf.Min(r.width * 2, WW * K - 12 * K); r.height = ((opts.Count + 1) / 2 * 28 + 8) * K;
+                r.x = Mathf.Clamp(right - r.width, wx + 6 * K, wx + WW * K - r.width - 6 * K); r.y = Mathf.Clamp(r.y, wy + 6 * K, wy + WH * K - r.height - 6 * K);
+            }
             popRect = r;
             popOptions = opts;
             popPick = pick;
@@ -962,10 +970,11 @@ namespace DMNoteKeyViewer
                     {
                         if (tabsUnder) { var keep = popRect; tabsPassive = true; DrawTabsPopup(e); tabsPassive = false; popRect = keep; }
                         Ui.Box(popRect, Ui.Popup, 8, Ui.PopupBorder, 1);
-                        float y = popRect.y + 4 * K;
+                        float y = popRect.y + 4 * K, colW = (popRect.width - 8 * K) / popCols; int perCol = (popOptions.Count + popCols - 1) / popCols;
                         for (int i = 0; i < popOptions.Count; i++)
                         {
-                            var r = new Rect(popRect.x + 4 * K, y, popRect.width - 8 * K, 28 * K);
+                            if (i == perCol) y = popRect.y + 4 * K;
+                            var r = new Rect(popRect.x + 4 * K + i / perCol * colW, y, colW, 28 * K);
                             if (Ui.Hover(r)) Ui.Box(r, Ui.Hex("#323236"), 5);
                             float ix = popIcons ? IconGap * K : 0;
                             if (popIcons) Ui.IconAt(new Rect(r.x + 9 * K, r.y + 6 * K, 16 * K, 16 * K), AddIcon(popOptions[i].Value), Ui.Hover(r) ? Color.white : Ui.Icon);

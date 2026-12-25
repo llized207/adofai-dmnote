@@ -189,7 +189,7 @@ namespace DMNoteKeyViewer.Core
             public Baked IdleShadow, ActiveShadow;
             public object IdleShadowTex, ActiveShadowTex;
             public RGBA KnobIdleInd, KnobActiveInd;
-            public string StatType; public int Info = -1; public string LastInfo; public RGBA? FullColor; // Info: 게임 정보 칸이면 그 번호
+            public string StatType; public int Info = -1; public string LastInfo; public RGBA? FullColor; public ValueColor VColor; public BarSpec Bar; public Baked BarBaked; public object BarTex, BarPlain; public bool PlayOnly; // Info: 게임 정보 칸이면 그 번호
             public string Label;          // 표시할 이름 (키: 표시명, 칸: KPS/Total…)
             public CounterSettings Counter, ActiveCounter; // ActiveCounter: 누르고 있는 동안 (null = 그대로)
             public int LastCount = -1;
@@ -384,7 +384,7 @@ namespace DMNoteKeyViewer.Core
 
         // 모양이 같은 키·트랙은 텍스처를 한 번만 구워요
         static readonly HashSet<string> NotFaceKeys = new HashSet<string> {
-            "judgeColor", "judgeOpacity", "dx", "dy", "id", "count", "pressAnim", "pressAnimMs", "zIndex", "displayText", "activeDisplayText", "activeFontSize", "activeFontWeight", "activeFontBold", "activeFontItalic", "activeFontUnderline", "activeFontStrikethrough", "activeFontFamily", "activeTextShadow", "textOutline", "activeTextOutline", "counter", "className", "hidden", "layerLocked", "layerName", "groupId", "rotation",
+            "info", "fullColor", "valueColor", "playOnly", "barOn", "barColor", "barGradient", "barDir", "barWhole", "judgeColor", "judgeOpacity", "dx", "dy", "id", "count", "pressAnim", "pressAnimMs", "zIndex", "displayText", "activeDisplayText", "activeFontSize", "activeFontWeight", "activeFontBold", "activeFontItalic", "activeFontUnderline", "activeFontStrikethrough", "activeFontFamily", "activeTextShadow", "textOutline", "activeTextOutline", "counter", "className", "hidden", "layerLocked", "layerName", "groupId", "rotation",
             "soundEnabled", "soundPath", "soundVolume", "fontSize", "fontColor", "activeFontColor", "fontGradient",
             "activeFontGradient", "fontWeight", "fontBold", "fontItalic", "fontUnderline", "fontStrikethrough", "fontFamily", "textShadow" };
 
@@ -671,7 +671,7 @@ namespace DMNoteKeyViewer.Core
                     };
                     if (k.W <= 0 || k.H <= 0) continue;
                     var v = new KeyVis { Key = k, IsStat = true, StatType = J.Str(raw, "statType", "kps"), Info = GameInfoText.KindOf(raw) };
-                    if (v.Info >= 0) { HasInfo = true; if (GameInfoText.HasFull(v.Info)) v.FullColor = GameInfoText.FullColor(raw); }
+                    if (v.Info >= 0) { HasInfo = true; if (GameInfoText.HasFull(v.Info)) v.FullColor = GameInfoText.FullColor(raw); v.VColor = ValueColor.Parse(raw, v.Info); v.Bar = BarSpec.Parse(raw, v.Info); v.PlayOnly = J.Bool(raw, "playOnly", false); }
                     string fk = PicKey(raw) + "stat|" + StyleKey(raw, false) + "|" + k.W + "x" + k.H;
                     var kk = k;
                     Later(fk, () =>
@@ -687,9 +687,10 @@ namespace DMNoteKeyViewer.Core
                         v.IdleAnim = v.ActiveAnim = fb.IdleAnim;
                     });
                     v.IdleFace = v.ActiveFace = KeyStyle.Resolve(k, false, preset);
+                    if (v.Bar != null) BakeBar(v);
                     v.Text = KeyStyle.ResolveText(k);
                     string dt = (J.Str(raw, "displayText") ?? "").Trim();
-                    v.Label = dt.Length > 0 ? dt : v.Info >= 0 ? GameInfoText.Label(v.Info) : StatsTracker.Label(v.StatType);
+                    v.Label = dt.Length > 0 ? dt : v.Bar != null ? "" : v.Info >= 0 ? GameInfoText.Label(v.Info) : StatsTracker.Label(v.StatType);
                     v.HasText = true;
                     v.Counter = CounterSettings.Parse(J.Raw(raw, "counter"));
                     elems.Add(new Elem { Z = k.Z, Kind = 1, Order = i, Key = v });
@@ -1020,7 +1021,7 @@ namespace DMNoteKeyViewer.Core
                 return;
             }
             var v = el.Key;
-            if (v == null) return;
+            if (v == null || v.PlayOnly && PressVisible && !StatsTracker.Info.Playing) return;
             var k = v.Key;
             bool pr; float rot = k.Rotation;
             if (v.Knob != null)
@@ -1942,6 +1943,7 @@ namespace DMNoteKeyViewer.Core
                 var v = el.Key;
                 var k = v.Key;
                 if (v.Knob != null) { AddKnob(v, now, cmds); return; }
+                if (v.PlayOnly && PressVisible && !StatsTracker.Info.Playing) return;
                 bool pr = Down(v);
                 var b = pr ? v.Active : v.Idle;
                 var an = pr ? v.ActiveAnim : v.IdleAnim;
@@ -1959,10 +1961,51 @@ namespace DMNoteKeyViewer.Core
                     fc.Crisp = v.IdleFace != null && v.IdleFace.Image != null || v.ActiveFace != null && v.ActiveFace.Image != null; // 누를 때 안 흔들리게 두 상태를 같이
                     cmds.Add(fc);
                 }
+                if (v.Bar != null) AddBar(v, cmds);
                 if (v.Graph != null) { AddGraph(v, face, cmds); return; }
                 if (v.Cursor != null) { AddCursor(v, face, now, cmds); return; }
                 if (!face.Invisible) AddTextAndCounter(v, face, now, cmds);
             }
+        }
+
+        sealed class BarBake { public Baked B; public object Tex, Plain; }
+
+        /// <summary>바가 다 찬 모양을 한 장 구워 두고, 그릴 때 값만큼 잘라 써요. 색이 값에 따라 바뀌면 흰색도 한 장.</summary>
+        void BakeBar(KeyVis v)
+        {
+            var face = v.IdleFace; float bw = face.Border != null ? face.BorderWidth : 0, w = v.Key.W - 2 * bw, h = v.Key.H - 2 * bw;
+            if (w <= 0 || h <= 0) { v.Bar = null; return; }
+            float r = Math.Max(0, Math.Min(face.Radius, Math.Min(v.Key.W, v.Key.H) / 2) - bw); var paint = v.Bar.Fill; bool plain = v.VColor != null || v.FullColor.HasValue;
+            var raw = v.Key.Raw; var kk = new KeyElement { Raw = raw, W = w, H = h };
+            Later("bar|" + Json.Write(J.Raw(raw, "barGradient")) + "|" + paint.Representative() + "|" + r + "|" + w + "x" + h + (plain ? "|p" : ""), () =>
+            {
+                var f = new BarBake(); Anim an; Baked b;
+                BakeFace(new FaceStyle { Background = paint, Radius = r }, kk, null, out f.B, out f.Tex, out an);
+                if (plain) BakeFace(new FaceStyle { Background = Paint.Of(RGBA.White), Radius = r }, kk, null, out b, out f.Plain, out an);
+                return f;
+            }, f => { v.BarBaked = f.B; v.BarTex = f.Tex; v.BarPlain = f.Plain; });
+        }
+
+        void AddBar(KeyVis v, List<DrawCmd> cmds)
+        {
+            var b = v.BarBaked; if (b == null || v.BarTex == null) return;
+            var info = StatsTracker.Info; bool edit = !PressVisible; var k = v.Key;
+            double t1 = edit ? GameInfoText.SampleFill(v.Info) : info.Fill(v.Info), t0 = edit || v.Bar.Whole || !GameInfoText.HasStart(v.Info) ? 0 : info.From(v.Info);
+            if (t1 - t0 < 1e-4) return;
+            object tex = v.BarTex; var tint = RGBA.White;
+            if (v.BarPlain != null)
+            {
+                if (v.FullColor.HasValue && (edit ? t1 >= 1 : info.Full(v.Info))) { tex = v.BarPlain; tint = v.FullColor.Value; }
+                else if (v.VColor != null) { tex = v.BarPlain; tint = v.VColor.At(edit ? GameInfoText.SampleNum(v.Info) : info.Num(v.Info)); }
+            }
+            bool up = v.Bar.Dir == "up" || v.Bar.Dir == "down"; if (v.Bar.Dir == "left" || v.Bar.Dir == "up") { double q = t0; t0 = 1 - t1; t1 = 1 - q; }
+            float bw = v.IdleFace.Border != null ? v.IdleFace.BorderWidth : 0, iw = k.W - 2 * bw, ih = k.H - 2 * bw, len = up ? ih : iw, pad = up ? b.PadY : b.PadX, all = up ? b.DrawH : b.DrawW;
+            // 양 끝은 구운 그림의 여백까지 (모서리가 안 잘리게)
+            float a0 = t0 <= 1e-4 ? 0 : pad + (float)t0 * len, a1 = t1 >= 1 - 1e-4 ? all : pad + (float)t1 * len;
+            var c = Tex(tex, k.X + bw - b.PadX, k.Y + bw - b.PadY, b.DrawW, b.DrawH, tint, k.Rotation, k.X + k.W / 2f, k.Y + k.H / 2f);
+            if (up) { c.Y += a0; c.H = a1 - a0; c.V = 1 - a1 / all; c.VH = (a1 - a0) / all; } // 텍스처 v는 아래가 0
+            else { c.X += a0; c.W = a1 - a0; c.U = a0 / all; c.UW = (a1 - a0) / all; }
+            cmds.Add(c);
         }
 
         void AddKnob(KeyVis v, double now, List<DrawCmd> cmds)
@@ -2076,6 +2119,7 @@ namespace DMNoteKeyViewer.Core
             if (v.Info >= 0)
             {
                 countText = editView ? v.FullColor.HasValue ? GameInfoText.FullSample(v.Info) : GameInfoText.Sample(v.Info) : StatsTracker.Info.Text(v.Info);
+                if (v.VColor != null) fill = v.VColor.At(editView ? GameInfoText.SampleNum(v.Info) : StatsTracker.Info.Num(v.Info));
                 if (v.FullColor.HasValue && (editView || StatsTracker.Info.Full(v.Info))) fill = v.FullColor.Value;
                 if (counterOn && !editView)
                 {

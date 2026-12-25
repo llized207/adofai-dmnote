@@ -2,6 +2,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 using System;
 using System.Collections;
+using System.Collections.Generic;
+using System.IO;
+using System.Threading;
 using System.Reflection;
 using DMNoteKeyViewer.Core;
 using UnityEngine;
@@ -21,6 +24,7 @@ namespace DMNoteKeyViewer
         static MemberInfo ctrl, currFloor, playerOne, system, speed;                       // scrController → scrPlayer → PlanetarySystem
         static MemberInfo maker, floors, seqId, entryTime, nextFloor;                      // scrLevelMaker, scrFloor
         static MemberInfo conductor, bpm, song, songPos;                                          // scrConductor
+        static MemberInfo auto, noFail, levelName, game, gameLevel, editor, editorLevel, songName, artistName, official, officialName; // 곡 제목·자동 플레이
         static int[] slot;       // 판정 칸 → 게임의 판정 번호
         static int[] perfects;   // '정확'으로 묶는 판정 번호들
         static int[] effect;     // 게임의 판정 번호 → 콤보에 주는 영향
@@ -55,20 +59,23 @@ namespace DMNoteKeyViewer
         static void Resolve()
         {
             ready = true;
-            Assembly game = null;
-            foreach (var a in AppDomain.CurrentDomain.GetAssemblies()) if (a.GetName().Name == "Assembly-CSharp") { game = a; break; }
-            if (game == null) return;
-            trackers = Find(game.GetType("scrMistakesManager"), "marginTrackers");
-            var tracker = game.GetType("scrMarginTracker");
+            Assembly asm = null;
+            foreach (var a in AppDomain.CurrentDomain.GetAssemblies()) if (a.GetName().Name == "Assembly-CSharp") { asm = a; break; }
+            if (asm == null) return;
+            trackers = Find(asm.GetType("scrMistakesManager"), "marginTrackers");
+            var tracker = asm.GetType("scrMarginTracker");
             percentAcc = Find(tracker, "percentAcc"); percentXAcc = Find(tracker, "percentXAcc"); maxXAcc = Find(tracker, "maxPossibleXAcc"); hits = Find(tracker, "hitMargins"); counts = Find(tracker, "hitMarginsCount");
-            var c = game.GetType("scrController");
+            var c = asm.GetType("scrController");
             ctrl = Find(c, "instance"); currFloor = Find(c, "currFloor"); playerOne = Find(c, "playerOne");
             system = Find(TypeOf(playerOne), "planetarySystem"); speed = Find(TypeOf(system), "speed");
-            var lm = game.GetType("scrLevelMaker"); maker = Find(lm, "instance"); floors = Find(lm, "listFloors");
-            var fl = game.GetType("scrFloor"); seqId = Find(fl, "seqID"); entryTime = Find(fl, "entryTime"); nextFloor = Find(fl, "nextfloor");
-            var cd = game.GetType("scrConductor"); conductor = Find(cd, "instance"); bpm = Find(cd, "bpm"); song = Find(cd, "song"); songPos = Find(cd, "songposition_minusi");
+            var lm = asm.GetType("scrLevelMaker"); maker = Find(lm, "instance"); floors = Find(lm, "listFloors");
+            var fl = asm.GetType("scrFloor"); seqId = Find(fl, "seqID"); entryTime = Find(fl, "entryTime"); nextFloor = Find(fl, "nextfloor");
+            var cd = asm.GetType("scrConductor"); conductor = Find(cd, "instance"); bpm = Find(cd, "bpm"); song = Find(cd, "song"); noFail = Find(c, "noFail"); levelName = Find(c, "txtLevelName"); auto = Find(asm.GetType("RDC"), "auto");
+            var gm = asm.GetType("scnGame"); game = Find(gm, "instance"); gameLevel = Find(gm, "levelData"); var ed = asm.GetType("scnEditor"); editor = Find(ed, "instance"); editorLevel = Find(ed, "levelData");
+            songName = Find(TypeOf(gameLevel), "song"); artistName = Find(TypeOf(gameLevel), "artist"); var ab = asm.GetType("ADOBase"); official = Find(ab, "isOfficialLevel"); officialName = Find(ab, "currentLevel");
+            songPos = Find(cd, "songposition_minusi");
 
-            var margin = game.GetType("HitMargin");
+            var margin = asm.GetType("HitMargin");
             if (margin != null && margin.IsEnum)
             {
                 // 판정 번호는 게임 버전마다 달라질 수 있어서 이름으로
@@ -92,6 +99,59 @@ namespace DMNoteKeyViewer
 
         static bool wasPlaying = true;
 
+        // ── 곡 제목 ──
+        static string rawSong, rawArtist, titleLog;
+        static void Titles(GameInfoText to, object c)
+        {
+            object lv = Get(gameLevel, Get(game, null, true)) ?? Get(editorLevel, Get(editor, null, true));
+            string s = Get(songName, lv) as string, a = Get(artistName, lv) as string;
+            object of = Get(official, null, true);
+            if (string.IsNullOrEmpty(s) || of is bool && (bool)of)
+            {
+                // 공식 맵은 화면에 뜨는 제목 글자에서
+                object t = Get(levelName, c); if (textOf == null && t != null) textOf = Find(t.GetType(), "text");
+                string shown = Get(textOf, t) as string; if (!string.IsNullOrEmpty(shown)) { s = shown; a = ""; }
+            }
+            if (s == rawSong && a == rawArtist && to.Text(GameInfoText.Title) != "-") return;
+            rawSong = s; rawArtist = a; string s1 = GameInfoText.Plain(s), a1 = GameInfoText.Plain(a);
+            to.Words(GameInfoText.Title, s1); to.Words(GameInfoText.Artist, a1); to.Words(GameInfoText.Song, a1.Length > 0 && s1.Length > 0 ? a1 + " - " + s1 : s1 + a1);
+        }
+        static MemberInfo textOf;
+
+        // ── 시도 횟수·최고 기록 (records.json) ──
+        static readonly MapRecords records = new MapRecords(); static bool recordsLoaded; static float nextSave; static IList tiles; static readonly object fileGate = new object();
+        static readonly Func<string> mapKey = () =>
+        {
+            object of = Get(official, null, true); var list = tiles;
+            return MapRecords.KeyOf(list.Count, i => { object t = Get(entryTime, list[i]); return t != null ? Convert.ToDouble(t) : 0; }, of is bool && (bool)of ? Get(officialName, null, true) as string : null);
+        };
+        static string RecordPath { get { return Path.Combine(Main.Mod.Path, "records.json"); } }
+
+        static void LoadRecords()
+        {
+            if (recordsLoaded) return;
+            recordsLoaded = true;
+            try { if (File.Exists(RecordPath)) records.Load(Json.Parse(File.ReadAllText(RecordPath)) as Dictionary<string, object>); }
+            catch (Exception e) { Main.Log("records.json 읽기 실패: " + e.Message); }
+        }
+
+        /// <summary>바뀐 게 있을 때만 써요. 파일 쓰기는 따로 (게임 화면이 잠깐 멈추지 않게). wait: 게임을 끄는 중이라 다 쓸 때까지.</summary>
+        public static void SaveRecords(bool wait = false)
+        {
+            if (!records.Dirty) return;
+            records.Dirty = false; nextSave = Time.unscaledTime + 30;
+            string text = Json.Write(records.Save()), path = RecordPath;
+            Action write = () =>
+            {
+                lock (fileGate)
+                {
+                    try { string tmp = path + ".tmp"; File.WriteAllText(tmp, text); if (File.Exists(path)) File.Delete(path); File.Move(tmp, path); }
+                    catch (Exception e) { Main.Log("records.json 저장 실패: " + e.Message); }
+                }
+            };
+            if (wait) write(); else ThreadPool.QueueUserWorkItem(_ => write());
+        }
+
         /// <summary>0.5초마다 평균 FPS (플레이 중이 아니어도).</summary>
         static void CountFps(GameInfoText to)
         {
@@ -109,10 +169,11 @@ namespace DMNoteKeyViewer
             if (!ready) Resolve();
             if (!GameState.IsPlaying())
             {
+                to.Playing = false; SaveRecords();
                 if (wasPlaying) { to.Clear(); combo.Reset(); nextSlow = 0; startTile = -1; startList = null; wasPlaying = false; fpsSince = -1; }
                 CountFps(to); return;
             }
-            wasPlaying = true; CountFps(to);
+            wasPlaying = to.Playing = true; CountFps(to);
             try
             {
                 var all = Get(trackers, null, true) as Array;
@@ -155,7 +216,16 @@ namespace DMNoteKeyViewer
                     // 아직 안 쳤으면 지금 타일이 시작 타일. 기록 목록이 새것이면 새 판
                     if (startTile < 0 || !ReferenceEquals(startList, hitList) || hitList != null && hitList.Count == 0) { startTile = tile; startList = hitList; }
                     to.Percent(GameInfoText.Progress, at);
-                    to.FromTo(GameInfoText.Range, GameInfoText.ProgressOf(startTile, list.Count), at);
+                    double start = GameInfoText.ProgressOf(startTile, list.Count);
+                    to.StartAt(GameInfoText.Progress, start); to.FromTo(GameInfoText.Range, start, at);
+                    if (hitList != null)
+                    {
+                        LoadRecords(); tiles = list;
+                        object au = Get(auto, null, true), nf = Get(noFail, c);
+                        records.Update(hitList, hitList.Count, start, at, au is bool && (bool)au, nf is bool && (bool)nf, mapKey);
+                        to.Number(GameInfoText.Attempt, records.Session); to.Number(GameInfoText.Attempts, records.Attempts); to.FromTo(GameInfoText.Best, records.BestFrom, records.BestTo);
+                        if (records.Dirty && Time.unscaledTime > nextSave) SaveRecords();
+                    }
                     if (list.Count > 1)
                     {
                         object end = Get(entryTime, list[list.Count - 1]), from = Get(entryTime, floor), upTo = Get(entryTime, Get(nextFloor, floor)), pos = Get(songPos, Get(conductor, null, true));
@@ -164,10 +234,12 @@ namespace DMNoteKeyViewer
                         {
                             double now = Convert.ToDouble(from);
                             if (pos != null && upTo != null) now = Math.Max(now, Math.Min(Convert.ToDouble(pos), Convert.ToDouble(upTo)));
-                            to.Time(GameInfoText.MapTime, now, Convert.ToDouble(end));
+                            double whole = Convert.ToDouble(end); to.Time(GameInfoText.MapTime, now, whole);
+                            object t0 = startTile > 0 && startTile < list.Count ? Get(entryTime, list[startTile]) : null; to.StartAt(GameInfoText.MapTime, t0 != null && whole > 0 ? Math.Max(0, Math.Min(1, Convert.ToDouble(t0) / whole)) : 0);
                         }
                     }
                 }
+                try { Titles(to, c); } catch (Exception e) { if (titleLog != e.Message) { titleLog = e.Message; Main.Log("곡 제목을 읽지 못했어요: " + e.Message); } }
                 object cd = Get(conductor, null, true), b = Get(bpm, cd), sp = Get(speed, Get(system, Get(playerOne, c)));
                 var src = Get(song, cd) as AudioSource; double pitch = src != null ? src.pitch : 1;
                 if (src != null)

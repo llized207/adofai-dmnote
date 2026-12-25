@@ -58,10 +58,12 @@ namespace DMNoteKeyViewer
         // ── 게임 정보 ──
         void AskInfo(Rect at, float cx, float cy)
         {
-            var o = Opts("글자 줄: 진행도 · 시간 · FPS (6줄)", "lines1", "글자 줄: BPM · KPS (3줄)", "lines2", "판정 개수 (9칸)", "judges", "하나만 고르기", "one");
+            var o = Opts("오버레이 한 번에 추가", "overlay", "진행 바", "bar", "글자 줄: 진행도 · 시간 · FPS (6줄)", "lines1", "글자 줄: BPM · KPS (3줄)", "lines2", "판정 개수 (9칸)", "judges", "하나만 고르기", "one");
             InfoMenu(at, o, v =>
             {
-                if (v == "judges") AddJudges(cx, cy);
+                if (v == "overlay") AddOverlay();
+                else if (v == "bar") { AddBar(cx - 400, cy - 7, 1); AfterAddInfo(); }
+                else if (v == "judges") AddJudges(cx, cy);
                 else if (v == "lines1") AddLines(cx, cy, "left", 420, GameInfoText.Range, GameInfoText.XAcc, GameInfoText.MusicTime, GameInfoText.MapTime, GameInfoText.Pitch, GameInfoText.Fps);
                 else if (v == "lines2") AddLines(cx, cy, "right", 220, GameInfoText.TileBpm, GameInfoText.NowBpm, GameInfoText.MapKps);
                 else InfoMenu(at, InfoOpts(), k => AddInfo(k, cx, cy));
@@ -78,7 +80,7 @@ namespace DMNoteKeyViewer
         static List<KeyValuePair<string, string>> InfoOpts()
         {
             var o = new List<KeyValuePair<string, string>>();
-            foreach (int k in new[] { GameInfoText.Range, GameInfoText.Progress, GameInfoText.XAcc, GameInfoText.MaxXAcc, GameInfoText.Acc, GameInfoText.Combo, GameInfoText.TileBpm, GameInfoText.NowBpm, GameInfoText.MapKps, GameInfoText.MusicTime, GameInfoText.MapTime, GameInfoText.Pitch, GameInfoText.Fps })
+            foreach (int k in new[] { GameInfoText.Range, GameInfoText.Progress, GameInfoText.XAcc, GameInfoText.MaxXAcc, GameInfoText.Acc, GameInfoText.Combo, GameInfoText.TileBpm, GameInfoText.NowBpm, GameInfoText.MapKps, GameInfoText.MusicTime, GameInfoText.MapTime, GameInfoText.Pitch, GameInfoText.Fps, GameInfoText.Song, GameInfoText.Title, GameInfoText.Artist, GameInfoText.Attempt, GameInfoText.Attempts, GameInfoText.Best })
                 o.Add(new KeyValuePair<string, string>(GameInfoText.Names[k], GameInfoText.Keys[k]));
             return o;
         }
@@ -130,50 +132,104 @@ namespace DMNoteKeyViewer
         }
 
         /// <summary>바탕 없이 '이름 | 값' 한 줄로, 한쪽에 붙여서.</summary>
-        static void Line(Dictionary<string, object> d, int kind, string side)
+        static void Line(Dictionary<string, object> d, int kind, string side, float u = 1)
         {
             Bare(d);
-            d["displayText"] = LineName(kind); d["fontColor"] = "#FFFFFF"; d["fontSize"] = 22.0; d["fontWeight"] = 400.0; d["fontBold"] = true;
-            var n = InfoCounter("right", "center", 22, true, kind >= GameInfoText.Judge0 ? GameInfoText.Color(kind) : RGBA.White);
-            n["alignSide"] = side; n["gap"] = 6.0; n["textShadow"] = SoftShadow(); d["textShadow"] = SoftShadow(); d["counter"] = n;
+            d["displayText"] = LineName(kind); d["fontColor"] = "#FFFFFF"; d["fontSize"] = Size(22, u); d["fontWeight"] = 400.0; d["fontBold"] = true;
+            var n = InfoCounter("right", "center", Size(22, u), true, kind >= GameInfoText.Judge0 ? GameInfoText.Color(kind) : RGBA.White);
+            n["alignSide"] = side; n["gap"] = Size(6, u); n["textShadow"] = SoftShadow(u); d["textShadow"] = SoftShadow(u); d["counter"] = n;
         }
 
-        static Dictionary<string, object> SoftShadow() { return new Dictionary<string, object> { { "enabled", true }, { "color", "rgba(0, 0, 0, 0.5)" }, { "offsetX", 1.5 }, { "offsetY", 1.5 }, { "blur", 0.0 } }; }
+        static double Size(double v, float u) { return Math.Round(v * u, 1); }
+
+        static Dictionary<string, object> SoftShadow(float u = 1) { return new Dictionary<string, object> { { "enabled", true }, { "color", "rgba(0, 0, 0, 0.5)" }, { "offsetX", Size(1.5, u) }, { "offsetY", Size(1.5, u) }, { "blur", 0.0 } }; }
 
         /// <summary>글자 줄 여러 개를 한 묶음으로 (한 그룹).</summary>
         void AddLines(float cx, float cy, string side, float w, params int[] kinds)
         {
-            const float h = 30; var list = EnsureArr("statPositions"); int first = list.Count;
-            for (int i = 0; i < kinds.Length; i++)
-            {
-                var d = InfoBox(kinds[i], cx - w / 2, cy + (i - kinds.Length / 2f) * h, w, h);
-                Line(d, kinds[i], side);
-                if (kinds[i] == GameInfoText.XAcc) d["fullColor"] = ColorString(GameInfoText.Gold);
-                list.Add(d);
-            }
-            GroupNew(first, kinds.Length);
+            Lines(cx - w / 2, cy - kinds.Length * 15f, side, w, 1, false, null, kinds); AfterAddInfo();
         }
 
-        void GroupNew(int first, int n)
+        /// <summary>(x, y)부터 아래로. u: 크기 배율.</summary>
+        void Lines(float x, float y, string side, float w, float u, bool playOnly, string name, params int[] kinds)
+        {
+            var list = EnsureArr("statPositions"); int first = list.Count;
+            for (int i = 0; i < kinds.Length; i++)
+            {
+                var d = InfoBox(kinds[i], x, y + i * 30 * u, Mathf.Round(w * u), Mathf.Round(30 * u));
+                Line(d, kinds[i], side, u);
+                if (kinds[i] == GameInfoText.XAcc || kinds[i] == GameInfoText.MaxXAcc) d["fullColor"] = ColorString(GameInfoText.Gold);
+                if (playOnly) d["playOnly"] = true;
+                list.Add(d);
+            }
+            GroupNew(first, kinds.Length, name);
+        }
+
+        void GroupNew(int first, int n, string name)
         {
             SelectSingle(1, first);
             sel.Clear(); for (int i = 0; i < n; i++) sel.Add(Enc(1, first + i));
             GroupSelected();
-            AfterAddInfo();
+            var defs = GroupDefs(false);
+            if (name != null && defs != null && defs.Count > 0) ((Dictionary<string, object>)defs[defs.Count - 1])["name"] = Loc.T(name);
         }
 
         /// <summary>판정 아홉 칸을 한 줄로 (한 그룹).</summary>
-        void AddJudges(float cx, float cy)
+        void AddJudges(float cx, float cy) { Judges(cx, cy - 17, 1, false, null); AfterAddInfo(); }
+
+        void Judges(float cx, float y, float u, bool playOnly, string name)
         {
-            const float w = 56, h = 34; var list = EnsureArr("statPositions"); int first = list.Count;
+            float w = Mathf.Round(56 * u); var list = EnsureArr("statPositions"); int first = list.Count;
             for (int i = 0; i < 9; i++)
             {
                 int kind = GameInfoText.Judge0 + i;
-                var d = InfoBox(kind, cx + (i - 4.5f) * w, cy - h / 2, w, h);
-                d["counter"] = InfoCounter("bottom", "center", 22, true, GameInfoText.Color(kind)); Bare(d);
+                var d = InfoBox(kind, cx + (i - 4.5f) * w, y, w, Mathf.Round(34 * u));
+                var n = InfoCounter("bottom", "center", Size(22, u), true, GameInfoText.Color(kind)); n["textShadow"] = SoftShadow(u);
+                d["counter"] = n; Bare(d);
+                if (playOnly) d["playOnly"] = true;
                 list.Add(d);
             }
-            GroupNew(first, 9);
+            GroupNew(first, 9, name);
+        }
+
+        /// <summary>진행 바 (800×14).</summary>
+        Dictionary<string, object> AddBar(float x, float y, float u)
+        {
+            var d = InfoBox(GameInfoText.Progress, x, y, Mathf.Round(800 * u), Mathf.Round(14 * u));
+            d["barOn"] = true; d["barColor"] = ColorString(BarSpec.Green);
+            d["backgroundColor"] = "rgba(13, 13, 15, 0.8)"; d["borderColor"] = "rgba(111, 111, 111, 1)"; d["borderWidth"] = (double)Mathf.Max(1, Mathf.Round(u)); d["borderRadius"] = Size(6, u);
+            d["shadow"] = new Dictionary<string, object> { { "enabled", false } };
+            d["layerName"] = Loc.T("진행 바");
+            d["counter"] = new Dictionary<string, object> { { "enabled", false } };
+            var list = EnsureArr("statPositions"); list.Add(d); SelectSingle(1, list.Count - 1);
+            return d;
+        }
+
+        /// <summary>오버레이 한 벌을 게임 화면(검은 네모) 자리에 맞춰 한 번에. 크기는 키뷰어 크기 설정과 상관없이 1080p 기준.</summary>
+        void AddOverlay()
+        {
+            Rect s; if (!ov.ScreenBox(Sc, out s)) return;
+            float u = s.height / 1080f, mid = s.center.x; var list = EnsureArr("statPositions"); int from = list.Count;
+            AddBar(mid - 400 * u, s.y + 10 * u, u)["playOnly"] = true;
+            {
+                var d = InfoBox(GameInfoText.Song, mid - 400 * u, s.y + 30 * u, Mathf.Round(800 * u), Mathf.Round(34 * u)); Bare(d);
+                var n = InfoCounter("bottom", "center", Size(22, u), true, RGBA.White); n["textShadow"] = SoftShadow(u); d["counter"] = n; d["playOnly"] = true; list.Add(d);
+            }
+            Lines(s.x + 6 * u, s.y + 6 * u, "left", 420, u, true, "오버레이 왼쪽", GameInfoText.Range, GameInfoText.Best, GameInfoText.XAcc, GameInfoText.MaxXAcc, GameInfoText.MusicTime, GameInfoText.MapTime, GameInfoText.Pitch, GameInfoText.Fps);
+            Lines(s.xMax - 226 * u, s.y + 6 * u, "right", 220, u, true, "오버레이 오른쪽", GameInfoText.TileBpm, GameInfoText.NowBpm, GameInfoText.MapKps);
+            Lines(s.xMax - 226 * u, s.yMax - 68 * u, "right", 220, u, true, "오버레이 시도", GameInfoText.Attempt, GameInfoText.Attempts);
+            Judges(mid, s.yMax - 40 * u, u, true, "오버레이 판정");
+            {
+                var d = InfoBox(GameInfoText.Combo, mid - 130 * u, s.y + 68 * u, Mathf.Round(260 * u), Mathf.Round(100 * u)); Bare(d);
+                d["fontSize"] = Size(20, u); d["fontColor"] = "#FFFFFF"; d["textShadow"] = SoftShadow(u);
+                var n = InfoCounter("top", "center", Size(56, u), true, RGBA.White); n["textShadow"] = SoftShadow(u);
+                n["animation"] = new Dictionary<string, object> { { "enabled", true }, { "scale", 1.15 }, { "durationMs", 100.0 } };
+                d["counter"] = n; d["valueColor"] = new Dictionary<string, object> { { "enabled", true } }; d["playOnly"] = true; list.Add(d);
+            }
+            SelectSingle(1, from); sel.Clear(); for (int i = from; i < list.Count; i++) sel.Add(Enc(1, i));
+            AfterAddInfo();
+            FitStage();
+            Toast("게임 화면 자리에 맞춰 넣었어요. 플레이할 때만 보여요");
         }
 
         void AfterAddInfo()
@@ -208,6 +264,7 @@ namespace DMNoteKeyViewer
                     SetS = v => { el["info"] = v == "judge" ? GameInfoText.Keys[GameInfoText.Judge0 + 4] : v; Changed(); },
                 });
             }
+            if (kind >= 0) c.Rows.Add(new Row { Kind = RK.Toggle, Label = "플레이 중에만 보이기", GetB = () => J.Bool(el, "playOnly", false), SetB = v => { if (v) el["playOnly"] = true; else el.Remove("playOnly"); Changed(); } });
             if (kind >= 0) c.Rows.Add(new Row { Kind = RK.Button, Label = "글자 줄 모양으로", Suffix = "바꾸기", Click = () => { Line(el, kind, J.Str(CounterR(el), "alignSide", "left")); Changed(); } });
             if (kind >= 0 && GameInfoText.HasFull(kind))
             {
@@ -218,6 +275,35 @@ namespace DMNoteKeyViewer
             var o = new List<KeyValuePair<string, string>>();
             for (int i = GameInfoText.Judge0; i < GameInfoText.Count; i++) o.Add(new KeyValuePair<string, string>(GameInfoText.Names[i], GameInfoText.Keys[i]));
             c.Rows.Add(new Row { Kind = RK.Dropdown, Label = "판정", Options = o, GetS = () => J.Str(el, "info"), SetS = v => { el["info"] = v; Changed(); } });
+        }
+
+        /// <summary>게임 정보 칸의 진행 바와 값에 따른 색.</summary>
+        void InfoCards(List<CardDef> cards, Dictionary<string, object> el)
+        {
+            int kind = GameInfoText.KindOf(el); if (kind < 0) return;
+            if (GameInfoText.HasFill(kind))
+            {
+                var b = new CardDef(); bool on = J.Bool(el, "barOn", false);
+                b.Rows.Add(new Row { Kind = RK.Toggle, Label = "진행 바로 채우기", GetB = () => J.Bool(el, "barOn", false), SetB = v => { if (v) el["barOn"] = true; else el.Remove("barOn"); Changed(); } });
+                if (on)
+                {
+                    b.Rows.Add(SingleColor("채우는 색", el, "barColor", "barGradient", BarSpec.Green));
+                    b.Rows.Add(Drop("채우는 방향", "barDir", "right", el, Opts("오른쪽으로", "right", "왼쪽으로", "left", "위로", "up", "아래로", "down")));
+                    if (GameInfoText.HasStart(kind)) b.Rows.Add(Tog("시작 앞부분도 채우기", "barWhole", false, el));
+                }
+                cards.Add(b);
+            }
+            if (!ValueColor.Fits(kind)) return;
+            var c = new CardDef(); var def = ValueColor.Default(kind); Func<bool> has = () => J.Bool(J.Obj(el, "valueColor"), "enabled", false);
+            c.Rows.Add(new Row { Kind = RK.Toggle, Label = "값에 따라 색 바꾸기", GetB = has, SetB = v => { Sub(el, "valueColor")["enabled"] = v; Changed(); } });
+            if (has())
+            {
+                var o = Sub(el, "valueColor");
+                c.Rows.Add(SingleColor("낮을 때 색", o, "low", null, def.Low)); c.Rows.Add(SingleColor("높을 때 색", o, "high", null, def.High));
+                c.Rows.Add(new Row { Kind = RK.Number, Id = "vcfrom", Label = "낮은 값", GetN = () => J.Num(o, "from", (float)def.From), SetN = v => { o["from"] = Round(v); Changed(); } });
+                c.Rows.Add(new Row { Kind = RK.Number, Id = "vcto", Label = "높은 값", GetN = () => J.Num(o, "to", (float)def.To), SetN = v => { o["to"] = Round(v); Changed(); } });
+            }
+            cards.Add(c);
         }
 
         static string StatName(object el)

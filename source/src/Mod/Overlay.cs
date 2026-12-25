@@ -1194,7 +1194,7 @@ namespace DMNoteKeyViewer
             if (!focus && scene != null && input != null && input.Status.StartsWith("폴링")) scene.ReleaseAll(InputHook.Now);
         }
 
-        void OnApplicationQuit() { SaveCounts(false); }
+        void OnApplicationQuit() { SaveCounts(false); GameInfo.SaveRecords(true); }
         public void FlushCounts() { SaveCounts(true); }
 
         void OnDestroy()

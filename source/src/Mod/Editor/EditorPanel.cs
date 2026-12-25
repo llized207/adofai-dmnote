@@ -330,6 +330,7 @@ namespace DMNoteKeyViewer
                 StatTypeRows(map, el);
             }
             cards.Add(map);
+            if (stat) InfoCards(cards, el);
             BuildTransformCard(cards, el);
 
             var look = new CardDef();

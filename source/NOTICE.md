@@ -106,4 +106,4 @@ See `THIRD_PARTY_NOTICES.txt`.
 The full source of this mod is in the `source/` folder of https://github.com/llized207/adofai-keyviewer.
 It is the same version as the distributed zip. See `source/BUILD.md` for how to build it.
 
-게임 정보 칸(글자 줄)의 항목 구성은 Quartz (https://github.com/PrismMods/Quartz, GPL-3.0)의 패널을 참고했어요. 코드는 직접 썼고, 옮긴 코드는 없어요.
+게임 정보 칸(글자 줄)의 항목 구성과 오버레이 기본 배치·색은 Quartz (https://github.com/PrismMods/Quartz, GPL-3.0)의 오버레이를 참고했어요. 코드는 직접 썼고, 옮긴 코드는 없어요.
