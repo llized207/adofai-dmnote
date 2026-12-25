@@ -48,6 +48,11 @@ namespace DMNoteKeyViewer.Core
         static readonly Dictionary<string, Shape> Shapes = new Dictionary<string, Shape>
         {
             // 그림판 도구
+            { "addimage", (x, y) =>
+                RRLine(x, y, 3, 6.5f, 15, 13.5f, 2.2f, W) && !RR(x, y, 13, 1, 11, 10.5f, 0) || Disc(x, y, 7.6f, 11, 1.6f) || Poly(x, y, 4.5f, 18.5f, 9, 13.2f, 11.5f, 16, 13.4f, 14, 16.6f, 18.5f) ||
+                Seg(x, y, 18.5f, 2.5f, 18.5f, 9.5f, 1) || Seg(x, y, 15, 6, 22, 6, 1) },
+            { "backdrop", (x, y) =>
+                RR(x, y, 3, 3, 14, 14, 2) && !RR(x, y, 7.6f, 7.6f, 14, 14, 2.2f) || RRLine(x, y, 9.8f, 9.8f, 11, 11, 1.6f, W) },
             { "scratch", (x, y) =>
                 Seg(x, y, 3.5f, 13, 8, 4.5f, 1.25f) || Seg(x, y, 8, 4.5f, 8.5f, 17, 1.25f) || Seg(x, y, 8.5f, 17, 14.5f, 6, 1.25f) ||
                 Seg(x, y, 14.5f, 6, 14.5f, 19.5f, 1.25f) || Seg(x, y, 14.5f, 19.5f, 20.5f, 9.5f, 1.25f) },

@@ -335,6 +335,14 @@ namespace DMNoteKeyViewer.Core
             return true;
         }
 
+        /// <summary>고른 레이어 바로 위에 그림이 든 새 레이어.</summary>
+        public bool AddImage(string name, byte[] px)
+        {
+            if (Busy || Layers.Count >= MaxLayers) return false;
+            Insert(new PaintLayer { Doc = new PaintDoc(W, H, px), Name = name }, active + 1);
+            return true;
+        }
+
         /// <summary>맨 아래에 새 레이어 (배경). 고른 레이어는 그대로예요.</summary>
         public bool AddBottom(string name, byte[] px, float opacity)
         {

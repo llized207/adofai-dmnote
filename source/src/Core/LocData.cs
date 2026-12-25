@@ -878,6 +878,10 @@ namespace DMNoteKeyViewer.Core
             new[] { "빠름! · 느림!", "Early! · Late!", "偏早 · 偏晚", "早い・遅い" },
             new[] { "너무 빠름 · 너무 느림", "Too Early · Too Late", "过早 · 过晚", "早すぎ・遅すぎ" },
             new[] { "과부하 · 놓침", "Overload · Miss", "过载 · 漏击", "過負荷・ミス" },
+            new[] { "이미지 불러오기", "Import image", "导入图片", "画像を読み込む" },
+            new[] { "레이어가 가득 찼어요. 하나를 지우거나 합쳐 주세요", "No room for more layers. Delete or merge one", "图层已满，请删除或合并一个", "レイヤーがいっぱいです。1つ削除するか結合してください" },
+            new[] { "지금은 넣을 수 없어요. 그리던 것을 끝내고 다시 해 주세요", "Can't import right now. Finish the current stroke and try again", "现在无法导入，请完成当前绘制后重试", "今は追加できません。描いている途中の操作を終えてからやり直してください" },
+            new[] { "새 레이어로 넣었어요. 끌어서 옮기고 하얀 점으로 크기를 바꿔요", "Added as a new layer. Drag to move, use the white dots to resize", "已作为新图层添加。拖动可移动，拖动白点可调整大小", "新しいレイヤーに入れました。ドラッグで移動、白い点で大きさを変えます" },
         };
     }
 }

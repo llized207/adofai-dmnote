@@ -26,6 +26,25 @@ namespace DMNoteKeyViewer.Core
                 }
         }
 
+        /// <summary>그림 전체를 조각으로. 긴 쪽이 max보다 크면 줄여요.</summary>
+        public static PaintPiece Whole(byte[] rgba, int w, int h, int max)
+        {
+            var all = new bool[w * h]; for (int i = 0; i < all.Length; i++) all[i] = true;
+            var p = new PaintPiece(rgba, w, all, new[] { 0, 0, w, h });
+            int big = Math.Max(w, h); if (big <= max) return p;
+            int nw = Math.Max(1, (int)((long)w * max / big)), nh = Math.Max(1, (int)((long)h * max / big));
+            return Whole(p.DrawFull(new[] { 0, 0, nw, nh }, nw, nh, false), nw, nh, max);
+        }
+
+        /// <summary>w×h 그림을 캔버스 가운데에. 캔버스보다 크면 비율대로 줄이고, 작으면 원래 크기로.</summary>
+        public static int[] FitBox(int w, int h, int cw, int ch)
+        {
+            double k = Math.Min(1, Math.Min((double)cw / w, (double)ch / h));
+            int nw = Math.Max(1, Math.Min(cw, (int)Math.Round(w * k))), nh = Math.Max(1, Math.Min(ch, (int)Math.Round(h * k)));
+            int x = (cw - nw) / 2, y = (ch - nh) / 2;
+            return new[] { x, y, x + nw, y + nh };
+        }
+
         /// <summary>한 축에서 놓을 칸마다 볼 원본 칸들과 무게. 줄일 땐 넓이만큼, 키울 땐 양옆을 섞어요.</summary>
         static void Axis(int n, int to, int from, int count, bool crisp, out int[] at, out float[][] wt)
         {

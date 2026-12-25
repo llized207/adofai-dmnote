@@ -384,12 +384,13 @@ namespace DMNoteKeyViewer
             PRow(ref ty, PT.Pen, "pencil", "펜", PT.Eraser, "eraser", "지우개");
             PRow(ref ty, PT.Scratch, "scratch", "스크래치", PT.Fill, "bucket", "페인트");
             PRow(ref ty, PT.Pixel, "pixel", "픽셀", PT.Pick, "pipette", "스포이트"); PLine(ref ty);
-            PRow(ref ty, PT.Shape, "shapes", "도형", PT.Text, "text", "텍스트"); PLine(ref ty);
+            PRow(ref ty, PT.Shape, "shapes", "도형", PT.Text, "text", "텍스트");
+            if (PIcon(8, ty, "addimage", "이미지 불러오기", false)) PickPaintImage();
+            PTool(41, ty, PT.Back, "backdrop", "배경"); ty += 33; PLine(ref ty);
             PRow(ref ty, PT.Blur, "blur", "흐림", PT.Mosaic, "mosaic", "모자이크"); PLine(ref ty);
             PRow(ref ty, PT.Select, "select", "선택", PT.Move, "move", "옮기기");
-            PRow(ref ty, PT.Cut, "scissors", "자르기", PT.Nukki, "wand", "누끼"); PLine(ref ty);
-            PTool(8, ty, PT.Back, "image", "배경");
-            if (paint.Cur.Doc.HasOriginal) PTool(41, ty, PT.Restore, "restore", "되살리기");
+            PRow(ref ty, PT.Cut, "scissors", "자르기", PT.Nukki, "wand", "누끼");
+            if (paint.Cur.Doc.HasOriginal) { PLine(ref ty); PTool(8, ty, PT.Restore, "restore", "되살리기"); }
 
             // 아래: 도움말
             string tip = ptool == PT.Cut ? (cutPts == null ? (cutShape == "lasso" ? "원하는 모양을 따라 그려 주세요" : "끌어서 모양을 그려 주세요 (Shift: 가로세로 같게)") : "안쪽을 끌면 옮겨져요. 오른쪽에서 남길지 지울지 골라 주세요")
@@ -423,13 +424,19 @@ namespace DMNoteKeyViewer
 
         void PTool(float x, float y, PT t, string icon, string name)
         {
+            bool on = ptool == t;
+            if (on) ptName = name;
+            if (PIcon(x, y, icon, name, on)) { if (t == PT.Pick) UsePicker(); else ptool = t; if (t != PT.Cut) cutPts = null; }
+        }
+
+        bool PIcon(float x, float y, string icon, string name, bool on)
+        {
             var r = Ui.R(x, y, 29, 29);
-            bool on = ptool == t, hov = !Ui.Blocked && Ui.Hover(r);
+            bool hov = !Ui.Blocked && Ui.Hover(r);
             if (on || hov) Ui.Box(r, on ? Ui.Accent : Ui.PillHover, 7);
             Ui.IconAt(Ui.R(x + 6, y + 6, 17, 17), icon, on ? Color.white : hov ? Ui.Value : Ui.Icon);
-            if (on) ptName = name;
             if (hov) { ptTip = name; ptTipAt = r; }
-            if (Ui.Click(r)) { if (t == PT.Pick) UsePicker(); else ptool = t; if (t != PT.Cut) cutPts = null; }
+            return Ui.Click(r);
         }
 
         void PToolTip()
