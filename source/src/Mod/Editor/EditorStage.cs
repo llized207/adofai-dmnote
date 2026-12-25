@@ -33,22 +33,52 @@ namespace DMNoteKeyViewer
             Ui.Text(new Rect(r.x, r.y - 17 * K, Mathf.Max(60 * K, r.width), 16 * K), Loc.F("게임 화면 {0} × {1}", Screen.width, Screen.height), 10, Ui.Dim);
         }
 
-        // 막 연 뒤, 직접 움직이거나 확대하기 전까지는 네모를 가운데로 (여는 순간에는 아직 예전 키뷰어라서, 새 키뷰어가 뜨면 다시 맞춰야 해요)
-        bool viewAuto; Rect autoStage; Vector2 autoSize; Vector3 autoView; Preset autoPreset; string autoTab;
+        // ── 카메라: 키뷰어(프리셋·탭)마다 마지막에 보던 곳과 배율을 기억해요 ──
+        // 한 번도 안 움직인 키뷰어는 게임 화면 네모를 가운데로 (여는 순간에는 아직 예전 키뷰어라서, 새 키뷰어가 뜨면 다시 맞춰요)
+        bool viewAuto; string viewKey; Rect autoStage; Vector2 viewSize; Vector3 viewWas;
+        static bool viewDirty;
 
         void FollowView()
         {
-            Rect s; Stage(out s); var size = canvasRect.size; string tab = Sc.Layout.TabId;
-            if (!viewInit) { viewInit = viewAuto = true; }
-            else
+            string key = ov.SceneKey; var size = canvasRect.size; Rect s; Stage(out s);
+            var saved = key != null ? Main.FindPlacement(key) : null;
+            if (!viewInit || key != viewKey)
             {
-                if (!viewAuto) return;
-                if (autoView != new Vector3(viewX, viewY, zoom)) { viewAuto = false; return; }
-                if (Mathf.Abs(s.x - autoStage.x) + Mathf.Abs(s.y - autoStage.y) + Mathf.Abs(s.width - autoStage.width) < 0.5f && size == autoSize && tab == autoTab && ReferenceEquals(ov.CurrentPreset, autoPreset)) return;
+                SaveView();
+                viewInit = true; viewKey = key; viewAuto = saved == null || !(saved.ViewZoom > 0);
+                if (viewAuto) InitialView(); else LookAt(saved);
             }
-            InitialView();
-            autoStage = s; autoSize = size; autoTab = tab; autoPreset = ov.CurrentPreset; autoView = new Vector3(viewX, viewY, zoom);
+            else if (viewWas != new Vector3(viewX, viewY, zoom))
+            {
+                // 직접 움직였어요
+                viewAuto = false;
+                if (saved != null)
+                {
+                    saved.ViewX = viewX + size.x / 2 / Z; saved.ViewY = viewY + size.y / 2 / Z; saved.ViewZoom = zoom;
+                    viewDirty = true;
+                }
+            }
+            else if (viewAuto) { if (size != viewSize || Mathf.Abs(s.x - autoStage.x) + Mathf.Abs(s.y - autoStage.y) + Mathf.Abs(s.width - autoStage.width) > 0.5f) InitialView(); }
+            else if (size != viewSize && saved != null) LookAt(saved); // 창 크기를 바꿔도 보던 곳이 가운데
+            autoStage = s; viewSize = size; viewWas = new Vector3(viewX, viewY, zoom);
         }
+
+        void LookAt(Placement p)
+        {
+            zoom = Mathf.Clamp(p.ViewZoom, MinZoom, 4f);
+            viewX = p.ViewX - canvasRect.width / 2 / Z; viewY = p.ViewY - canvasRect.height / 2 / Z;
+        }
+
+        /// <summary>내용이 통째로 바뀌었을 때: 다시 네모를 가운데로.</summary>
+        void ForgetView()
+        {
+            var p = viewKey != null ? Main.FindPlacement(viewKey) : null;
+            if (p != null) { p.ViewZoom = 0; viewDirty = true; }
+            viewInit = false;
+        }
+
+        /// <summary>움직인 카메라를 설정 파일에 (창을 닫거나 키뷰어를 바꾸거나 게임을 끌 때).</summary>
+        public static void SaveView() { if (viewDirty) { viewDirty = false; Main.SaveSettings(); } }
 
         /// <summary>[맞추기]: 게임 화면 전체 ↔ 키뷰어만 크게.</summary>
         void FitClick()

@@ -1137,6 +1137,17 @@ namespace DMNoteKeyViewer
             Main.SaveSettings();
         }
 
+        /// <summary>지금 화면에 있는 키뷰어의 위치 저장 이름 (불러오는 중이면 아직 예전 것).</summary>
+        public string SceneKey
+        {
+            get
+            {
+                if (scene == null) return null;
+                string tab = scene.Layout.TabId, path = sceneTag != null && sceneTag.EndsWith("|" + tab, StringComparison.Ordinal) ? sceneTag.Substring(0, sceneTag.Length - tab.Length - 1) : loadedPath;
+                return Main.PlacementKey(path, tab);
+            }
+        }
+
         /// <summary>게임 화면이 편집 좌표(요소의 dx·dy)로 어디인지. 편집하는 동안에는 KeepOnScreen 덕분에 안 움직여요.</summary>
         public bool ScreenBox(Scene sc, out Rect r)
         {
@@ -1214,8 +1225,8 @@ namespace DMNoteKeyViewer
             if (!focus && scene != null && input != null && input.Status.StartsWith("폴링")) scene.ReleaseAll(InputHook.Now);
         }
 
-        void OnApplicationQuit() { SaveCounts(false); }
-        public void FlushCounts() { SaveCounts(true); }
+        void OnApplicationQuit() { SaveCounts(false); EditorWindow.SaveView(); }
+        public void FlushCounts() { SaveCounts(true); EditorWindow.SaveView(); }
 
         void OnDestroy()
         {

@@ -317,7 +317,7 @@ namespace DMNoteKeyViewer
             CopyUsedResources(src, root, Json.Write(part));
             ov.RegisterEmbedded();
             FontLib.Invalidate();
-            selKind = -1; sel.Clear(); viewInit = false;
+            selKind = -1; sel.Clear(); ForgetView();
             Changed(false);
             Toast(Loc.F("현재 탭에 불러왔어요: {0} ({1})", importName, TabNameIn(src, from)));
         }

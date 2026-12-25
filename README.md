@@ -49,6 +49,7 @@ Ctrl+F10 → [프리셋] → [편집 열기]로 DM Note의 편집 화면을 참�
 - 숫자 칸은 직접 적거나 밑의 슬라이더를 끌어서 바꿔요 (Shift를 누르고 끌면 더 세밀하게)
 - 캔버스에서 요소를 골라 끌어서 옮기기, 손잡이로 크기 조절, 휠로 확대/축소, 빈 곳 끌어서 여러 개 고르기 (고른 게 없을 때 Ctrl을 누르면 키 위에서도), 휠 누르고 끌어서 화면 이동, 미니맵
 - 캔버스의 검은 네모가 게임 화면(모니터)이에요. 네모는 움직이지 않고, 그 위에 놓은 자리가 그대로 게임 화면 자리예요. 가장자리·가운데에 붙어요 (끄기: 캔버스 패널 → [그리드] → '게임 화면 표시')
+- 캔버스에서 보던 곳과 확대 배율은 키뷰어마다 저장돼요. 다른 키뷰어를 보고 오거나 게임을 껐다 켜도 그대로예요
 - 오른쪽 패널의 키 / 노트 / 카운터 탭에서 값 바꾸기 (색 고르기, 키 매핑 포함)
 - 기능 검색: 오른쪽 패널 위의 검색 칸(Ctrl+F)에서 고른 요소의 설정을 찾아 바로 바꾸기 (초성으로도)
 - 레이어 목록(편집 창·그림판): Ctrl+클릭으로 하나씩, Shift+클릭으로 사이에 있는 것까지 여러 개 고르기
@@ -139,6 +140,7 @@ You can also open it with Ctrl+F10 → [Preset] → [Open editor]. It runs insid
 - Number fields can be typed in or changed with the slider under them (hold Shift while dragging for finer steps)
 - On the canvas: pick and drag elements, resize with the handles, zoom with the wheel, drag an empty area to select several (hold Ctrl with nothing selected to start on top of a key), drag with the wheel button to pan, minimap
 - The black rectangle on the canvas is the game screen (your monitor). It stays put, and wherever you place something on it is where it shows in the game. Elements snap to its edges and center (turn off: canvas panel → [Grid] → "Show game screen")
+- The canvas position and zoom are saved for each key viewer, so they stay the same after you switch key viewers or restart the game
 - In the right panel: change values in the Key / Note / Counter tabs (including colors and key mapping)
 - Setting search: use the search box at the top of the right panel (Ctrl+F) to find a setting of the selected element and change it right there
 - Layer lists (editor and paint editor): Ctrl+click to pick several, Shift+click to pick everything in between

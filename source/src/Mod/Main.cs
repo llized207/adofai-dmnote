@@ -90,12 +90,13 @@ namespace DMNoteKeyViewer
     {
         public string Key = "";
         public float PosX, PosY, Size = 1f;
+        public float ViewX, ViewY, ViewZoom; // 편집 창 카메라: 보고 있던 곳의 가운데와 배율 (ViewZoom 0 = 아직 안 움직임 → 게임 화면 네모를 가운데로)
         public bool NoOverlay; // 3.53~3.55 오버레이 칸을 뺀 뒤 위치를 맞췄는지 (Overlay.KeepAfterDrop). 새로 만든 위치는 처음부터 true
     }
 
     public static class Main
     {
-        static string PlacementKey(string presetFile, string tab)
+        public static string PlacementKey(string presetFile, string tab)
         {
             return System.IO.Path.GetFileName(presetFile ?? "") + "|" + (tab ?? "");
         }
@@ -125,7 +126,14 @@ namespace DMNoteKeyViewer
             Settings.Placements.RemoveAll(p => p.Key.StartsWith(b, System.StringComparison.Ordinal));
             foreach (var p in Settings.Placements.ToArray())
                 if (p.Key.StartsWith(a, System.StringComparison.Ordinal))
-                    Settings.Placements.Add(new Placement { Key = b + p.Key.Substring(a.Length), PosX = p.PosX, PosY = p.PosY, Size = p.Size, NoOverlay = p.NoOverlay });
+                    Settings.Placements.Add(new Placement { Key = b + p.Key.Substring(a.Length), PosX = p.PosX, PosY = p.PosY, Size = p.Size, NoOverlay = p.NoOverlay, ViewX = p.ViewX, ViewY = p.ViewY, ViewZoom = p.ViewZoom });
+        }
+
+        /// <summary>저장된 위치 (PlacementKey). 없으면 null.</summary>
+        public static Placement FindPlacement(string key)
+        {
+            foreach (var p in Settings.Placements) if (p.Key == key) return p;
+            return null;
         }
 
         /// <summary>두 번째 탭용: 저장된 위치·크기 (없으면 오른쪽 아래로 새로 만들어요).</summary>

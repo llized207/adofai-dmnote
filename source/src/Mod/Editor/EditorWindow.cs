@@ -134,6 +134,7 @@ namespace DMNoteKeyViewer
             CancelCapture();
             CancelEdit();
             SlideStop();
+            SaveView();
             pop = Pop.None;
             IsOpen = false;
             ClosedFrame = Time.frameCount;
