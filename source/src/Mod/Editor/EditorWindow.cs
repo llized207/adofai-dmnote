@@ -627,7 +627,7 @@ namespace DMNoteKeyViewer
                 if (batImg != null) BatchPicture(1);
                 if (interactive && drag == DragMode.None) ov.ViewScale(Zz);
                 bool notes = EditLook(sc);
-                renderer.ScreenOffset = clip.position; renderer.ScreenClip = clip;
+                renderer.UseGL = settings.FastDraw; renderer.ScreenOffset = clip.position; renderer.ScreenClip = clip;
                 try { renderer.Draw(sc, InputHook.Now, (sc.Layout.OffsetX - viewX) * Zz, (sc.Layout.OffsetY - viewY) * Zz, Zz, 1f); }
                 finally { GameLook(sc, notes); }
                 if (batImg != null) BatchOver();
@@ -687,6 +687,24 @@ namespace DMNoteKeyViewer
             previewRect = true;
         }
 
+        static Vector2 TurnPoint(Vector2 p, Vector2 c, float rot)
+        {
+            float a = rot * Mathf.Deg2Rad, cs = Mathf.Cos(a), sn = Mathf.Sin(a); var d = p - c;
+            return c + new Vector2(d.x * cs - d.y * sn, d.x * sn + d.y * cs);
+        }
+
+        /// <summary>캔버스 안(클립 좌표)의 테두리. 돌아간 건 GL 선으로 그려야 캔버스 밖으로 안 나가고 안 잘려요.</summary>
+        void TurnFrame(Rect r, float rot, float lw, Color c)
+        {
+            if (rot == 0) { Frame(r, lw, c); return; }
+            if (!GlBatch.Begin()) return;
+            var q = new Rect(r.x + lw / 2, r.y + lw / 2, r.width - lw, r.height - lw); Vector2 o = renderer.ScreenOffset, m = r.center;
+            Vector2 a = o + TurnPoint(new Vector2(q.xMin, q.yMin), m, rot), b = o + TurnPoint(new Vector2(q.xMax, q.yMin), m, rot);
+            Vector2 d = o + TurnPoint(new Vector2(q.xMax, q.yMax), m, rot), e = o + TurnPoint(new Vector2(q.xMin, q.yMax), m, rot);
+            try { GlBatch.Line(a, b, lw, c, renderer.ScreenClip); GlBatch.Line(b, d, lw, c, renderer.ScreenClip); GlBatch.Line(d, e, lw, c, renderer.ScreenClip); GlBatch.Line(e, a, lw, c, renderer.ScreenClip); }
+            finally { GlBatch.End(); }
+        }
+
         void DrawSelection()
         {
             float x, y, w, h, rot;
@@ -694,17 +712,18 @@ namespace DMNoteKeyViewer
             float Zz = Z;
             var r = new Rect((x - viewX) * Zz, (y - viewY) * Zz, w * Zz, h * Zz);
             Matrix4x4 m0 = GUI.matrix;
-            if (rot != 0) GUIUtility.RotateAroundPivot(rot, r.center);
-            float lw = Mathf.Max(1f, 1.2f * K);
             var ac = Ui.Accent;
-            Ui.Fill(new Rect(r.x, r.y, r.width, lw), ac);
-            Ui.Fill(new Rect(r.x, r.yMax - lw, r.width, lw), ac);
-            Ui.Fill(new Rect(r.x, r.y, lw, r.height), ac);
-            Ui.Fill(new Rect(r.xMax - lw, r.y, lw, r.height), ac);
+            TurnFrame(r, rot, Mathf.Max(1f, 1.2f * K), ac);
             for (int i = 0; i < 8 && !GradOverlayActive && !PrimaryLocked; i++)
             {
                 float hx = r.x + HX[i] * r.width, hy = r.y + HY[i] * r.height;
                 bool corner = i % 2 == 0;
+                if (rot != 0)
+                {
+                    // 손잡이마다 제 가운데로 돌려요 (통째로 돌리면 캔버스를 자르는 네모도 같이 돌아가요)
+                    var hp = TurnPoint(new Vector2(hx, hy), r.center, rot); hx = hp.x; hy = hp.y;
+                    GUI.matrix = m0; GUIUtility.RotateAroundPivot(rot, hp);
+                }
                 float hw = (corner ? 9 : (i == 1 || i == 5 ? 15 : 6)) * K, hh = (corner ? 9 : (i == 1 || i == 5 ? 6 : 15)) * K;
                 Ui.Box(new Rect(hx - hw / 2, hy - hh / 2, hw, hh), Color.white, corner ? 2.5f : 3f, ac, 1.4f);
             }

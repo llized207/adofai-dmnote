@@ -213,10 +213,7 @@ namespace DMNoteKeyViewer
             foreach (var el in batKeys)
             {
                 var r = new Rect((J.Num(el, "dx", 0) - viewX) * Zz, (J.Num(el, "dy", 0) - viewY) * Zz, J.Num(el, "width", 60) * Zz, J.Num(el, "height", 60) * Zz);
-                var m0 = GUI.matrix; float rot = J.Num(el, "rotation", 0);
-                if (rot != 0) GUIUtility.RotateAroundPivot(rot, r.center);
-                Frame(r, Mathf.Max(1, 1.5f * K), Ui.Accent);
-                GUI.matrix = m0;
+                TurnFrame(r, J.Num(el, "rotation", 0), Mathf.Max(1, 1.5f * K), Ui.Accent);
             }
             var b = BatRect();
             Frame(b, Mathf.Max(1, K), Color.white);

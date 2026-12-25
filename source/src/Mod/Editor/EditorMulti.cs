@@ -146,15 +146,7 @@ namespace DMNoteKeyViewer
                     ex = prevX + (cx - d0x) * sx - ew / 2; ey = prevY + (cy - d0y) * sy - eh / 2;
                 }
                 var r0 = new Rect((ex - viewX) * Zz, (ey - viewY) * Zz, ew * Zz, eh * Zz);
-                Matrix4x4 m0 = GUI.matrix;
-                if (er != 0) GUIUtility.RotateAroundPivot(er, r0.center);
-                var c2 = new Color(ac.r, ac.g, ac.b, 0.55f);
-                float tl = Mathf.Max(1f, 0.8f * K);
-                Ui.Fill(new Rect(r0.x, r0.y, r0.width, tl), c2);
-                Ui.Fill(new Rect(r0.x, r0.yMax - tl, r0.width, tl), c2);
-                Ui.Fill(new Rect(r0.x, r0.y, tl, r0.height), c2);
-                Ui.Fill(new Rect(r0.xMax - tl, r0.y, tl, r0.height), c2);
-                GUI.matrix = m0;
+                TurnFrame(r0, er, Mathf.Max(1f, 0.8f * K), new Color(ac.r, ac.g, ac.b, 0.55f));
             }
             // 묶음 상자 + 손잡이 (모서리 동그라미, 변 알약)
             var r = new Rect((x - viewX) * Zz, (y - viewY) * Zz, w * Zz, h * Zz);

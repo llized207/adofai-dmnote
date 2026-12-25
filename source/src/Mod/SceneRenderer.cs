@@ -536,13 +536,13 @@ namespace DMNoteKeyViewer
         }
 
         /// <summary>OS 글꼴 글자를 GL로 (보통은 IMGUI로 그리지만 비틀 때는 못 써서). 글꼴은 GlDraw가 이미 맞춰 뒀어요.</summary>
-        void OsText(ref DrawCmd c, float s)
+        void OsText(ref DrawCmd c, float s, float baseX = 0, float baseY = 0)
         {
             var x = osCtx;
-            var rect = new Rect(c.X * s, c.Y * s, c.W * s, c.H * s);
+            var rect = new Rect(baseX + c.X * s, baseY + c.Y * s, c.W * s, c.H * s);
             float rad = c.Rotation * Mathf.Deg2Rad;
             x.Cos = Mathf.Cos(rad); x.Sin = Mathf.Sin(rad);
-            x.Pivot = new Vector2(c.PivotX * s, c.PivotY * s);
+            x.Pivot = new Vector2(baseX + c.PivotX * s, baseY + c.PivotY * s);
             x.Scale = c.TextScale > 0 ? c.TextScale : 1f; x.ScaleCenter = rect.center;
             x.Offset = Vector2.zero; x.Clip = ScreenClip;
             var f = textStyle.font ?? GUI.skin.font;
@@ -561,6 +561,48 @@ namespace DMNoteKeyViewer
             GradText.DrawOs(x, f, c.Text, textStyle.fontSize, textStyle.fontStyle, rect);
         }
 
+        static readonly Rect Everywhere = new Rect(-1e6f, -1e6f, 2e6f, 2e6f);
+
+        /// <summary>
+        /// 편집 창 캔버스에 GL로 (캔버스 안쪽만). IMGUI는 GUI.matrix로 돌리거나 키우면 자르는 네모까지 같이 돌아가서,
+        /// 돌린 요소가 엉뚱하게 잘리거나 캔버스 밖으로 튀어나와요. GL로 못 그리는 건 false.
+        /// </summary>
+        bool CanvasDraw(ref DrawCmd c, float baseX, float baseY, float s, float opacity)
+        {
+            bool text = c.Kind == CmdKind.Text;
+            bool turned = c.Affine ? Mathf.Abs(c.B) > 1e-4f || Mathf.Abs(c.C) > 1e-4f || Mathf.Abs(c.A - 1) > 1e-4f || Mathf.Abs(c.D - 1) > 1e-4f
+                : c.Rotation != 0 || text && c.TextScale > 0 && Mathf.Abs(c.TextScale - 1f) > 1e-3f;
+            if (!turned && !UseGL) return false;
+            bool cam = c.Tex is CamRef, off = cam && TexOf(c.Tex) == null;
+            if (cam && !off) return GlDraw(ref c, baseX, baseY, s, opacity); // 캠은 스스로 옮기고 잘라요
+            if (off && !turned) return false;
+            GlBatch.SetMap(new Plane2 { A = 1, D = 1, E = Mathf.Round(ScreenOffset.x), F = Mathf.Round(ScreenOffset.y) }, ScreenClip);
+            try
+            {
+                if (off) { CamHolder(ref c, baseX, baseY, s, opacity); return true; }
+                if (GlDraw(ref c, baseX, baseY, s, opacity)) return true;
+                if (!turned) return false; // OS 글꼴의 안 돌아간 글자는 IMGUI로
+                var clip0 = ScreenClip; ScreenClip = Everywhere;
+                try { OsText(ref c, s, baseX, baseY); } finally { ScreenClip = clip0; }
+                return true;
+            }
+            finally { GlBatch.ClearMap(); }
+        }
+
+        /// <summary>돌아간 캠이 없거나 켜지는 중일 때의 자리 표시.</summary>
+        void CamHolder(ref DrawCmd c, float baseX, float baseY, float s, float opacity)
+        {
+            var part = c.Extra as Scene.CamPart;
+            if (part != null && part.Part == 1) return;
+            var rect = new Rect(baseX + c.X * s, baseY + c.Y * s, c.W * s, c.H * s); var pv = new Vector2(baseX + c.PivotX * s, baseY + c.PivotY * s);
+            float rad = c.Rotation * Mathf.Deg2Rad;
+            GlRect(Texture2D.whiteTexture, rect, new Rect(0, 0, 1, 1), new Color(0.16f, 0.16f, 0.18f, 0.9f * opacity), true, pv, Mathf.Cos(rad), Mathf.Sin(rad), 1f, Vector2.zero);
+            var x = osCtx;
+            x.Cos = Mathf.Cos(rad); x.Sin = Mathf.Sin(rad); x.Pivot = pv; x.Scale = 1; x.ScaleCenter = rect.center; x.Offset = Vector2.zero; x.Clip = Everywhere;
+            x.Grad = null; x.Tint = new Color(1, 1, 1, 0.5f * opacity);
+            GradText.DrawOs(x, Ui.UiFont ?? GUI.skin.font, Loc.T(CamManager.Status(c.Tex as CamRef)), Mathf.Max(8, Mathf.RoundToInt(14 * s)), FontStyle.Normal, rect);
+        }
+
         /// <summary>Repaint 때만 부르세요.</summary>
         public void Draw(Scene scene, double now, float baseX, float baseY, float s, float opacity)
         {
@@ -573,7 +615,7 @@ namespace DMNoteKeyViewer
 
             Matrix4x4 baseMatrix = GUI.matrix;
             Color baseColor = GUI.color;
-            bool gl = UseGL && baseMatrix.isIdentity && GlBatch.Begin();
+            bool gl = !EditorView && UseGL && baseMatrix.isIdentity && GlBatch.Begin(), canvas = EditorView && baseMatrix.isIdentity && GlBatch.Begin();
             int imguiDraws = 0;
             try
             {
@@ -581,6 +623,7 @@ namespace DMNoteKeyViewer
                 {
                     var c = cmds[ci]; // (큰 구조체라 아래로는 ref로 넘겨요)
                     if (gl && GlDraw(ref c, baseX, baseY, s, opacity)) continue;
+                    if (canvas) { GUI.matrix = baseMatrix; if (CanvasDraw(ref c, baseX, baseY, s, opacity)) continue; GlBatch.Break(); }
                     if (gl) { GlBatch.Break(); imguiDraws++; } // 이건 IMGUI로 (OS 글꼴 글자 등)
                     GUI.matrix = baseMatrix;
                     if (c.Kind == CmdKind.Texture && (c.Extra is TriMesh || c.Extra is QuadMesh))
@@ -698,7 +741,7 @@ namespace DMNoteKeyViewer
             finally
             {
                 if (gl) { GlBatch.End(); LastDrawCalls = GlBatch.DrawCalls + imguiDraws; }
-                else LastDrawCalls = cmds.Count;
+                else { if (canvas) GlBatch.End(); LastDrawCalls = cmds.Count; }
                 GUI.matrix = baseMatrix;
                 GUI.color = baseColor;
             }
