@@ -30,6 +30,7 @@ namespace DMNoteKeyViewer.Core
             float pad = 1f / scale * 2f;
             if (f.Shadow != null)
                 pad += Math.Max(Math.Abs(f.Shadow.OffsetX), Math.Abs(f.Shadow.OffsetY)) + f.Shadow.Blur * 1.5f;
+            pad = (float)Math.Ceiling(pad * scale - 0.001f) / scale; // 키 모서리가 텍스처 픽셀에 딱 맞게 (화면에서 안 번지게)
             int cw = (int)Math.Ceiling((w + pad * 2) * scale);
             int ch = (int)Math.Ceiling((h + pad * 2) * scale);
             var cv = new Canvas(cw, ch);
@@ -43,6 +44,7 @@ namespace DMNoteKeyViewer.Core
             ImagePlacement place = null;
             if (image != null && image.W > 0 && image.H > 0)
                 place = ImagePlacement.Compute(f.ImageFit, f.ImageTf, bw, bw, iw, ih, image.W, image.H);
+            if (place != null) { image = place.Fit(image, scale); cv.Fine = true; }
 
             // 가장자리·모서리에서 떨어진 안쪽은 덮임이 늘 1이라 거리 계산을 건너뛰어요 (결과는 같아요)
             float one = 1f / scale, corner = Math.Max(r, bw + ir) + one, edge1 = bw + one;
@@ -68,7 +70,7 @@ namespace DMNoteKeyViewer.Core
                             float u, v;
                             if (place.Map(x, y, out u, out v))
                             {
-                                var c = image.Sample(u, v);
+                                var c = image.At(u, v);
                                 if (f.ImageBrightness != 1f) c = new PRGBA(c.R * f.ImageBrightness, c.G * f.ImageBrightness, c.B * f.ImageBrightness, c.A);
                                 cv.Over(px, py, c, 1f * place.EdgeCoverage(x, y, scale));
                             }
@@ -102,7 +104,7 @@ namespace DMNoteKeyViewer.Core
                         float u, v;
                         if (place.Map(x, y, out u, out v))
                         {
-                            var c = image.Sample(u, v);
+                            var c = image.At(u, v);
                             if (f.ImageBrightness != 1f) c = new PRGBA(c.R * f.ImageBrightness, c.G * f.ImageBrightness, c.B * f.ImageBrightness, c.A);
                             // 이미지 가장자리 안티앨리어싱
                             float edge = place.EdgeCoverage(x, y, scale);
@@ -130,6 +132,7 @@ namespace DMNoteKeyViewer.Core
             var sh = part == 2 ? null : f.Shadow;
             if (f.Shadow != null)
                 pad += Math.Max(Math.Abs(f.Shadow.OffsetX), Math.Abs(f.Shadow.OffsetY)) + f.Shadow.Blur * 1.5f + Math.Max(m.Cw, m.Ch);
+            pad = (float)Math.Ceiling(pad * scale - 0.001f) / scale;
             int cw = (int)Math.Ceiling((w + pad * 2) * scale), ch = (int)Math.Ceiling((h + pad * 2) * scale);
             var cv = new Canvas(cw, ch);
 
@@ -139,6 +142,7 @@ namespace DMNoteKeyViewer.Core
             ImagePlacement place = null;
             if (image != null && image.W > 0 && image.H > 0 && w - bx * 2 > 0 && h - by * 2 > 0)
                 place = ImagePlacement.Compute(f.ImageFit, f.ImageTf, bx, by, w - bx * 2, h - by * 2, image.W, image.H);
+            if (place != null) { image = place.Fit(image, scale); cv.Fine = true; }
 
             float r = Math.Min(f.Radius, Math.Min(w, h) / 2f);
             int sx = 0, sy = 0; bool hard = false;
@@ -188,7 +192,7 @@ namespace DMNoteKeyViewer.Core
                     if (place == null || part == 1 || !m.Inner(cx, cy)) continue;
                     float x = (px + 0.5f) / scale - pad, u, v;
                     if (!place.Map(x, y, out u, out v)) continue;
-                    var c = image.Sample(u, v);
+                    var c = image.At(u, v);
                     if (f.ImageBrightness != 1f) c = new PRGBA(c.R * f.ImageBrightness, c.G * f.ImageBrightness, c.B * f.ImageBrightness, c.A);
                     cv.Over(px, py, c, place.EdgeCoverage(x, y, scale));
                 }
@@ -295,6 +299,9 @@ namespace DMNoteKeyViewer.Core
             }
             return p;
         }
+
+        /// <summary>화면에 보이는 크기로 줄인 이미지 (키보다 훨씬 큰 그림이 자글거리지 않게).</summary>
+        public Img Fit(Img im, float pxScale) { float k = Math.Abs(scale) * pxScale; return im.Fit(dw * k, dh * k); }
 
         public bool Map(float x, float y, out float u, out float v)
         {

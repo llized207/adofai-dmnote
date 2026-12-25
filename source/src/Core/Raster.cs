@@ -60,7 +60,7 @@ namespace DMNoteKeyViewer.Core
         static readonly float[] To1 = MakeTo1();
         static float[] MakeTo1() { var t = new float[256]; for (int i = 0; i < 256; i++) t[i] = i / 255f; return t; }
 
-        /// <summary>tw×th 로 다시 뽑아요. 줄일 땐 칸 평균, 키울 땐 쌍선형.</summary>
+        /// <summary>tw×th 로 다시 뽑아요. 줄일 땐 넓이만큼 섞는 3차 곡선, 키울 땐 쌍선형.</summary>
         public Canvas Resample(int tw, int th)
         {
             tw = Math.Max(1, tw); th = Math.Max(1, th);
@@ -94,32 +94,121 @@ namespace DMNoteKeyViewer.Core
                 });
                 return c;
             }
-            var d = Rgba; var t1 = To1;
-            Work.Rows(th, (int)Math.Min(1 << 24, W * Math.Max(1f, fy) * 2), (r0, r1) => {
-            for (int y = r0; y < r1; y++)
+            // 줄이기: 원본 픽셀을 넓이만큼 고르게 섞는 3차 곡선 (가로 → 세로). 칸 평균보다 또렷하고 자글거리지 않아요
+            int nx, ny; int[] sx, sy;
+            var kwx = Kernel(W, tw, out nx, out sx); var kwy = Kernel(H, th, out ny, out sy);
+            Work.Rows(th, (int)Math.Min(1 << 24, (long)tw * nx * Math.Max(1f, fy) * 2 + tw * ny), (r0, r1) =>
             {
-                int y0 = (int)(y * fy), y1 = Math.Max(y0 + 1, Math.Min(H, (int)Math.Ceiling((y + 1) * fy)));
-                for (int x = 0; x < tw; x++)
+                var d = Rgba; var t1 = To1; var px = c.Px;
+                var ring = new float[ny][]; var at = new int[ny]; // 가로로 줄여 둔 원본 줄들 (세로로 쓸 만큼만)
+                for (int k = 0; k < ny; k++) { ring[k] = new float[tw * 4]; at[k] = -1; }
+                var sum = new float[tw * 4];
+                for (int y = r0; y < r1; y++)
                 {
-                    int x0 = (int)(x * fx), x1 = Math.Max(x0 + 1, Math.Min(W, (int)Math.Ceiling((x + 1) * fx)));
-                    float r = 0, g = 0, b = 0, a = 0; int n = 0;
-                    for (int yy = y0; yy < y1; yy++)
+                    Array.Clear(sum, 0, sum.Length);
+                    for (int k = 0; k < ny; k++)
                     {
-                        int q = (yy * W + x0) * 4;
-                        for (int xx = x0; xx < x1; xx++, q += 4)
+                        float wy = kwy[y * ny + k];
+                        if (wy == 0) continue;
+                        int yy = sy[y] + k, slot = yy % ny; var row = ring[slot];
+                        if (at[slot] != yy)
                         {
-                            float al = t1[d[q + 3]];
-                            n++;
-                            if (al == 0) continue;
-                            r += t1[d[q]] * al; g += t1[d[q + 1]] * al; b += t1[d[q + 2]] * al; a += al;
+                            at[slot] = yy; int line = yy * W;
+                            for (int x = 0, o = 0; x < tw; x++, o += 4)
+                            {
+                                float r = 0, g = 0, b = 0, a = 0;
+                                for (int m = 0, q = (line + sx[x]) * 4, w = x * nx; m < nx; m++, q += 4, w++)
+                                {
+                                    float kw = kwx[w];
+                                    if (kw == 0) continue;
+                                    byte ab = d[q + 3];
+                                    if (ab == 0) continue;
+                                    if (ab != 255) kw *= t1[ab];
+                                    r += t1[d[q]] * kw; g += t1[d[q + 1]] * kw; b += t1[d[q + 2]] * kw; a += kw;
+                                }
+                                row[o] = r; row[o + 1] = g; row[o + 2] = b; row[o + 3] = a;
+                            }
                         }
+                        for (int o = 0; o < sum.Length; o++) sum[o] += row[o] * wy;
                     }
-                    if (a > 0) c.Set(x, y, new PRGBA(r / n, g / n, b / n, a / n));
+                    for (int o = 0, p = y * tw * 4; o < sum.Length; o += 4, p += 4)
+                    {
+                        float a = sum[o + 3];
+                        if (a <= 0.002f) continue;
+                        if (a > 1) a = 1;
+                        px[p] = In(sum[o], a); px[p + 1] = In(sum[o + 1], a); px[p + 2] = In(sum[o + 2], a); px[p + 3] = a;
+                    }
                 }
-            }
             });
             return c;
         }
+
+        static float In(float v, float a) { return v < 0 ? 0 : v > a ? a : v; }
+
+        /// <summary>한 방향으로 n칸을 t칸으로 줄일 때의 섞는 비율 (칸마다 taps개, start부터). 늘리는 방향이면 쌍선형.</summary>
+        static float[] Kernel(int n, int t, out int taps, out int[] start)
+        {
+            float f = (float)n / t; bool up = f <= 1.01f; float sc = up ? 1 : f, sup = up ? 1 : 2 * f;
+            taps = Math.Min(n, (int)Math.Ceiling(sup * 2) + 1); start = new int[t];
+            var k = new float[t * taps];
+            for (int i = 0; i < t; i++)
+            {
+                float c = (i + 0.5f) * f - 0.5f; int s = Math.Max(0, Math.Min(n - taps, (int)Math.Ceiling(c - sup))); float sum = 0;
+                start[i] = s;
+                for (int m = 0; m < taps; m++)
+                {
+                    float x = Math.Abs(s + m - c) / sc, w;
+                    if (up) w = Math.Max(0, 1 - x);
+                    else w = x < 1 ? (1.5f * x - 2.5f) * x * x + 1 : x < 2 ? ((-0.5f * x + 2.5f) * x - 4) * x + 2 : 0;
+                    k[i * taps + m] = w; sum += w;
+                }
+                if (Math.Abs(sum) > 1e-6f) for (int m = 0; m < taps; m++) k[i * taps + m] /= sum;
+            }
+            return k;
+        }
+
+        // ── 키 이미지: 보이는 크기로 미리 줄여 두기 ──
+        List<Img> fits; bool sharp;
+
+        /// <summary>화면에 w×h 픽셀로 보일 이미지. 원본이 더 크면 그 크기로 곱게 줄인 것 (같은 크기는 한 번만 만들어요).</summary>
+        public Img Fit(float w, float h)
+        {
+            int tw = Math.Max(1, Math.Min(W, (int)Math.Ceiling(w - 0.01f))), th = Math.Max(1, Math.Min(H, (int)Math.Ceiling(h - 0.01f)));
+            if (W <= tw * 1.02f && H <= th * 1.02f) return this;
+            lock (this)
+            {
+                if (fits == null) fits = new List<Img>();
+                foreach (var q in fits) if (q.W == tw && q.H == th) return q;
+                var r = new Img { W = tw, H = th, Rgba = Resample(tw, th).ToRgba32(false), sharp = true };
+                if (fits.Count >= 4) fits.RemoveAt(0);
+                fits.Add(r);
+                return r;
+            }
+        }
+
+        public void Unfit() { lock (this) fits = null; }
+
+        /// <summary>(u, v) 자리의 색. 크기에 맞춰 줄인 이미지면 반 픽셀 어긋나도 안 흐려지게 3차 곡선으로.</summary>
+        public PRGBA At(float u, float v)
+        {
+            if (!sharp) return Sample(u, v);
+            float x = u * W - 0.5f, y = v * H - 0.5f; int x0 = (int)Math.Floor(x), y0 = (int)Math.Floor(y); float fx = x - x0, fy = y - y0;
+            float r = 0, g = 0, b = 0, a = 0; var t = To1; var d = Rgba;
+            for (int j = -1; j <= 2; j++)
+            {
+                float wy = Cubic(j - fy); int yy = Math.Max(0, Math.Min(H - 1, y0 + j)) * W;
+                for (int i = -1; i <= 2; i++)
+                {
+                    int q = (yy + Math.Max(0, Math.Min(W - 1, x0 + i))) * 4; float w = wy * Cubic(i - fx) * t[d[q + 3]];
+                    r += t[d[q]] * w; g += t[d[q + 1]] * w; b += t[d[q + 2]] * w; a += w;
+                }
+            }
+            if (a <= 0.002f) return new PRGBA(0, 0, 0, 0);
+            if (a > 1) a = 1;
+            return new PRGBA(In(r, a), In(g, a), In(b, a), a);
+        }
+
+        static float Cubic(float x) { x = Math.Abs(x); return x < 1 ? (1.5f * x - 2.5f) * x * x + 1 : x < 2 ? ((-0.5f * x + 2.5f) * x - 4) * x + 2 : 0; }
 
         static void Edge(float u, int n, out int a, out int b, out float f)
         {
@@ -137,6 +226,37 @@ namespace DMNoteKeyViewer.Core
         public float[] Px;
         /// <summary>텍스처로 바꿀 때: 이어 붙일 수 있게 / 작게 줄여 그려도 안 자글거리게.</summary>
         public bool Repeat, Mips;
+        /// <summary>그림이 든 것: 작게 그려도 깨끗하게 단계별로 줄인 것까지 만들어 둬요 (편집 창에서 축소해서 볼 때).</summary>
+        public bool Fine;
+
+        /// <summary>w×h로 줄인 것 (절반쯤). 넓이만큼 섞어요.</summary>
+        public Canvas Half(int w, int h)
+        {
+            var c = new Canvas(w, h); float fx = (float)W / w, fy = (float)H / h;
+            Work.Rows(h, w * 8, (r0, r1) =>
+            {
+                for (int y = r0; y < r1; y++)
+                {
+                    float ya = y * fy, yb = Math.Min(H, ya + fy);
+                    for (int x = 0, o = y * w * 4; x < w; x++, o += 4)
+                    {
+                        float xa = x * fx, xb = Math.Min(W, xa + fx), r = 0, g = 0, b = 0, a = 0, n = 0;
+                        for (int yy = (int)ya; yy < yb; yy++)
+                        {
+                            float wy = Math.Min(yb, yy + 1) - Math.Max(ya, yy);
+                            for (int xx = (int)xa; xx < xb; xx++)
+                            {
+                                float k = wy * (Math.Min(xb, xx + 1) - Math.Max(xa, xx)); int q = (yy * W + xx) * 4;
+                                r += Px[q] * k; g += Px[q + 1] * k; b += Px[q + 2] * k; a += Px[q + 3] * k; n += k;
+                            }
+                        }
+                        if (a > 0) { c.Px[o] = r / n; c.Px[o + 1] = g / n; c.Px[o + 2] = b / n; c.Px[o + 3] = a / n; }
+                    }
+                }
+            });
+            return c;
+        }
+
         /// <summary>텍스처로 바꾼 뒤: 크기만 남기고 픽셀은 놓아줘요.</summary>
         public void Release() { Px = null; }
 

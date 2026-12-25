@@ -99,6 +99,7 @@ namespace DMNoteKeyViewer.Core
         public ShadowSpec Shadow; // 글자 그림자
         public LineSpec Line;     // 글자 테두리
         public bool Snap;
+        public bool Crisp;       // 그림: 화면 크기와 텍스처 크기가 같으면 화면 픽셀에 딱 맞춰 그려요 (반 픽셀 번짐 없이)
         public float TextScale;   // 카운터 튀는 효과: 글자 크기 대신 그림을 키워요 (0 = 1배)         // 노트: 좌우 끝을 화면 픽셀에 맞춰 그려요 (이웃 레인 사이 틈 없게)
         public int Weight;        // 100~1000
     }
@@ -346,6 +347,7 @@ namespace DMNoteKeyViewer.Core
             var made = UpMany(img.Frames.Length - 1, i =>
             {
                 var b = KeyBaker.Bake(face, k.W, k.H, Scale, img.Frames[i + 1], part);
+                img.Frames[i + 1].Unfit(); // 프레임마다 쌓이지 않게
                 return b != null ? b.Canvas : null;
             });
             for (int i = 1; i < img.Frames.Length; i++) anim.Tex[i] = made[i - 1] ?? tex;
@@ -854,7 +856,9 @@ namespace DMNoteKeyViewer.Core
                         {
                             var cv0 = src.Resample(w0, h0);
                             if (adj.Bakes) adj.Apply(cv0, radTex);
-                            return around ? adj.Surround(cv0, kx, ky) : cv0;
+                            if (around) cv0 = adj.Surround(cv0, kx, ky);
+                            cv0.Fine = true;
+                            return cv0;
                         };
                         string image = t.Image;
                         sv.Tex[image] = null; // 자리 잡기 (같은 이미지를 두 번 안 하게)
@@ -1771,7 +1775,11 @@ namespace DMNoteKeyViewer.Core
                 }
                 float cx = k.X + k.W / 2f, cy = k.Y + k.H / 2f;
                 if (b != null && tex != null)
-                    cmds.Add(Tex(tex, k.X - b.PadX, k.Y - b.PadY, b.DrawW, b.DrawH, RGBA.White, k.Rotation, cx, cy));
+                {
+                    var fc = Tex(tex, k.X - b.PadX, k.Y - b.PadY, b.DrawW, b.DrawH, RGBA.White, k.Rotation, cx, cy);
+                    fc.Crisp = v.IdleFace != null && v.IdleFace.Image != null || v.ActiveFace != null && v.ActiveFace.Image != null; // 누를 때 안 흔들리게 두 상태를 같이
+                    cmds.Add(fc);
+                }
                 if (v.Graph != null) { AddGraph(v, face, cmds); return; }
                 if (v.Cursor != null) { AddCursor(v, face, now, cmds); return; }
                 if (!face.Invisible) AddTextAndCounter(v, face, now, cmds);
@@ -2003,7 +2011,7 @@ namespace DMNoteKeyViewer.Core
                 Kind = CmdKind.Texture, Tex = tex,
                 X = 0, Y = 0, W = rw, H = rh, U = 0, V = 0, UW = 1, VH = 1,
                 Tint = new RGBA(1, 1, 1, alpha),
-                Affine = true, A = ma, B = mb, C = mc, D = md, E = me, F = mf,
+                Affine = true, A = ma, B = mb, C = mc, D = md, E = me, F = mf, Crisp = rt.Still,
             });
         }
 

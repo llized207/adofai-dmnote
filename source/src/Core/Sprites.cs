@@ -328,6 +328,9 @@ namespace DMNoteKeyViewer.Core
             return SpriteTf.Lerp(from, to, Def.Ease.Eval(Math.Max(0, x)));
         }
 
+        /// <summary>움직임이 끝나 가만히 있는지.</summary>
+        public bool Still { get { return animStart < 0; } }
+
         void Finish()
         {
             animStart = -1;

@@ -1143,7 +1143,7 @@ namespace DMNoteKeyViewer
             GUI.depth = -1000;
             renderer.UseGL = settings.FastDraw;
             long pt = Perf.Now();
-            renderer.Draw(scene, InputHook.Now, ox - scene.BoundsX * s, oy - scene.BoundsY * s, s, Mathf.Clamp01(settings.Opacity));
+            renderer.Draw(scene, InputHook.Now, Mathf.Round(ox - scene.BoundsX * s), Mathf.Round(oy - scene.BoundsY * s), s, Mathf.Clamp01(settings.Opacity));
             if (scene2 != null && !EditorWindow.IsOpen)
             {
                 // 두 번째 탭: 자기 위치·크기 (설정의 '같이 보기')
@@ -1152,7 +1152,7 @@ namespace DMNoteKeyViewer
                 float bw2 = scene2.BoundsW * s2, bh2 = scene2.BoundsH * s2;
                 float ox2 = mg + Place(pl.PosX, Screen.width - 2 * mg, bw2);
                 float oy2 = mg + Place(pl.PosY, Screen.height - 2 * mg, bh2);
-                renderer.Draw(scene2, InputHook.Now, ox2 - scene2.BoundsX * s2, oy2 - scene2.BoundsY * s2, s2, Mathf.Clamp01(settings.Opacity));
+                renderer.Draw(scene2, InputHook.Now, Mathf.Round(ox2 - scene2.BoundsX * s2), Mathf.Round(oy2 - scene2.BoundsY * s2), s2, Mathf.Clamp01(settings.Opacity));
             }
             Perf.Add(pt);
             Perf.DrawCalls = renderer.LastDrawCalls;

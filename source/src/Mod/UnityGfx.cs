@@ -18,6 +18,7 @@ namespace DMNoteKeyViewer
         public int W, H;
         public byte[] Bytes;      // RGBA32, 첫 줄 = 아래
         public bool Repeat, Mips; // 이어 붙이기 / 작게 줄여 그리기 (Canvas와 같아요)
+        public byte[][] Small;    // 단계별로 절반씩 줄인 것 (Canvas.Fine)
         public Texture2D Tex;
     }
 
@@ -42,6 +43,12 @@ namespace DMNoteKeyViewer
         public object Upload(Canvas c)
         {
             var h = new TexHandle { W = c.W, H = c.H, Bytes = c.ToRgba32(true), Repeat = c.Repeat, Mips = c.Mips };
+            if (c.Fine && !c.Mips && Math.Max(c.W, c.H) >= 32)
+            {
+                var l = new List<byte[]>(); var q = c; int w = c.W, hh = c.H;
+                while (l.Count < 5 && Math.Max(w, hh) >= 16) { w = Math.Max(1, w / 2); hh = Math.Max(1, hh / 2); q = q.Half(w, hh); l.Add(q.ToRgba32(true)); }
+                h.Small = l.ToArray();
+            }
             lock (pendGate) pending.Add(h);
             return h;
         }
@@ -174,10 +181,18 @@ namespace DMNoteKeyViewer
                     pending.RemoveAt(pending.Count - 1);
                 }
                 if (h.Bytes == null) continue;
-                var tex = new Texture2D(h.W, h.H, TextureFormat.RGBA32, h.Mips);
+                bool fine = h.Small != null;
+                var tex = fine ? new Texture2D(h.W, h.H, TextureFormat.RGBA32, h.Small.Length + 1, false) : new Texture2D(h.W, h.H, TextureFormat.RGBA32, h.Mips);
                 tex.wrapMode = h.Repeat ? TextureWrapMode.Repeat : TextureWrapMode.Clamp;
-                tex.filterMode = h.Mips ? FilterMode.Trilinear : FilterMode.Bilinear;
+                tex.filterMode = h.Mips || fine ? FilterMode.Trilinear : FilterMode.Bilinear;
                 if (h.Mips) { tex.anisoLevel = 8; tex.SetPixelData(h.Bytes, 0); } // 한쪽으로만 납작해져도 덜 흐리게
+                else if (fine)
+                {
+                    tex.mipMapBias = -0.5f; // 단계 사이에서 덜 흐리게 (한 단계 큰 것 쪽으로)
+                    tex.SetPixelData(h.Bytes, 0);
+                    for (int m = 0; m < h.Small.Length; m++) tex.SetPixelData(h.Small[m], m + 1);
+                    h.Small = null;
+                }
                 else tex.LoadRawTextureData(h.Bytes);
                 tex.Apply(h.Mips, true);
                 h.Tex = tex;

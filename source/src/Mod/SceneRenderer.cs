@@ -390,6 +390,23 @@ namespace DMNoteKeyViewer
             }
         }
 
+        Rect crisp;
+
+        /// <summary>돌아가지도 커지지도 않은 그림이고 화면에서의 크기가 텍스처와 같으면 (1px 안쪽), 화면 픽셀에 딱 맞춘 자리.</summary>
+        static bool CrispRect(ref DrawCmd c, Texture tx, float baseX, float baseY, float s, out Rect r)
+        {
+            r = default(Rect); float x, y, w, h;
+            if (c.Affine)
+            {
+                if (Mathf.Abs(c.B) > 1e-4f || Mathf.Abs(c.C) > 1e-4f || c.A <= 0 || c.D <= 0) return false;
+                x = c.A * c.X + c.E; y = c.D * c.Y + c.F; w = c.A * c.W; h = c.D * c.H;
+            }
+            else { if (c.Rotation != 0) return false; x = c.X; y = c.Y; w = c.W; h = c.H; }
+            if (Mathf.Abs(w * s - tx.width) >= 1 || Mathf.Abs(h * s - tx.height) >= 1) return false;
+            r = new Rect(Mathf.Round(baseX + x * s), Mathf.Round(baseY + y * s), tx.width, tx.height);
+            return true;
+        }
+
         /// <summary>GL로 그릴 수 있으면 그리고 true.</summary>
         bool GlDraw(ref DrawCmd c, float baseX, float baseY, float s, float opacity)
         {
@@ -399,6 +416,7 @@ namespace DMNoteKeyViewer
                 if (tx == null) return true;
                 var col = new Color(c.Tint.R, c.Tint.G, c.Tint.B, c.Tint.A * opacity);
                 var uv = new Rect(c.U, c.V, c.UW, c.VH);
+                if (c.Crisp && CrispRect(ref c, tx, baseX, baseY, s, out crisp)) { GlRect(tx, crisp, uv, col, col, false, Vector2.zero, 1, 0, 1f, Vector2.zero); return true; }
                 if (c.Affine)
                 {
                     GlBatch.Quad(tx, Aff(ref c, c.X, c.Y, baseX, baseY, s), Aff(ref c, c.X + c.W, c.Y, baseX, baseY, s), Aff(ref c, c.X + c.W, c.Y + c.H, baseX, baseY, s), Aff(ref c, c.X, c.Y + c.H, baseX, baseY, s), uv, col, col, col, col);
@@ -554,6 +572,12 @@ namespace DMNoteKeyViewer
                         GlBatch.SetMap(new Plane2 { A = 1, D = 1, E = ScreenOffset.x, F = ScreenOffset.y }, ScreenClip);
                         try { GlDraw(ref c, baseX, baseY, s, opacity); }
                         finally { GlBatch.ClearMap(); GlBatch.End(); }
+                        continue;
+                    }
+                    if (c.Crisp && c.Kind == CmdKind.Texture && TexOf(c.Tex) != null && CrispRect(ref c, TexOf(c.Tex), baseX, baseY, s, out crisp))
+                    {
+                        GUI.color = new Color(c.Tint.R, c.Tint.G, c.Tint.B, c.Tint.A * opacity);
+                        GUI.DrawTextureWithTexCoords(crisp, TexOf(c.Tex), new Rect(c.U, c.V, c.UW, c.VH));
                         continue;
                     }
                     if (c.Affine)
