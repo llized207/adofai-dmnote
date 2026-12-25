@@ -737,7 +737,7 @@ namespace DMNoteKeyViewer
             Ui.Box(gr, Ui.Group, 8);
             if (Ui.Hover(gr) || pop == Pop.Tabs) Ui.Box(Ui.R(18, 445 + DY, 31 + nameW, 30), Ui.Hex("#232326"), 6);
             Ui.IconAt(Ui.R(25, 452 + DY, 17, 17), "grid", Ui.Icon);
-            Ui.Text(Ui.R(48, 441 + DY, nameW, 38), curName, 12, Ui.Value, TextAnchor.MiddleLeft, true);
+            Ui.TextFit(Ui.R(48, 441 + DY, nameW - 8, 38), curName, 12, Ui.Value, TextAnchor.MiddleLeft, true);
             if (Ui.Click(gr)) { if (pop == Pop.Tabs) ClosePop(); else OpenTabsPopup(gr); }
 
             Ui.Box(Ui.R(528 + DX, 441 + DY, 175, 38), Ui.Group, 8);
@@ -827,6 +827,10 @@ namespace DMNoteKeyViewer
         void OpenDropdown(Rect r, List<KeyValuePair<string, string>> opts, Action<string> pick)
         {
             pop = Pop.Dropdown;
+            // 긴 이름이 있으면 그만큼 넓게 (오른쪽 끝은 그대로, 창 안에서만)
+            float need = 0; foreach (var o in opts) need = Mathf.Max(need, (Ui.TextWidth(o.Key, 12, false) + 24) * K);
+            need = Mathf.Min(need, Mathf.Min(320 * K, r.xMax - wx - 6 * K));
+            if (need > r.width) { r.x = r.xMax - need; r.width = need; }
             popRect = r;
             popOptions = opts;
             popPick = pick;
@@ -854,7 +858,7 @@ namespace DMNoteKeyViewer
                         {
                             var r = new Rect(popRect.x + 4 * K, y, popRect.width - 8 * K, 28 * K);
                             if (Ui.Hover(r)) Ui.Box(r, Ui.Hex("#323236"), 5);
-                            Ui.Text(new Rect(r.x + 8 * K, r.y, r.width - 10 * K, r.height), popOptions[i].Key, 12, Ui.Value);
+                            Ui.TextFit(new Rect(r.x + 8 * K, r.y, r.width - 12 * K, r.height), popOptions[i].Key, 12, Ui.Value);
                             if (Ui.Click(r)) { var pick = popPick; var v = popOptions[i].Value; ClosePop(); if (pick != null) pick(v); return; }
                             y += 28 * K;
                         }
@@ -895,10 +899,10 @@ namespace DMNoteKeyViewer
         void DrawToast()
         {
             if (toast == null || InputHook.Now > toastUntil) return;
-            float w = Ui.TextWidth(toast, 12, false) + 28;
+            float w = Mathf.Min(Ui.TextWidth(toast, 12, false) + 28, WW - 16);
             var r = Ui.R(WW / 2 - w / 2, 388 + DY, w, 30);
             Ui.Box(r, Ui.Hex("#2c2c30"), 8, Ui.PopupBorder, 1);
-            Ui.Text(r, toast, 12, Ui.Value, TextAnchor.MiddleCenter);
+            Ui.TextFit(Ui.R(WW / 2 - w / 2 + 8, 388 + DY, w - 16, 30), toast, 12, Ui.Value, TextAnchor.MiddleCenter);
         }
 
         void OnDestroy()

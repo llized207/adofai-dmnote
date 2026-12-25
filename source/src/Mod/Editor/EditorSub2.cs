@@ -125,7 +125,7 @@ namespace DMNoteKeyViewer
             ry += 32;
             Ui.Text(Ui.R(x + 20, ry, 70, 32), "선택 파일", 12.5f, Ui.Label);
             string nm = SoundName(cur) ?? "없음";
-            Ui.Text(Ui.R(x + 84, ry, cw - 80, 32), nm, 12, string.IsNullOrEmpty(cur) ? Ui.Dim : Ui.Value, TextAnchor.MiddleRight, true);
+            Ui.TextFit(Ui.R(x + 84, ry, cw - 84, 32), nm, 12, string.IsNullOrEmpty(cur) ? Ui.Dim : Ui.Value, TextAnchor.MiddleRight, true);
             ry += 32;
             float bw = (cw - 20 - 8) / 3;
             var bImp = Ui.R(x + 20, ry + 5, bw, 22);
@@ -160,7 +160,7 @@ namespace DMNoteKeyViewer
                 var rr = Ui.R(x + 14, ly, cw - 8, 28);
                 bool on = r == cur;
                 if (on) Ui.Box(rr, Ui.Hex("#2e2e31"), 6); else if (Ui.Hover(rr)) Ui.Box(rr, Ui.Hex("#28282b"), 6);
-                Ui.Text(Ui.R(x + 22, ly, cw - 24, 28), SoundName(r), 12, on ? Ui.Value : Ui.Label);
+                Ui.TextFit(Ui.R(x + 22, ly, cw - 24, 28), SoundName(r), 12, on ? Ui.Value : Ui.Label);
                 if (Ui.Click(rr))
                 {
                     el["soundPath"] = r;
@@ -420,7 +420,7 @@ namespace DMNoteKeyViewer
             var names = new List<string>();
             foreach (var t in trig) names.Add(KeyNameById(Convert.ToString(t)));
             Ui.Text(Ui.R(x + 20, ry + 4, 60, 32), "트리거", 12.5f, Ui.Label);
-            Ui.Text(Ui.R(x + 70, ry + 4, cw - 70, 32), names.Count > 0 ? string.Join(" + ", names.ToArray()) : "없음", 12, names.Count > 0 ? Ui.Value : Ui.Dim, TextAnchor.MiddleRight, true);
+            Ui.TextFit(Ui.R(x + 70, ry + 4, cw - 70, 32), names.Count > 0 ? string.Join(" + ", names.ToArray()) : "없음", 12, names.Count > 0 ? Ui.Value : Ui.Dim, TextAnchor.MiddleRight, true);
             float by = ry + 4 + 32;
             float bw2 = (cw - 20 - 4) / 2;
             var bAdd = Ui.R(x + 20, by + 5, bw2, 22);

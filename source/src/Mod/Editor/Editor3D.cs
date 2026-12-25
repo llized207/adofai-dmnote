@@ -302,7 +302,7 @@ namespace DMNoteKeyViewer
             bool low = settings.ShowMinimap && TitleH + 41 + h / K > 314 + DY;
             order3 = Ui.R(low ? 138 : 12, TitleH + 41, 112, h / K);
             Ui.Box(order3, Ui.Popup, 8, Ui.PopupBorder, 1);
-            Ui.Text(new Rect(order3.x + 8 * K, order3.y + 5 * K, order3.width - 16 * K, 20 * K), Multi ? Loc.F("{0}개", sel.Count) : f.Name, 12, Ui.Value, TextAnchor.MiddleCenter, true);
+            Ui.TextFit(new Rect(order3.x + 8 * K, order3.y + 5 * K, order3.width - 16 * K, 20 * K), Multi ? Loc.F("{0}개", sel.Count) : f.Name, 12, Ui.Value, TextAnchor.MiddleCenter, true);
             Ui.Text(new Rect(order3.x, order3.y + 23 * K, order3.width, 18 * K), Place3D(f), 11, Ui.Dim, TextAnchor.MiddleCenter);
             for (int i = 0; i * 2 < ops.Length; i++)
             {

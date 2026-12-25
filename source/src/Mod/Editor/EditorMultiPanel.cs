@@ -209,7 +209,7 @@ namespace DMNoteKeyViewer
                 else { var m = J.Arr(o, "keys"); label = m != null && m.Count > 0 ? Loc.F("{0} 외 {1}", KeyLabels.Display(Convert.ToString(m[0]).ToUpperInvariant()), m.Count - 1) : "빈 키"; }
             }
             // 기울임 글꼴은 쓰지 않아요: 같은 글꼴에 스타일을 바꿔 가며 그리면 글자 그림이 매 프레임 다시 만들어져 한글이 사라져요
-            Ui.Text(Ui.R(right - tw - 90, y, 84, 32), label, 12, common == null ? Ui.Hex("#6c6c72") : Ui.Dim, TextAnchor.MiddleRight);
+            Ui.TextFit(Ui.R(right - tw - 90, y, 84, 32), label, 12, common == null ? Ui.Hex("#6c6c72") : Ui.Dim, TextAnchor.MiddleRight);
             if (Ui.Click(r)) { if (cap) CancelCapture(); else StartCapture(); }
         }
     }

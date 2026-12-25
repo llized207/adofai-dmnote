@@ -349,7 +349,7 @@ namespace DMNoteKeyViewer
             float w = Mathf.Min(240, Ui.TextWidth(t, 11, false) + 18) * K;
             var r = new Rect(view.x + 8 * K, view.y + 8 * K, w, 22 * K);
             Ui.Box(r, new Color(0.1f, 0.1f, 0.11f, 0.85f), 6, Ui.Hex("#38383b"), 1);
-            Ui.Text(r, t, 11, Ui.Value, TextAnchor.MiddleCenter);
+            Ui.TextFit(new Rect(r.x + 8 * K, r.y, r.width - 14 * K, r.height), t, 11, Ui.Value, TextAnchor.MiddleCenter);
         }
     }
 }

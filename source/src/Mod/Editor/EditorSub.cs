@@ -179,7 +179,7 @@ namespace DMNoteKeyViewer
                 var r = Ui.R(x + 14, ry, cw - 8, 30);
                 bool hov = Ui.Hover(r);
                 if (hov) Ui.Box(r, Ui.Hex("#2a2a2d"), 6);
-                Ui.Text(Ui.R(x + 22, ry, cw - 40, 30), KeyLabels.Display(list[i].ToUpperInvariant()), 12.5f, Ui.Value, TextAnchor.MiddleLeft, true);
+                Ui.TextFit(Ui.R(x + 22, ry, cw - 40, 30), KeyLabels.Display(list[i].ToUpperInvariant()), 12.5f, Ui.Value, TextAnchor.MiddleLeft, true);
                 if (hov)
                 {
                     var xr = Ui.R(x + 10 + cw - 28, ry + 7, 16, 16);

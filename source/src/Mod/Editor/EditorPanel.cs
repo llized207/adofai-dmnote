@@ -825,7 +825,7 @@ namespace DMNoteKeyViewer
             if (fontPage) { DrawFontPage(e, el); return; }
 
             // 머리: 이름 + 연필 / 레이어 + 패널 접기
-            string name = Multi ? "다중 선택" : SelName();
+            string name = Ui.Fit(Multi ? "다중 선택" : SelName(), 14, true, 142);
             float nw = Ui.TextWidth(name, 14, true);
             Ui.Text(Ui.R(675 + DX, 42, nw + 4, 22), name, 14, Ui.Value, TextAnchor.MiddleLeft, true);
             if (Multi) Ui.Text(Ui.R(681 + DX + nw, 42, 40, 22), "(" + sel.Count + ")", 13, Ui.Dim);
@@ -926,10 +926,10 @@ namespace DMNoteKeyViewer
                         string cur = row.GetS();
                         string shown = cur;
                         foreach (var o in row.Options) if (o.Value == cur) shown = o.Key;
-                        float tw = Mathf.Max(54, Ui.TextWidth(shown, 12, true) + 30);
+                        float tw = Mathf.Max(54, Mathf.Min(Ui.TextWidth(shown, 12, true) + 30, w - 30 - Ui.TextWidth(row.Label, 12.5f, false))); // 이름이 길어도 왼쪽 글자를 안 덮게
                         var r = Ui.R(right - tw, y + 5, tw, 22);
                         Ui.Box(r, Ui.Hover(r) ? Ui.PillHover : Ui.Pill, 6);
-                        Ui.Text(Ui.R(right - tw + 8, y + 5, tw - 24, 22), shown, 12, Ui.Value, TextAnchor.MiddleLeft, true);
+                        Ui.TextFit(Ui.R(right - tw + 8, y + 5, tw - 26, 22), shown, 12, Ui.Value, TextAnchor.MiddleLeft, true);
                         Ui.IconAt(Ui.R(right - 16, y + 12, 9, 9), "chevron", Ui.Dim);
                         if (Ui.Click(r))
                         {
@@ -1127,7 +1127,7 @@ namespace DMNoteKeyViewer
             if (editId == id) { DrawEditField(r); return; }
             bool usePh = string.IsNullOrEmpty(value) && !string.IsNullOrEmpty(placeholder);
             // 비어 있으면 키 기본 이름을 조금 옅게 보여줘요 (지금 화면에 나오는 글자)
-            Ui.Text(new Rect(r.x + 6 * K, r.y, r.width - 12 * K, r.height), usePh ? placeholder : value, 12, usePh ? Ui.Dim : Ui.Value, TextAnchor.MiddleCenter);
+            Ui.TextFit(new Rect(r.x + 6 * K, r.y, r.width - 12 * K, r.height), usePh ? placeholder : value, 12, usePh ? Ui.Dim : Ui.Value, TextAnchor.MiddleCenter);
             if (Ui.Click(r))
             {
                 CommitEditIfAny();

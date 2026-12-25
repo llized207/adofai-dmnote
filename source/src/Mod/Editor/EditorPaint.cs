@@ -403,7 +403,7 @@ namespace DMNoteKeyViewer
             var r = Ui.R(x, y, w, h);
             bool hov = on && !Ui.Blocked && Ui.Hover(r);
             Ui.Box(r, accent ? (hov ? Ui.Hex("#9a70f8") : Ui.Accent) : hov ? Ui.PillHover : Ui.Pill, 6);
-            Ui.Text(r, text, 12, !on ? new Color(1, 1, 1, 0.25f) : accent ? Color.white : Ui.Value, TextAnchor.MiddleCenter, accent);
+            Ui.TextShrink(Ui.R(x + 2, y, w - 4, h), text, 12, 9.5f, !on ? new Color(1, 1, 1, 0.25f) : accent ? Color.white : Ui.Value, TextAnchor.MiddleCenter, accent);
             return on && Ui.Click(r);
         }
 
@@ -664,7 +664,7 @@ namespace DMNoteKeyViewer
                 var eye = Ui.R(x + 2, y + 2, 26, RowH - 6);
                 Ui.IconAt(Ui.R(x + 7, y + 6.5f, 15, 15), "eye", L.Visible ? Ui.Icon : Ui.Hex("#5a5a5e"));
                 if (!L.Visible) Ui.Fill(Ui.R(x + 6, y + 13.5f, 17, 1.4f), Ui.Hex("#9a9aa0"));
-                Ui.Text(Ui.R(x + 32, y, w - 68, RowH - 2), L.Shape != null && L.Shape.IsText ? TextTitle(L) : L.Name, 12, L.Visible ? Ui.Value : Ui.Dim, TextAnchor.MiddleLeft, on);
+                Ui.TextFit(Ui.R(x + 32, y, w - (L.Opacity < 1 ? 72 : 38), RowH - 2), L.Shape != null && L.Shape.IsText ? TextTitle(L) : L.Name, 12, L.Visible ? Ui.Value : Ui.Dim, TextAnchor.MiddleLeft, on);
                 if (L.Opacity < 1) Ui.Text(Ui.R(x + w - 40, y, 34, RowH - 2), Mathf.RoundToInt(L.Opacity * 100) + "%", 10, Ui.Dim, TextAnchor.MiddleRight);
                 if (!Ui.Blocked && pDrag == 0 && !paint.Busy && e.type == EventType.MouseDown && e.button == 1 && r.Contains(e.mousePosition))
                 {

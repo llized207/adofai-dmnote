@@ -272,6 +272,46 @@ namespace DMNoteKeyViewer
             GUI.Label(r, text, st);
         }
 
+        struct FitKey : IEquatable<FitKey>
+        {
+            public string Text; public int Px, Width; public bool Bold;
+            public bool Equals(FitKey o) { return Px == o.Px && Width == o.Width && Bold == o.Bold && Text == o.Text; }
+            public override bool Equals(object o) { return o is FitKey && Equals((FitKey)o); }
+            public override int GetHashCode() { unchecked { return Text.GetHashCode() * 31 + Px * 7919 + Width * 17 + (Bold ? 1 : 0); } }
+        }
+        static readonly Dictionary<FitKey, string> fits = new Dictionary<FitKey, string>(); static int fitLang = -1;
+
+        /// <summary>너비(설계 px)에 들어가게 줄인 글자. 길면 끝을 …로 바꿔요.</summary>
+        public static string Fit(string text, float size, bool bold, float width)
+        {
+            if (string.IsNullOrEmpty(text)) return text;
+            text = Loc.T(text);
+            var st = TextStyle(size, bold && IsLatin(text), TextAnchor.MiddleLeft);
+            if (fitLang != Loc.Lang || fits.Count > 600) { fits.Clear(); fitLang = Loc.Lang; }
+            var key = new FitKey { Text = text, Px = st.fontSize, Width = Mathf.RoundToInt(width * K), Bold = bold };
+            string r;
+            if (fits.TryGetValue(key, out r)) return r;
+            r = TextCut.Fit(text, width * K + 0.5f, x => st.CalcSize(new GUIContent(x)).x);
+            fits[key] = r;
+            return r;
+        }
+
+        /// <summary>단추 글자: 넘치면 먼저 글자를 조금 작게 (min까지), 그래도 길면 …로.</summary>
+        public static void TextShrink(Rect r, string text, float size, float min, Color color, TextAnchor align = TextAnchor.MiddleCenter, bool bold = false)
+        {
+            if (Event.current.type != EventType.Repaint || string.IsNullOrEmpty(text)) return;
+            float w = TextWidth(text, size, bold), room = r.width / K;
+            if (w > room && w > 0) size = Mathf.Max(min, size * room / w);
+            TextFit(r, text, size, color, align, bold);
+        }
+
+        /// <summary>칸보다 길면 …로 줄여서 써요 (이름처럼 얼마나 길지 모르는 글자).</summary>
+        public static void TextFit(Rect r, string text, float size, Color color, TextAnchor align = TextAnchor.MiddleLeft, bool bold = false)
+        {
+            if (Event.current.type != EventType.Repaint || string.IsNullOrEmpty(text)) return;
+            Text(r, Fit(text, size, bold, r.width / K), size, color, align, bold);
+        }
+
         static GUIStyle fontText;
 
         /// <summary>글꼴을 지정해서 쓰기 (null이면 기본 글꼴).</summary>

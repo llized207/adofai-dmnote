@@ -209,7 +209,7 @@ namespace DMNoteKeyViewer
             // 폰트
             var fr = Ui.R(x, y, w, 26);
             Ui.Box(fr, !Ui.Blocked && Ui.Hover(fr) ? Ui.PillHover : Ui.Pill, 6);
-            Ui.Text(Ui.R(x + 9, y, w - 34, 26), string.IsNullOrEmpty(s.Font) ? "Pretendard Variable" : s.Font, 12, Ui.Value);
+            Ui.TextFit(Ui.R(x + 9, y, w - 34, 26), string.IsNullOrEmpty(s.Font) ? "Pretendard Variable" : s.Font, 12, Ui.Value);
             Ui.IconAt(Ui.R(x + w - 19, y + 8, 10, 10), "chevron", Ui.Dim);
             if (Ui.Click(fr)) { paintFonts = true; fontRow = 0; paintFontQ = ""; return; }
             y += 34;

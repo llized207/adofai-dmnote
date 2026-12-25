@@ -52,7 +52,7 @@ namespace DMNoteKeyViewer
                 }
 
                 Ui.Text(new Rect(card.x + 60 * K, card.y + 22 * K, cw - 76 * K, 20 * K), ov.LoadingTab ? "키뷰어 바꾸는 중…" : "프리셋 불러오는 중…", 14, Ui.Value, TextAnchor.MiddleLeft, true);
-                Ui.Text(new Rect(card.x + 60 * K, card.y + 43 * K, cw - 76 * K, 18 * K), ov.LoadingName ?? "", 12, Ui.Dim);
+                Ui.TextFit(new Rect(card.x + 60 * K, card.y + 43 * K, cw - 76 * K, 18 * K), ov.LoadingName ?? "", 12, Ui.Dim);
 
                 // 진행 막대
                 var bar = new Rect(card.x + 20 * K, card.y + 74 * K, cw - 40 * K, 4 * K);

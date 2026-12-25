@@ -97,7 +97,7 @@ namespace DMNoteKeyViewer
                 if (on) Ui.Box(r, Ui.Hex("#343437"), 6);
                 else if (act && Ui.Hover(r)) Ui.Box(r, Ui.Hex("#2e2e31"), 6);
                 if (editId == eid) { Ui.Box(r, Ui.PillHover, 6, Ui.Accent, 1); DrawEditField(r); }
-                else Ui.Text(Ui.R(x0 + 14, y, TabsW - 28, TabRowH - 2), list[i].Key, 12.5f, on ? Ui.Value : Ui.Label, TextAnchor.MiddleLeft, on);
+                else Ui.TextFit(Ui.R(x0 + 14, y, TabsW - 28, TabRowH - 2), list[i].Key, 12.5f, on ? Ui.Value : Ui.Label, TextAnchor.MiddleLeft, on);
                 if (act && inView && editId != eid && e.type == EventType.MouseDown && r.Contains(e.mousePosition))
                 {
                     if (e.button == 0) picked = list[i].Value;

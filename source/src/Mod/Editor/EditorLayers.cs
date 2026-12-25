@@ -260,7 +260,7 @@ namespace DMNoteKeyViewer
                     LockIcon(y, L.Locked, hovG || allSel);
                     var lockG = Ui.R(838 + DX, y + 4, 20, 20);
                     if (editId == "grp:" + L.GroupId) TextField(editId, nameR, L.Name, null);
-                    else Ui.Text(nameR, L.Name, 12, L.Hidden ? Ui.Dim : Ui.Value, TextAnchor.MiddleLeft, true);
+                    else Ui.TextFit(nameR, L.Name, 12, L.Hidden ? Ui.Dim : Ui.Value, TextAnchor.MiddleLeft, true);
                     var eyeG = Ui.R(858 + DX, y + 4, 22, 20);
                     if (L.Hidden || hovG || allSel)
                     {
@@ -308,7 +308,7 @@ namespace DMNoteKeyViewer
                     var col = L.Hidden ? Ui.Hex("#5a5a5e") : Ui.Icon;
                     float ind = L.Indent ? 14 : 0;
                     Ui.IconAt(Ui.R(686 + DX + ind, y + 7.5f, 13, 13), icon, col);
-                    Ui.Text(Ui.R(708 + DX + ind, y, 128 - ind, rowH - 2), L.Name, 12, L.Hidden ? Ui.Dim : Ui.Value, TextAnchor.MiddleLeft, on);
+                    Ui.TextFit(Ui.R(708 + DX + ind, y, 128 - ind, rowH - 2), L.Name, 12, L.Hidden ? Ui.Dim : Ui.Value, TextAnchor.MiddleLeft, on);
                     // 눈: 숨긴 것은 늘, 나머지는 마우스를 올렸을 때
                     LockIcon(y, L.Locked, hov || on);
                     var lockR = Ui.R(838 + DX, y + 4, 20, 20);
