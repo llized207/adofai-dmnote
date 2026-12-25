@@ -212,7 +212,9 @@ namespace DMNoteKeyViewer.Core
             if (v is bool) { b.Write((bool)v ? "true" : "false"); return; }
             if (v is double || v is float || v is int || v is long)
             {
-                b.Write(Convert.ToDouble(v).ToString("R", CultureInfo.InvariantCulture));
+                double n = v is double ? (double)v : Convert.ToDouble(v); int whole = n > -1e9 && n < 1e9 ? (int)n : 0;
+                if (whole == n && whole != 0) b.Write(whole.ToString(CultureInfo.InvariantCulture)); // 대부분 정수라 빠른 길로
+                else b.Write(n.ToString("R", CultureInfo.InvariantCulture));
                 return;
             }
             var dict = v as IDictionary<string, object>;

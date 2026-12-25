@@ -665,23 +665,19 @@ namespace DMNoteKeyViewer
         static HashSet<string> UsedImageIds(Preset preset, string tab)
         {
             var ids = new HashSet<string>();
-            var sb = new System.Text.StringBuilder();
             foreach (var m in new[] { "keyPositions", "statPositions", "spritePositions", "camPositions", "graphPositions", "knobPositions" })
-            {
-                var arr = J.Arr(J.Obj(preset.Root, m), tab);
-                if (arr != null) sb.Append(Json.Write(arr));
-            }
-            string s = sb.ToString();
-            int i = 0;
-            while ((i = s.IndexOf(Preset.ImagePrefix, i, StringComparison.Ordinal)) >= 0)
-            {
-                i += Preset.ImagePrefix.Length;
-                int e = s.IndexOf('"', i);
-                if (e < 0) break;
-                ids.Add(s.Substring(i, e - i));
-                i = e;
-            }
+                AddImageIds(J.Arr(J.Obj(preset.Root, m), tab), ids);
             return ids;
+        }
+
+        static void AddImageIds(object v, HashSet<string> ids)
+        {
+            var s = v as string;
+            if (s != null) { if (s.StartsWith(Preset.ImagePrefix, StringComparison.Ordinal)) ids.Add(s.Substring(Preset.ImagePrefix.Length)); return; }
+            var d = v as Dictionary<string, object>;
+            if (d != null) { foreach (var e in d.Values) AddImageIds(e, ids); return; }
+            var l = v as List<object>;
+            if (l != null) for (int i = 0; i < l.Count; i++) AddImageIds(l[i], ids);
         }
 
         System.Collections.IEnumerator JpgThenBake(List<EmbeddedResource> list, UnityGfx gfx, int gen, Preset preset, bool notes, bool bg)

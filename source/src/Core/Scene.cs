@@ -886,7 +886,7 @@ namespace DMNoteKeyViewer.Core
                         {
                             var cv0 = src.Resample(w0, h0);
                             if (adj.Bakes) adj.Apply(cv0, radTex);
-                            if (around) cv0 = adj.Surround(cv0, kx, ky);
+                            if (around) { var cv1 = adj.Surround(cv0, kx, ky); if (!ReferenceEquals(cv1, cv0)) cv0.Release(); cv0 = cv1; }
                             cv0.Fine = !moves; // 여러 장짜리는 단계별 그림까지 만들면 오래 걸려요
                             return cv0;
                         };

@@ -121,6 +121,7 @@ namespace DMNoteKeyViewer.Core
                     }
                 }
             }
+            if (layer != null) layer.Release();
             return new Baked { Canvas = cv, Scale = scale, PadX = pad, PadY = pad };
         }
 
@@ -199,6 +200,7 @@ namespace DMNoteKeyViewer.Core
                     cv.Over(px, py, c, place.EdgeCoverage(x, y, scale));
                 }
             }
+            if (layer != null) layer.Release();
             return new Baked { Canvas = cv, Scale = scale, PadX = pad, PadY = pad };
         }
     }

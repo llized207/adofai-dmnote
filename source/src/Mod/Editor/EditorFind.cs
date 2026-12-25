@@ -135,7 +135,19 @@ namespace DMNoteKeyViewer
         };
 
         /// <summary>0 이름의 처음, 1 낱말의 처음, 2 이름 중간, 3 관련된 말, -1 안 맞음.</summary>
-        static int FindRank(Row row, string[] words, bool wide)
+        int FindRank(Row row, string[] words, bool wide)
+        {
+            // 줄 이름이 같으면 결과도 같아요 → 검색어가 바뀔 때만 다시 (매 프레임 글자를 비교하지 않게)
+            if (rankFor != findQuery || rankWide != wide || rankLoc != Loc.Version) { ranks.Clear(); rankFor = findQuery; rankWide = wide; rankLoc = Loc.Version; }
+            int r; string key = row.Label ?? "";
+            if (row.Options != null) key += "|" + row.Options.Count;
+            if (!ranks.TryGetValue(key, out r)) ranks[key] = r = RankOf(row, words, wide);
+            return r;
+        }
+
+        readonly Dictionary<string, int> ranks = new Dictionary<string, int>(); string rankFor; bool rankWide; int rankLoc;
+
+        static int RankOf(Row row, string[] words, bool wide)
         {
             var l = new List<string> { row.Label, Loc.T(row.Label) };
             int a = Finder.Rank(words, l[0]), b = Finder.Rank(words, l[1]);

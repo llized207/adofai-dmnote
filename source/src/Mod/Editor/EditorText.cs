@@ -136,7 +136,7 @@ namespace DMNoteKeyViewer
         readonly HashSet<Dictionary<string, object>> textDirty = new HashSet<Dictionary<string, object>>(), textWait = new HashSet<Dictionary<string, object>>();
         float textNext; int textFontVer;
         // 되돌리기에 아직 안 들어간 그림은 새로 구울 때 버려요 (끄는 동안 프리셋에 쌓이지 않게)
-        readonly Dictionary<Dictionary<string, object>, KeyValuePair<string, string>> textFresh = new Dictionary<Dictionary<string, object>, KeyValuePair<string, string>>();
+        readonly Dictionary<Dictionary<string, object>, KeyValuePair<string, UndoState>> textFresh = new Dictionary<Dictionary<string, object>, KeyValuePair<string, UndoState>>();
 
         /// <summary>텍스트 모양을 설정에 쓰기 (구운 그림 정보는 그대로).</summary>
         static void PutShape(Dictionary<string, object> ts, PaintShape s)
@@ -229,7 +229,7 @@ namespace DMNoteKeyViewer
             // 글자가 시작하는 자리는 그대로 두고 상자만 맞춰요
             el["dx"] = Round(J.Num(el, "dx", 0) + (J.Num(ts, "imgX", 0) / k - l0) * sx); el["dy"] = Round(J.Num(el, "dy", 0) + (J.Num(ts, "imgY", 0) / k - t0) * sy);
             el["width"] = Math.Round(w / k * sx, 3); el["height"] = Math.Round(h / k * sy, 3);
-            KeyValuePair<string, string> fr;
+            KeyValuePair<string, UndoState> fr;
             if (textFresh.TryGetValue(el, out fr) && fr.Key == was && ReferenceEquals(fr.Value, undoBase)) DropImage(was);
             TrackText(el, rf);
             return true;
@@ -238,7 +238,7 @@ namespace DMNoteKeyViewer
         void TrackText(Dictionary<string, object> el, string rf)
         {
             if (textFresh.Count > 200) textFresh.Clear();
-            textFresh[el] = new KeyValuePair<string, string>(rf, undoBase);
+            textFresh[el] = new KeyValuePair<string, UndoState>(rf, undoBase);
         }
 
         static bool Uses(object v, string rf)

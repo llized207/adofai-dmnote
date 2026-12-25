@@ -257,12 +257,14 @@ namespace DMNoteKeyViewer.Core
             {
                 if (fits == null) fits = new List<Img>();
                 foreach (var q in fits) if (q.W == tw && q.H == th) return q;
-                var r = new Img { W = tw, H = th, Rgba = Resample(tw, th).ToRgba32(false), sharp = true };
+                var r = new Img { W = tw, H = th, Rgba = Bytes(Resample(tw, th)), sharp = true };
                 if (fits.Count >= 4) fits.RemoveAt(0);
                 fits.Add(r);
                 return r;
             }
         }
+
+        static byte[] Bytes(Canvas c) { var b = c.ToRgba32(false); c.Release(); return b; }
 
         public void Unfit() { lock (this) { fits = null; boxed = null; } }
 
@@ -347,14 +349,14 @@ namespace DMNoteKeyViewer.Core
             return k;
         }
 
-        /// <summary>텍스처로 바꾼 뒤: 크기만 남기고 픽셀은 놓아줘요.</summary>
-        public void Release() { Px = null; }
+        /// <summary>다 쓴 뒤: 크기만 남기고 픽셀 배열은 다른 굽기가 다시 써요.</summary>
+        public void Release() { var p = Px; Px = null; Pool.Return(p); }
 
         public Canvas(int w, int h)
         {
             W = Math.Max(1, w);
             H = Math.Max(1, h);
-            Px = new float[W * H * 4];
+            Px = Pool.Rent(W * H * 4); // (길이는 더 클 수 있어요)
         }
 
         public void Over(int x, int y, PRGBA c, float cov)

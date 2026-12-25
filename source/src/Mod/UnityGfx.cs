@@ -46,7 +46,8 @@ namespace DMNoteKeyViewer
             if (c.Fine && !c.Mips && Math.Max(c.W, c.H) >= 32)
             {
                 var l = new List<byte[]>(); var q = c; int w = c.W, hh = c.H;
-                while (l.Count < 5 && Math.Max(w, hh) >= 16) { w = Math.Max(1, w / 2); hh = Math.Max(1, hh / 2); q = q.Half(w, hh); l.Add(q.ToRgba32(true)); }
+                while (l.Count < 5 && Math.Max(w, hh) >= 16) { w = Math.Max(1, w / 2); hh = Math.Max(1, hh / 2); var q1 = q.Half(w, hh); if (!ReferenceEquals(q, c)) q.Release(); q = q1; l.Add(q.ToRgba32(true)); }
+                if (!ReferenceEquals(q, c)) q.Release();
                 h.Small = l.ToArray();
             }
             lock (pendGate) pending.Add(h);
@@ -59,7 +60,7 @@ namespace DMNoteKeyViewer
             if (h == null) return;
             if (h.Tex != null) UnityEngine.Object.Destroy(h.Tex);
             h.Tex = null;
-            h.Bytes = null;
+            h.Bytes = null; h.Small = null;
         }
 
         public Img Decode(byte[] data, string ext)
@@ -92,6 +93,7 @@ namespace DMNoteKeyViewer
         /// <summary>편집 중이 아니면: 텍스처를 다 만든 뒤 풀어 둔 원본은 놓아줘요 (GIF·움직이는 WebP는 특히 커요).</summary>
         public void DropDecoded()
         {
+            Pool.Clear();
             lock (gate)
             {
                 var drop = new List<byte[]>();

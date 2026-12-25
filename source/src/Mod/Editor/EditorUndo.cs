@@ -12,28 +12,21 @@ namespace DMNoteKeyViewer
 {
     /// <summary>
     /// 되돌리기 (Ctrl+Z) / 다시 실행 (Ctrl+Y, Ctrl+Shift+Z).
-    /// 프리셋 JSON을 통째로 저장해요. 다만 들어 있는 이미지·폰트·소리(embedded*)는 크기가 커서 빼고 그대로 둬요.
+    /// 프리셋 상태를 조각으로 나눠 저장해요 (UndoState). 들어 있는 이미지·폰트·소리(embedded*)는 크기가 커서 빼고 그대로 둬요.
     /// 색을 끌 때처럼 잇달아 바뀌는 것은 0.35초 단위로 한 번으로 묶어요.
     /// </summary>
     public sealed partial class EditorWindow
     {
-        readonly List<string> undoStack = new List<string>();
-        readonly List<string> redoStack = new List<string>();
-        string undoBase;              // 지금 상태 (마지막으로 묶은 뒤)
+        readonly List<UndoState> undoStack = new List<UndoState>();
+        readonly List<UndoState> redoStack = new List<UndoState>();
+        UndoState undoBase;              // 지금 상태 (마지막으로 묶은 뒤)
         object undoRoot;              // 이 스택이 속한 프리셋 객체
         bool undoPending;
+        UndoState.Maker undoMaker;
         double undoAt;
         const int UndoMax = 80;
 
-        static bool Heavy(string key) { return key.StartsWith("embedded", StringComparison.Ordinal); }
-
-        string Snapshot()
-        {
-            var root = ov.CurrentPreset.Root;
-            var light = new Dictionary<string, object>();
-            foreach (var kv in root) if (!Heavy(kv.Key)) light[kv.Key] = kv.Value;
-            return Json.Write(light);
-        }
+        UndoState Snapshot() { return UndoState.Take(ov.CurrentPreset.Root, undoBase); }
 
         /// <summary>매 프레임: 프리셋이 바뀌었으면 처음부터, 묶을 시간이 지났으면 묶기.</summary>
         void UndoTick()
@@ -44,16 +37,21 @@ namespace DMNoteKeyViewer
             {
                 undoRoot = p.Root;
                 undoStack.Clear(); redoStack.Clear();
-                undoBase = Snapshot();
-                undoPending = false;
+                undoBase = null; undoBase = Snapshot();
+                undoPending = false; undoMaker = null;
                 return;
             }
-            if (undoPending && InputHook.Now - undoAt > 0.35 && drag == DragMode.None && cpDrag == 0 && slId == null) CommitUndo();
+            if (undoPending && InputHook.Now - undoAt > 0.35 && drag == DragMode.None && cpDrag == 0 && slId == null && Event.current.type == EventType.Repaint)
+            {
+                // 프레임마다 조금씩 담아요
+                if (undoMaker == null) undoMaker = new UndoState.Maker(p.Root, undoBase);
+                if (undoMaker.Step(1)) CommitUndo();
+            }
         }
 
         void MarkUndo()
         {
-            undoPending = true;
+            undoPending = true; undoMaker = null;
             undoAt = InputHook.Now;
         }
 
@@ -61,8 +59,8 @@ namespace DMNoteKeyViewer
         {
             undoPending = false;
             if (undoBase == null) { undoBase = Snapshot(); return; }
-            string now = Snapshot();
-            if (now == undoBase) return;
+            var now = undoMaker != null && undoMaker.Done != null ? undoMaker.Done : Snapshot(); undoMaker = null;
+            if (ReferenceEquals(now, undoBase)) return;
             undoStack.Add(undoBase);
             if (undoStack.Count > UndoMax) undoStack.RemoveAt(0);
             redoStack.Clear();
@@ -76,7 +74,7 @@ namespace DMNoteKeyViewer
             var from = redo ? redoStack : undoStack;
             var to = redo ? undoStack : redoStack;
             if (from.Count == 0) { Toast(redo ? "다시 실행할 것이 없어요" : "되돌릴 것이 없어요"); return; }
-            string snap = from[from.Count - 1];
+            var snap = from[from.Count - 1];
             from.RemoveAt(from.Count - 1);
             to.Add(undoBase);
             undoBase = snap;
@@ -84,16 +82,11 @@ namespace DMNoteKeyViewer
             Toast(redo ? "다시 실행했어요" : "되돌렸어요");
         }
 
-        void Restore(string snap)
+        void Restore(UndoState snap)
         {
-            var data = Json.Parse(snap) as Dictionary<string, object>;
-            if (data == null) return;
             var p = ov.CurrentPreset;
             var root = p.Root;
-            var drop = new List<string>();
-            foreach (var k in root.Keys) if (!Heavy(k) && !data.ContainsKey(k)) drop.Add(k);
-            foreach (var k in drop) root.Remove(k);
-            foreach (var kv in data) root[kv.Key] = kv.Value;
+            snap.Restore(root);
             p.Notes = NoteSettings.Parse(J.Obj(root, "noteSettings"));
             SlideStop();
             CancelCapture();
