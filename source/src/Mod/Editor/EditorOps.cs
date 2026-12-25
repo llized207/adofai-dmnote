@@ -55,7 +55,7 @@ namespace DMNoteKeyViewer
                     if (el.Kind == 2) opts.Add(HostIndex(El()) >= 0 ? new KeyValuePair<string, string>("키에서 떼기", "detach") : new KeyValuePair<string, string>("키에 붙이기", "attach"));
                     if (el.Kind == 2 && TextStyle(El()) != null) opts.Add(new KeyValuePair<string, string>("글자 분리", "textpick"));
                     opts.Add(new KeyValuePair<string, string>("복제", "dup"));
-                    opts.Add(new KeyValuePair<string, string>(el.Kind == 1 ? "칸 삭제" : el.Kind == 3 ? (CamRef.IsVideo(El()) ? "영상 삭제" : "캠 삭제") : el.Kind == 4 ? "그래프 삭제" : el.Kind == 5 ? "노브 삭제" : el.Kind == 6 ? "커서 트래커 삭제" : TextStyle(El()) != null ? "삭제" : "스프라이트 삭제", "del"));
+                    opts.Add(new KeyValuePair<string, string>(el.Kind == 1 ? "칸 삭제" : el.Kind == 3 ? (CamRef.IsVideo(El()) ? "영상 삭제" : CamRef.IsScreen(El()) ? "모니터 화면 삭제" : "캠 삭제") : el.Kind == 4 ? "그래프 삭제" : el.Kind == 5 ? "노브 삭제" : el.Kind == 6 ? "커서 트래커 삭제" : TextStyle(El()) != null ? "삭제" : "스프라이트 삭제", "del"));
                 }
             }
             else
@@ -68,11 +68,15 @@ namespace DMNoteKeyViewer
                 opts.Add(new KeyValuePair<string, string>("텍스트 추가", "addtext"));
                 opts.Add(new KeyValuePair<string, string>("캠 추가", "addcam"));
                 opts.Add(new KeyValuePair<string, string>("영상 추가 (파일 고르기)", "addvideo"));
+                opts.Add(new KeyValuePair<string, string>("모니터 화면 추가", "addmonitor"));
                 opts.Add(new KeyValuePair<string, string>("그림 그리기", "adddraw"));
             }
             float h = (opts.Count * 28 + 8) * K;
-            var r = new Rect(m.x + 2, m.y + 2, 150 * K, h);
-            if (r.yMax > wy + BarY * K) r.y = m.y - h - 2;
+            float w = 150 * K;
+            foreach (var o in opts) w = Mathf.Max(w, (Ui.TextWidth(o.Key, 12, false) + 24) * K);
+            var r = new Rect(m.x + 2, m.y + 2, w, h);
+            if (r.yMax > wy + BarY * K) r.y = Mathf.Max(m.y - h - 2, Mathf.Min(wy + BarY * K - h, wy + 4 * K)); // 메뉴가 길어도 창 위로 안 나가게
+            if (r.xMax > Screen.width) r.x = Mathf.Max(0, m.x - w - 2);
             OpenDropdown(r, opts, v => ContextAction(v, rx, ry));
         }
 
@@ -99,6 +103,7 @@ namespace DMNoteKeyViewer
                 case "addstat": AddStat(rx, ry); break;
                 case "addcam": AddCam(rx, ry); break;
                 case "addvideo": AddVideo(rx, ry); break;
+                case "addmonitor": AddMonitor(rx, ry); break;
                 case "tokey": SpriteToKey(El()); break;
                 case "attach": AttachPicked(); break;
                 case "level": MergeLevels(); break;

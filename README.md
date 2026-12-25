@@ -51,7 +51,7 @@ Ctrl+F10 → [프리셋] → [편집 열기]로 DM Note의 편집 화면을 참�
 - 입력: 게임 창 포커스와 상관없이 읽어요 (넘패드·한/영·한자·마우스 버튼 포함)
 
 ### 이것도 돼요
-키 소리, 움직이는 GIF·WebP 이미지(손실·무손실 모두), 글자 그라데이션(회전한 키 포함), 프리셋 글꼴, 영상, 웹캠(캠) 요소
+키 소리, 움직이는 GIF·WebP 이미지(손실·무손실 모두), 글자 그라데이션(회전한 키 포함), 프리셋 글꼴, 영상, 웹캠(캠), 모니터 화면(고른 모니터를 실시간으로. 이 컴퓨터에서 직접 고른 모니터만 보여요) 요소
 
 ### 소스 코드
 전체 소스는 [`source/`](source/) 폴더에 있어요. 빌드 방법은 [`source/BUILD.md`](source/BUILD.md)를 보세요.
@@ -120,7 +120,7 @@ You can also open it with Ctrl+F10 → [Preset] → [Open editor]. It runs insid
 - Input: read whether or not the game window has focus (including the numpad, Korean/English and Hanja keys, and mouse buttons)
 
 ### Also included
-Key sounds, animated GIF and WebP images (lossy and lossless), gradient text (also on rotated keys), preset fonts, videos and webcam elements
+Key sounds, animated GIF and WebP images (lossy and lossless), gradient text (also on rotated keys), preset fonts, and video, webcam and monitor view elements (a live view of the monitor you pick; only monitors picked on your own PC are shown)
 
 ### Source code
 The full source is in the [`source/`](source/) folder. See [`source/BUILD.md`](source/BUILD.md) for how to build it.

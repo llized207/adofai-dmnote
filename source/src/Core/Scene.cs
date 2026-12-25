@@ -25,10 +25,26 @@ namespace DMNoteKeyViewer.Core
         public float Start, End;               // 재생 구간 (초). End 0 = 끝까지
         public float Brightness = 1, Contrast = 1;
 
+        /// <summary>모니터 화면 요소 (media = "screen"). Monitor·MonitorId: 어느 모니터인지, Owner: 고른 컴퓨터 표시 (다른 컴퓨터에선 안 보여요).</summary>
+        public bool Screen, Cursor;
+        public string Monitor, MonitorId, Owner;
+        public int Fps;
+
         public static bool IsVideo(object raw) { return J.Str(raw, "media") == "video"; }
+        public static bool IsScreen(object raw) { return J.Str(raw, "media") == "screen"; }
 
         public static CamRef From(object raw)
         {
+            if (IsScreen(raw))
+            {
+                var r = new CamRef
+                {
+                    Device = "", Screen = true, Monitor = J.Str(raw, "monitor", "") ?? "", MonitorId = J.Str(raw, "monitorId", "") ?? "", Owner = J.Str(raw, "monitorPc", "") ?? "",
+                    Cursor = J.Bool(raw, "monitorCursor", true), Fps = (int)Math.Max(1, Math.Min(60, J.Num(raw, "monitorFps", 30))),
+                };
+                r.key = r.Monitor + "|" + r.MonitorId + (r.Cursor ? "|1" : "|0"); // 같은 모니터는 한 번만 가져와서 같이 써요
+                return r;
+            }
             if (!IsVideo(raw)) return new CamRef { Device = J.Str(raw, "device", "") ?? "" };
             return new CamRef
             {
@@ -875,11 +891,11 @@ namespace DMNoteKeyViewer.Core
                     if (cv.CropT + cv.CropB > 0.95f) cv.CropB = 0.95f - cv.CropT;
                     if (cv.W <= 0 || cv.H <= 0) continue;
                     cv.Ref = CamRef.From(raw);
-                    if (cv.Ref.Video)
+                    if (cv.Ref.Video || cv.Ref.Screen)
                     {
                         cv.Ref.BoxW = cv.W * Scale; cv.Ref.BoxH = cv.H * Scale;
                         cv.Ref.CropW = 1 - cv.CropL - cv.CropR; cv.Ref.CropH = 1 - cv.CropT - cv.CropB;
-                        Videos.Add(cv.Ref);
+                        if (cv.Ref.Video) Videos.Add(cv.Ref);
                     }
                     else if (!CamDevices.Contains(cv.Ref.Device)) CamDevices.Add(cv.Ref.Device);
                     cams.Add(cv);

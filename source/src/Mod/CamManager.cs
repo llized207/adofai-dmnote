@@ -103,9 +103,10 @@ namespace DMNoteKeyViewer
         }
 
         /// <summary>그리는 쪽: CamRef → 텍스처 (없으면 null). 편집 창도 실시간.</summary>
-        public static Texture Get(CamRef r, bool editor)
+        public static Texture Get(CamRef r, bool editor, float zoom = 1)
         {
             if (r == null) return null;
+            if (r.Screen) return Monitor(r, zoom);
             if (r.Video) return Video(r);
             string dev = Resolve(r.Device);
             if (dev == null) return null;
@@ -157,6 +158,7 @@ namespace DMNoteKeyViewer
         /// <summary>편집 창 자리 표시용: 이 캠의 상태 글.</summary>
         public static string Status(CamRef r)
         {
+            if (r != null && r.Screen) return MonitorManager.Status(r);
             if (r != null && r.Video) return VideoManager.Status(r);
             if (DeviceNames().Length == 0) return "연결된 캠이 없어요";
             string dev = Resolve(r != null ? r.Device : null);
@@ -189,7 +191,31 @@ namespace DMNoteKeyViewer
             }
         }
 
-        public static void StopAll() { Keep(null); KeepVideos(null); }
+        public static void StopAll() { Keep(null); KeepVideos(null); StopMonitors(); }
+
+        // ── 모니터 화면 (MonitorManager) ── 여기서 오류가 나도 키뷰어는 계속 그려지게 감싸요
+        static bool monUsed, monErr;
+
+        static Texture Monitor(CamRef r, float zoom)
+        {
+            monUsed = true;
+            try { return MonitorManager.Get(r, zoom); }
+            catch (Exception e) { MonFail(e); return null; }
+        }
+
+        static void MonFail(Exception e) { if (!monErr) { monErr = true; Main.Log("모니터 화면 오류: " + e); } }
+
+        public static void TickMonitors()
+        {
+            if (!monUsed) return;
+            try { MonitorManager.Tick(); } catch (Exception e) { MonFail(e); }
+        }
+
+        static void StopMonitors()
+        {
+            if (!monUsed) return;
+            try { MonitorManager.StopAll(); } catch (Exception e) { MonFail(e); }
+        }
 
         // ── 영상 파일 (VideoManager) ── 영상 쪽에서 오류가 나도 키뷰어는 계속 그려지게 감싸요
         static bool videoUsed, videoErr;

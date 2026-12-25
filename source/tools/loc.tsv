@@ -200,7 +200,6 @@ KPS 칸 추가	Add KPS cell	添加 KPS 格子	KPSセルを追加
 스프라이트 추가 (이미지 고르기)	Add sprite (choose image)	添加精灵图（选择图片）	スプライトを追加（画像を選択）
 캠 추가	Add cam	添加摄像头	カメラを追加
 캠을 추가했어요 (연결된 캠이 없어요)	Cam added (no cam connected)	已添加摄像头（未连接摄像头）	カメラを追加しました（接続されたカメラがありません）
-캠을 추가했어요. 편집 중엔 한 장면만 보여요	Cam added. While editing, only a low-rate preview is shown	已添加摄像头。编辑时只显示低帧率预览	カメラを追加しました。編集中は低フレームレートのプレビューのみ表示されます
 스프라이트를 추가했어요	Sprite added	已添加精灵图	スプライトを追加しました
 분배는 3개 이상 골라야 해요	Select at least 3 to distribute	分布需要选择至少 3 个	分配には3個以上選択してください
 정렬	Align	对齐	整列
@@ -833,3 +832,25 @@ Ctrl+클릭: 모서리 고르기	Ctrl+click: pick corners	Ctrl+点击：选择�
 키뷰어마다 따로 맞추기	Align per key viewer	按键盘分别对齐	キービューアごとに揃える
 복사한 키는 {0}개, 고른 키는 {1}개예요. 개수를 맞춰서 골라 주세요	{0} keys copied, {1} selected. Select the same number	已复制 {0} 个按键，选中 {1} 个，请选择相同数量	コピーしたキーは{0}個、選んだキーは{1}個です。同じ数を選んでください
 키 {0}개에 매핑을 붙여넣었어요	Pasted the mapping to {0} keys	已将映射粘贴到 {0} 个按键	キー{0}個に割り当てを貼り付けました
+모니터	Monitor	显示器	モニター
+모니터 {0}	Monitor {0}	显示器 {0}	モニター {0}
+모니터 화면	Monitor view	显示器画面	モニター画面
+모니터 화면 {0}	Monitor view {0}	显示器画面 {0}	モニター画面 {0}
+모니터 화면 추가	Add monitor view	添加显示器画面	モニター画面を追加
+모니터 화면 삭제	Delete monitor view	删除显示器画面	モニター画面を削除
+게임 화면	game screen	游戏画面	ゲーム画面
+연결 안 됨	Not connected	未连接	未接続
+골라 주세요	Pick one	请选择	選んでください
+화면 비율	Screen ratio	画面比例	画面の比率
+프레임	Frame rate	帧率	フレームレート
+마우스 커서 보이기	Show mouse cursor	显示鼠标光标	マウスカーソルを表示
+모니터를 찾지 못했어요	No monitor found	未找到显示器	モニターが見つかりません
+모니터를 먼저 골라 주세요	Pick a monitor first	请先选择显示器	先にモニターを選んでください
+모니터가 하나라서 게임 화면이 그대로 보여요	You only have one monitor, so it shows the game screen itself	只有一台显示器，所以会显示游戏画面本身	モニターが1台なので、ゲーム画面がそのまま映ります
+모니터 화면을 추가했어요. 오른쪽에서 모니터를 고를 수 있어요	Monitor view added. Pick the monitor on the right	已添加显示器画面，可在右侧选择显示器	モニター画面を追加しました。右側でモニターを選べます
+게임이 있는 모니터라 화면 속에 화면이 계속 나와요	The game is on this monitor, so the screen repeats inside itself	游戏就在这台显示器上，画面会不断嵌套	ゲームがあるモニターなので、画面の中に画面が続けて映ります
+이 컴퓨터에서 고른 모니터가 아니에요\n오른쪽에서 모니터를 골라 주세요	This monitor was not picked on this PC\nPick a monitor on the right	这不是在本电脑上选择的显示器\n请在右侧选择显示器	このPCで選んだモニターではありません\n右側でモニターを選んでください
+이 모니터가 연결돼 있지 않아요	This monitor is not connected	该显示器未连接	このモニターは接続されていません
+모니터 화면을 가져오지 못했어요	Could not capture the monitor	无法获取显示器画面	モニター画面を取得できませんでした
+모니터 화면 가져오는 중…	Getting the monitor view…	正在获取显示器画面…	モニター画面を取得中…
+캠을 추가했어요	Cam added	已添加摄像头	カメラを追加しました

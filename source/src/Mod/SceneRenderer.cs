@@ -256,12 +256,14 @@ namespace DMNoteKeyViewer
         public Vector2 ScreenOffset;
         public Rect ScreenClip = new Rect(0, 0, 100000, 100000);
 
+        float camZoom = 1; // 구운 크기보다 몇 배로 그리는지 (편집 창 확대: 모니터 화면을 그만큼 또렷하게)
+
         Texture TexOf(object o)
         {
             var h = o as TexHandle;
             if (h != null) return h.Tex;
             var cr = o as CamRef;
-            return cr != null ? CamManager.Get(cr, EditorView) : null;
+            return cr != null ? CamManager.Get(cr, EditorView, camZoom) : null;
         }
 
         /// <summary>캠: 영상 비율을 지키고 상자를 꽉 채워요 (남는 쪽을 가운데 기준으로 잘라요, 늘리지 않음).</summary>
@@ -406,6 +408,7 @@ namespace DMNoteKeyViewer
             if (Math.Abs(measureScale - s) > 1e-4f || fontVersion != FontLib.Version) { measureCache.Clear(); measureScale = s; fontVersion = FontLib.Version; }
             if (measureFn == null) measureFn = Measure;
             scene.Measure = measureFn;
+            camZoom = scene.Scale > 0 ? s / scene.Scale : 1;
             scene.Spans = spans;
             try { scene.BuildCommands(now, cmds); } finally { scene.Spans = null; }
             if (!GlBatch.Begin()) return false;
@@ -472,6 +475,7 @@ namespace DMNoteKeyViewer
             if (Math.Abs(measureScale - s) > 1e-4f || fontVersion != FontLib.Version) { measureCache.Clear(); measureScale = s; fontVersion = FontLib.Version; }
             if (measureFn == null) measureFn = Measure;
             scene.Measure = measureFn;
+            camZoom = scene.Scale > 0 ? s / scene.Scale : 1;
             scene.BuildCommands(now, cmds);
 
             Matrix4x4 baseMatrix = GUI.matrix;

@@ -16,6 +16,7 @@ namespace DMNoteKeyViewer
     {
         public string PresetFile = "";   // Presets 폴더 안 파일 이름, 또는 다른 곳의 전체 경로
         public string LastDir = "";
+        public string ScreenSalt = "";   // 모니터 화면을 이 컴퓨터에서 골랐는지 알아보는 데 써요 (MonitorManager)
         public string TabId = "";
         public bool Visible = true;
         public bool PlayOnly = false;    // true = 레벨 플레이 중에만 보여줘요

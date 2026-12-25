@@ -224,7 +224,7 @@ namespace DMNoteKeyViewer
         {
             if (selKind == 0) return new[] { "키", "노트", "카운터", "꾸미기" };
             if (selKind == 1) return new[] { "칸", "카운터" };
-            if (selKind == 3) return new[] { CamRef.IsVideo(El()) ? "영상" : "캠" };
+            if (selKind == 3) return new[] { CamRef.IsVideo(El()) ? "영상" : CamRef.IsScreen(El()) ? "모니터" : "캠" };
             if (selKind == 4) return new[] { "그래프" };
             if (selKind == 5) return new[] { "노브" };
             if (selKind == 6) return new[] { "커서 트래커" };
@@ -248,7 +248,7 @@ namespace DMNoteKeyViewer
             string ln = J.Str(el, "layerName");
             if (!string.IsNullOrEmpty(ln)) return ln;
             if (selKind == 2 && TextStyle(el) != null) return TextName(TextStyle(el));
-            return selKind == 3 ? (CamRef.IsVideo(el) ? "영상" : "캠") : selKind == 4 ? "그래프" : selKind == 5 ? "노브" : selKind == 6 ? "커서 트래커" : "스프라이트";
+            return selKind == 3 ? (CamRef.IsVideo(el) ? "영상" : CamRef.IsScreen(el) ? "모니터 화면" : "캠") : selKind == 4 ? "그래프" : selKind == 5 ? "노브" : selKind == 6 ? "커서 트래커" : "스프라이트";
         }
 
         List<CardDef> BuildCards()
@@ -262,12 +262,12 @@ namespace DMNoteKeyViewer
             else if (tab == "노트") BuildNoteCards(built, el);
             else if (tab == "꾸미기") BuildDecoCards(built, el);
             else if (tab == "카운터") BuildCounterCards(built, el, selKind == 1);
-            else if (tab == "캠" || tab == "영상") BuildCamCards(built, el);
+            else if (tab == "캠" || tab == "영상" || tab == "모니터") BuildCamCards(built, el);
             else if (tab == "그래프") BuildGraphCards(built, el);
             else if (tab == "노브") BuildKnobCards(built, el);
             else if (tab == "커서 트래커") BuildCursorCards(built, el);
             else BuildSpriteCards(built, el);
-            if (Multi && (tab == "키" || tab == "칸" || tab == "스프라이트" || tab == "텍스트" || tab == "캠" || tab == "영상" || tab == "그래프" || tab == "노브" || tab == "커서 트래커"))
+            if (Multi && (tab == "키" || tab == "칸" || tab == "스프라이트" || tab == "텍스트" || tab == "캠" || tab == "영상" || tab == "모니터" || tab == "그래프" || tab == "노브" || tab == "커서 트래커"))
             {
                 // 다중 선택: 매핑·위치 카드 대신 다중 선택 카드 (나머지 모양 설정은 그대로, 모두에 적용)
                 BuildMultiCards(cards, tab == "키");
@@ -687,19 +687,20 @@ namespace DMNoteKeyViewer
         {
             BuildTransformCard(cards, el);
             var a = new CardDef();
-            bool video = CamRef.IsVideo(el);
+            bool video = CamRef.IsVideo(el), screen = CamRef.IsScreen(el);
             if (video) BuildVideoRows(a, el);
-            var devs = video ? new string[0] : CamManager.DeviceNames();
+            if (screen) BuildMonitorRows(a, el);
+            var devs = video || screen ? new string[0] : CamManager.DeviceNames();
             var lv = new List<string> { "기본 캠", "" };
             foreach (var d in devs) { lv.Add(d); lv.Add(d); }
             string curDev = J.Str(el, "device", "") ?? "";
             if (curDev.Length > 0 && Array.IndexOf(devs, curDev) < 0) { lv.Add(Loc.F("{0} (연결 안 됨)", curDev)); lv.Add(curDev); }
-            if (!video) a.Rows.Add(new Row
+            if (!video && !screen) a.Rows.Add(new Row
             {
                 Kind = RK.Dropdown, Label = "캠", Options = Opts(lv.ToArray()),
                 GetS = () => J.Str(el, "device", "") ?? "", SetS = v => { el["device"] = v; Changed(); },
             });
-            a.Rows.Add(new Row
+            if (!screen) a.Rows.Add(new Row
             {
                 Kind = RK.Button, Label = "영상 비율", Suffix = "맞추기",
                 Click = () =>

@@ -727,6 +727,7 @@ namespace DMNoteKeyViewer
             InputBlock.Tick();
             CamManager.Tick(EditorWindow.IsOpen);
             CamManager.TickVideos();
+            CamManager.TickMonitors();
             // F9 = 편집 창 열기 (닫기는 편집 창이 받아요)
             if (!EditorWindow.IsOpen && !SettingsUI.CapturingKey && Time.frameCount - EditorWindow.ClosedFrame > 5 && Application.isFocused && Hotkey.Parse(settings.EditorKey).DownNow())
             {
