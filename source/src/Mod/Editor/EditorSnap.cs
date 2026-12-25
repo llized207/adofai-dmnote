@@ -59,6 +59,7 @@ namespace DMNoteKeyViewer
                 }
             }
             BuildGapPairs();
+            Rect stage; if (Stage(out stage)) snapTargets.Add(new SBox { X = stage.x, Y = stage.y, W = stage.width, H = stage.height }); // 게임 화면 가장자리·가운데에도 붙어요
         }
 
         void ClearSnap() { guides.Clear(); sizeMatches.Clear(); sizeBadge = null; gaps.Clear(); }

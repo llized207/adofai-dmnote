@@ -251,7 +251,7 @@ namespace DMNoteKeyViewer
                 if (multi != null && multi.Count > 0) return Loc.F("{0} 외 {1}", KeyLabels.Display(Convert.ToString(multi[0]).ToUpperInvariant()), multi.Count - 1);
                 return "빈 키";
             }
-            if (selKind == 1) return StatsTracker.Label(J.Str(el, "statType", "kps"));
+            if (selKind == 1) return StatName(el);
             string ln = J.Str(el, "layerName");
             if (!string.IsNullOrEmpty(ln)) return ln;
             if (selKind == 2 && TextStyle(el) != null) return TextName(TextStyle(el));
@@ -327,7 +327,7 @@ namespace DMNoteKeyViewer
             }
             else
             {
-                map.Rows.Add(Drop("통계 종류", "statType", "kps", el, Opts("KPS", "kps", "AVG", "kpsAvg", "MAX", "kpsMax", "Total", "total")));
+                StatTypeRows(map, el);
             }
             cards.Add(map);
             BuildTransformCard(cards, el);

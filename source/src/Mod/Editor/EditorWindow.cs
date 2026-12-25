@@ -377,6 +377,7 @@ namespace DMNoteKeyViewer
         /// <summary>처음 열 때: 50%로, 내용 가운데.</summary>
         void InitialView()
         {
+            if (FitStage()) return;
             zoom = 0.5f;
             float minX, minY, maxX, maxY;
             if (!ElementBounds(out minX, out minY, out maxX, out maxY)) { viewX = viewY = 0; return; }
@@ -401,7 +402,7 @@ namespace DMNoteKeyViewer
         void ZoomAt(float factor, Vector2 screen)
         {
             float rx = viewX + (screen.x - canvasRect.x) / Z, ry = viewY + (screen.y - canvasRect.y) / Z;
-            zoom = Mathf.Clamp(zoom * factor, 0.1f, 4f);
+            zoom = Mathf.Clamp(zoom * factor, MinZoom, 4f);
             viewX = rx - (screen.x - canvasRect.x) / Z;
             viewY = ry - (screen.y - canvasRect.y) / Z;
         }
@@ -626,6 +627,7 @@ namespace DMNoteKeyViewer
             if (e.type == EventType.Repaint)
             {
                 Ui.Fill(new Rect(0, 0, clip.width, clip.height), Ui.CanvasBg);
+                DrawStage(Zz);
                 float step = settings.GridSnap >= 2 ? settings.GridSnap : 10f;
                 while (step * Zz < 5f) step *= 2f;
                 float gx0 = Mathf.Floor(viewX / step) * step, gy0 = Mathf.Floor(viewY / step) * step;
@@ -634,6 +636,7 @@ namespace DMNoteKeyViewer
                 for (float gy = gy0; (gy - viewY) * Zz < clip.height; gy += step)
                     Ui.Fill(new Rect(0, (gy - viewY) * Zz, clip.width, 1), Ui.Grid);
 
+                DrawStageEdge(Zz);
                 if (batImg != null) BatchPicture(1);
                 if (interactive && drag == DragMode.None) ov.ViewScale(Zz);
                 bool notes = EditLook(sc);
@@ -766,7 +769,7 @@ namespace DMNoteKeyViewer
             Ui.IconAt(Ui.R(60, 323 + DY, 12, 12), "minus", Ui.Dim);
             Ui.Text(Ui.R(80, 321 + DY, 46, 16), Mathf.RoundToInt(zoom * 100) + "%", 11, Ui.Dim, TextAnchor.MiddleRight, true);
             var cc = new Vector2(canvasRect.center.x, canvasRect.center.y);
-            if (Ui.Click(bFit)) FitView();
+            if (Ui.Click(bFit)) FitClick();
             if (Ui.Click(bPlus)) ZoomAt(1.1f, cc);
             if (Ui.Click(bMinus)) ZoomAt(1 / 1.1f, cc);
 
@@ -776,10 +779,13 @@ namespace DMNoteKeyViewer
             // 보이는 영역까지 포함해 맞춤
             float vx0 = viewX, vy0 = viewY, vx1 = viewX + canvasRect.width / Z, vy1 = viewY + (BarY - TitleH) * K / Z;
             float ax0 = Mathf.Min(minX, vx0), ay0 = Mathf.Min(minY, vy0), ax1 = Mathf.Max(maxX, vx1), ay1 = Mathf.Max(maxY, vy1);
+            Rect stage; bool staged = Stage(out stage);
+            if (staged) { ax0 = Mathf.Min(ax0, stage.x); ay0 = Mathf.Min(ay0, stage.y); ax1 = Mathf.Max(ax1, stage.xMax); ay1 = Mathf.Max(ay1, stage.yMax); }
             float ms = Mathf.Min(body.width / (ax1 - ax0), body.height / (ay1 - ay0));
             float ox = body.x + (body.width - (ax1 - ax0) * ms) / 2, oy = body.y + (body.height - (ay1 - ay0) * ms) / 2;
             var sc = Sc;
             var vr = new Rect(ox + (vx0 - ax0) * ms, oy + (vy0 - ay0) * ms, (vx1 - vx0) * ms, (vy1 - vy0) * ms);
+            if (staged) Ui.Box(new Rect(ox + (stage.x - ax0) * ms, oy + (stage.y - ay0) * ms, stage.width * ms, stage.height * ms), Color.black, 1, Ui.Hex("#55555b"), 1);
             Ui.Box(vr, Ui.MiniView, 2, Ui.MiniViewBorder, 1);
             foreach (var el in elems)
             {
@@ -934,6 +940,7 @@ namespace DMNoteKeyViewer
             {
                 case "add": case "key": return "el-key";
                 case "addstat": case "stat": return "el-kps";
+                case "addinfo": case "info": return "el-info";
                 case "addgraph": case "graph": return "el-graph";
                 case "addknob": case "knob": return "el-knob";
                 case "addcursor": case "cursor": return "el-cursor";

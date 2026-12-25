@@ -801,6 +801,7 @@ namespace DMNoteKeyViewer
                 foreach (var e in events) scene2.Apply(e);
             if (scene != null) { scene.Pump(InputHook.Now); scene.Stats.Tick(InputHook.Now); } // 숨겨져 있어도 KPS 계산은 계속
             if (scene2 != null) { scene2.Pump(InputHook.Now); scene2.Stats.Tick(InputHook.Now); }
+            if (scene != null && scene.HasInfo || scene2 != null && scene2.HasInfo) GameInfo.Tick(StatsTracker.Info);
             PumpSecond();
             if (wasEditorOpen && !EditorWindow.IsOpen && stage == Stage.Idle)
             {
@@ -1116,12 +1117,23 @@ namespace DMNoteKeyViewer
             p.PosX = settings.PosX = x; p.PosY = settings.PosY = y;
         }
 
+        /// <summary>게임 화면이 편집 좌표(요소의 dx·dy)로 어디인지. 편집하는 동안에는 KeepOnScreen 덕분에 안 움직여요.</summary>
+        public bool ScreenBox(Scene sc, out Rect r)
+        {
+            r = default(Rect); float s = PixelScale;
+            if (sc == null || s <= 0 || Screen.height < 1) return false;
+            float mg = Mathf.Max(0, settings.OverlayMargin) * Screen.height / 1080f;
+            float ox = mg + Place(settings.PosX, Screen.width - 2 * mg, sc.BoundsW * s), oy = mg + Place(settings.PosY, Screen.height - 2 * mg, sc.BoundsH * s);
+            r = new Rect(sc.Layout.OffsetX + sc.BoundsX - ox / s, sc.Layout.OffsetY + sc.BoundsY - oy / s, Screen.width / s, Screen.height / s);
+            return true;
+        }
+
         static float Shift(float p, float screen, float was, float now, float move)
         {
             if (Mathf.Abs(was - now) < 0.01f && Mathf.Abs(move) < 0.01f) return p;
-            float at = Place(p, screen, was) + move, room = Mathf.Max(0, screen - now);
+            float at = Place(p, screen, was) + move, room = Mathf.Max(0, screen - now); // 멀리 끌어도 기준(편집 창의 검은 네모)이 안 밀리게 넉넉히
             float q = at < 0 ? at / Mathf.Max(1, now) : at > room ? 1 + (at - room) / Mathf.Max(1, now) : room > 0 ? at / room : 0;
-            return Mathf.Clamp(q, -1f, 2f);
+            return Mathf.Clamp(q, -5000f, 5000f);
         }
 
         void RestorePlacement()
@@ -1136,8 +1148,8 @@ namespace DMNoteKeyViewer
         static float Place(float p, float screen, float size)
         {
             float room = Mathf.Max(0, screen - size);
-            if (p < 0) return p * size;
-            if (p > 1) return room + (p - 1) * size;
+            if (p < 0) return p * Mathf.Max(1, size);
+            if (p > 1) return room + (p - 1) * Mathf.Max(1, size);
             return p * room;
         }
 

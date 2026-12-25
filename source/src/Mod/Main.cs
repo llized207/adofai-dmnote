@@ -40,6 +40,7 @@ namespace DMNoteKeyViewer
         public bool GridSnapV2;            // 예전 기본값 5 → 1로 한 번 바꿨는지
         public float OverlayMargin = 0f;   // 게임 화면 가장자리에서 띄우는 여백 (px, 1080p 기준)
         public bool ShowMinimap = true;
+        public bool ShowScreen = true;     // 편집 캔버스에 게임 화면(검은 네모) 보이기
         public bool AlignGuide = true;     // 가장자리·가운데 맞추기
         public bool SpacingGuide = true;   // 같은 간격 맞추기
         public bool SizeGuide = true;      // 같은 크기 맞추기

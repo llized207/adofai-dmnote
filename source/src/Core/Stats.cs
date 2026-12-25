@@ -158,6 +158,9 @@ namespace DMNoteKeyViewer.Core
             return digits == 0 ? -1 : (int)n;
         }
 
+        /// <summary>게임 정보 칸의 글자들 (정확도·BPM 등). 게임에 하나뿐인 값이라 모든 키뷰어가 같이 써요.</summary>
+        public static readonly GameInfoText Info = new GameInfoText();
+
         public bool Dirty;
 
         public void LoadCounts(Dictionary<string, int> counts)

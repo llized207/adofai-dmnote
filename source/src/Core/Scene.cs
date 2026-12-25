@@ -189,7 +189,7 @@ namespace DMNoteKeyViewer.Core
             public Baked IdleShadow, ActiveShadow;
             public object IdleShadowTex, ActiveShadowTex;
             public RGBA KnobIdleInd, KnobActiveInd;
-            public string StatType;
+            public string StatType; public int Info = -1; public string LastInfo; // Info: 게임 정보 칸이면 그 번호
             public string Label;          // 표시할 이름 (키: 표시명, 칸: KPS/Total…)
             public CounterSettings Counter, ActiveCounter; // ActiveCounter: 누르고 있는 동안 (null = 그대로)
             public int LastCount = -1;
@@ -501,6 +501,8 @@ namespace DMNoteKeyViewer.Core
         public readonly StatsTracker Stats = new StatsTracker();
         /// <summary>키 칸에도 누른 횟수를 보여줄지 (DM Note 설정 '키 카운터 표시', 기본 꺼짐).</summary>
         public bool KeyCountersEnabled;
+        /// <summary>게임 정보 칸이 하나라도 있는지 (없으면 게임에서 안 읽어요).</summary>
+        public bool HasInfo;
         /// <summary>편집 창에 글자를 적는 동안: 누른 횟수를 안 세요 (적은 횟수가 바로 바뀌지 않게).</summary>
         public bool HoldCounts;
         /// <summary>글자 크기 재기: (글자, 크기px, 굵게) → [너비, 높이] (원래 px). 없으면 어림값.</summary>
@@ -668,7 +670,8 @@ namespace DMNoteKeyViewer.Core
                         Rotation = J.Num(raw, "rotation", 0), Z = J.Num(raw, "zIndex", 0),
                     };
                     if (k.W <= 0 || k.H <= 0) continue;
-                    var v = new KeyVis { Key = k, IsStat = true, StatType = J.Str(raw, "statType", "kps") };
+                    var v = new KeyVis { Key = k, IsStat = true, StatType = J.Str(raw, "statType", "kps"), Info = GameInfoText.KindOf(raw) };
+                    if (v.Info >= 0) HasInfo = true;
                     string fk = PicKey(raw) + "stat|" + StyleKey(raw, false) + "|" + k.W + "x" + k.H;
                     var kk = k;
                     Later(fk, () =>
@@ -686,7 +689,7 @@ namespace DMNoteKeyViewer.Core
                     v.IdleFace = v.ActiveFace = KeyStyle.Resolve(k, false, preset);
                     v.Text = KeyStyle.ResolveText(k);
                     string dt = (J.Str(raw, "displayText") ?? "").Trim();
-                    v.Label = dt.Length > 0 ? dt : StatsTracker.Label(v.StatType);
+                    v.Label = dt.Length > 0 ? dt : v.Info >= 0 ? GameInfoText.Label(v.Info) : StatsTracker.Label(v.StatType);
                     v.HasText = true;
                     v.Counter = CounterSettings.Parse(J.Raw(raw, "counter"));
                     elems.Add(new Elem { Z = k.Z, Kind = 1, Order = i, Key = v });
@@ -2051,7 +2054,7 @@ namespace DMNoteKeyViewer.Core
             if (label.Trim().Length == 0) label = "";
             bool lBold = ts.Weight >= 600;
 
-            int count = counterOn ? CountFor(v) : 0;
+            int count = counterOn && v.Info < 0 ? CountFor(v) : 0;
             float pop = 1f;
             bool editView = !PressVisible;  // 편집 창: 통계 칸은 0으로 고정, 튀는 효과 없음
             if (editView && v.IsStat) count = 0;
@@ -2068,6 +2071,15 @@ namespace DMNoteKeyViewer.Core
             RGBA fill = !v.IsStat && Down(v) ? cs.FillActive : cs.FillIdle;
             if (v.TextCount != count || v.CountText == null) { v.TextCount = count; v.CountText = count.ToString(System.Globalization.CultureInfo.InvariantCulture); }
             string countText = v.CountText;
+            if (v.Info >= 0)
+            {
+                countText = editView ? GameInfoText.Sample(v.Info) : StatsTracker.Info.Text(v.Info);
+                if (counterOn && !editView)
+                {
+                    if (v.LastInfo != null && v.LastInfo != countText && cs.AnimEnabled) v.PopStart = now;
+                    v.LastInfo = countText;
+                }
+            }
 
             if (!inside)
             {

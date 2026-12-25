@@ -48,6 +48,7 @@ DM Note에서 내보낸 키뷰어 프리셋(.json)을 읽어서 게임 화면 �
 Ctrl+F10 → [프리셋] → [편집 열기]로 DM Note의 편집 화면을 참고해 만든 편집 창을 게임 안에서 열어요.
 - 숫자 칸은 직접 적거나 밑의 슬라이더를 끌어서 바꿔요 (Shift를 누르고 끌면 더 세밀하게)
 - 캔버스에서 요소를 골라 끌어서 옮기기, 손잡이로 크기 조절, 휠로 확대/축소, 빈 곳 끌어서 여러 개 고르기 (고른 게 없을 때 Ctrl을 누르면 키 위에서도), 휠 누르고 끌어서 화면 이동, 미니맵
+- 캔버스의 검은 네모가 게임 화면(모니터)이에요. 네모는 움직이지 않고, 그 위에 놓은 자리가 그대로 게임 화면 자리예요. 가장자리·가운데에 붙어요 (끄기: 캔버스 패널 → [그리드] → '게임 화면 표시')
 - 오른쪽 패널의 키 / 노트 / 카운터 탭에서 값 바꾸기 (색 고르기, 키 매핑 포함)
 - 기능 검색: 오른쪽 패널 위의 검색 칸(Ctrl+F)에서 고른 요소의 설정을 찾아 바로 바꾸기 (초성으로도)
 - 레이어 목록(편집 창·그림판): Ctrl+클릭으로 하나씩, Shift+클릭으로 사이에 있는 것까지 여러 개 고르기
@@ -65,6 +66,7 @@ Ctrl+F10 → [프리셋] → [편집 열기]로 DM Note의 편집 화면을 참�
 - 노트: 속도, 트랙 높이, 위쪽 페이드, 자동 Y 보정, 너비·정렬·오프셋, 색·불투명도·그라데이션(각도까지, 빛 번짐도), 테두리, 빛 번짐, 이미지(한 장 / 반복 / 늘리기). 고치는 동안 고른 키에서 견본 노트가 계속 올라와요
 - 이미지: 원본 크기·원본 비율로 한 번에 맞추기 (이미지를 넣은 키도), 그림 모양을 따라가는 외곽선·그림자, 회전, 기준점, 포즈, whileHeld / onPress, easing
 - KPS·AVG·MAX·Total 칸: 이름·숫자 배치(안쪽/바깥), 숫자 색, 숫자 튀는 효과. 누른 횟수는 탭마다 저장
+- 게임 정보 칸: X정확도·정확도·진행도·타일 BPM·지금 BPM·콤보·판정 개수 9가지. KPS 칸처럼 옮기고 꾸며요. 플레이 중에만 값이 나와요
 - 키 카운터 표시, 키마다 누른 횟수 직접 정하기 (편집 창의 카운터 탭)
 - 판정 색: 플레이할 때 눌린 키 색이 얼불춤 판정에 따라 바뀌어요 (편집 창에서 키마다 켜기, 불투명도 조절)
 - 언어: 한국어 · English · 中文 · 日本語 (설정 화면의 Language 버튼)
@@ -137,6 +139,7 @@ Press Ctrl+F10 to open the mod settings and use the Language button. Korean, Eng
 You can also open it with Ctrl+F10 → [Preset] → [Open editor]. It runs inside the game and is modeled on DM Note's editor.
 - Number fields can be typed in or changed with the slider under them (hold Shift while dragging for finer steps)
 - On the canvas: pick and drag elements, resize with the handles, zoom with the wheel, drag an empty area to select several (hold Ctrl with nothing selected to start on top of a key), drag with the wheel button to pan, minimap
+- The black rectangle on the canvas is the game screen (your monitor). It stays put, and wherever you place something on it is where it shows in the game. Elements snap to its edges and center (turn off: canvas panel → [Grid] → "Show game screen")
 - In the right panel: change values in the Key / Note / Counter tabs (including colors and key mapping)
 - Setting search: use the search box at the top of the right panel (Ctrl+F) to find a setting of the selected element and change it right there
 - Layer lists (editor and paint editor): Ctrl+click to pick several, Shift+click to pick everything in between
@@ -154,6 +157,7 @@ You can also open it with Ctrl+F10 → [Preset] → [Open editor]. It runs insid
 - Notes: speed, track height, top fade, automatic Y correction, width, alignment, offset, color, opacity, gradients (with angle, for the glow too), borders, glow, images (single / repeat / stretch). Sample notes keep flowing from the selected keys while you edit
 - Images: one-click actual size or original aspect ratio (also for keys with an image), outline and shadow that follow the picture's shape, rotation, pivot, poses, whileHeld / onPress, easing
 - KPS, AVG, MAX and Total boxes: label and number layout (inside/outside), number color, number bounce effect. Press counts are saved per tab
+- Game info boxes: X-Accuracy, accuracy, progress, tile BPM, current BPM, combo and nine judgement counts. Move and style them like a KPS box. Values appear only while playing
 - Counters on keys, with a press count you can set by hand for each key (Counter tab in the editor)
 - Judgement colors: while playing, pressed keys change color by the game's judgement (turn on per key in the editor, with adjustable opacity)
 - Languages: 한국어 · English · 中文 · 日本語
