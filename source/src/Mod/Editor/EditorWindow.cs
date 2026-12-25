@@ -29,7 +29,7 @@ namespace DMNoteKeyViewer
         {
             get
             {
-                if (IsOpen && Instance != null && Instance.editId != null) typedAt = InputHook.Now;
+                if (IsOpen && Instance != null && (Instance.editId != null || Instance.findNow)) typedAt = InputHook.Now;
                 return InputHook.Now - typedAt < 0.15;
             }
         }
@@ -172,6 +172,7 @@ namespace DMNoteKeyViewer
             wy = Mathf.Clamp(wy, 0, Screen.height - TitleH * K);
             Ui.K = K; Ui.Ox = wx; Ui.Oy = wy;
             CommitOnClickAway(e);
+            FindTick(e);
             SlideInput(e);
             if (ResizeInput(e)) return;
 
@@ -286,6 +287,17 @@ namespace DMNoteKeyViewer
                 if (e.keyCode == KeyCode.Escape || e.keyCode == KeyCode.Return || e.keyCode == KeyCode.KeypadEnter) { GUI.FocusControl(null); e.Use(); }
                 return;
             }
+            if (GUI.GetNameOfFocusedControl() == FindCtl)
+            {
+                if (e.keyCode == KeyCode.Escape) FindClear();
+                if (e.keyCode == KeyCode.Escape || e.keyCode == KeyCode.Return || e.keyCode == KeyCode.KeypadEnter) { GUI.FocusControl(null); e.Use(); }
+                return;
+            }
+            if ((e.control || e.command) && e.keyCode == KeyCode.F && selKind >= 0 && !capturing && pop == Pop.None)
+            {
+                panelOpen = true; layerPage = fontPage = false; findFocus = true;
+                e.Use(); return;
+            }
             if (pickEl != null && (e.keyCode == KeyCode.Return || e.keyCode == KeyCode.KeypadEnter)) { SplitPicked(Vector2.zero); e.Use(); return; }
             if (e.control && e.keyCode == KeyCode.S) { Save(); e.Use(); return; }
             if (e.control && e.keyCode == KeyCode.Z) { Undo(e.shift); e.Use(); return; }
@@ -301,6 +313,7 @@ namespace DMNoteKeyViewer
                 else if (pop != Pop.None) ClosePop();
                 else if (sub != SubPop.None) CloseSub();
                 else if (fontPage) fontPage = false;
+                else if (Finding) FindClear();
                 else if (selKind >= 0) selKind = -1;
                 else if (view3d) Toggle3D();
                 else RequestClose(true);

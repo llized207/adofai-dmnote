@@ -78,18 +78,7 @@ namespace DMNoteKeyViewer
             var sr = Ui.R(674 + DX, 74, 216, 30);
             Ui.Box(sr, Ui.Card, 8);
             Ui.IconAt(Ui.R(684 + DX, 82, 14, 14), "search", Ui.Dim);
-            if (searchStyle != null && searchStyleVer != Ui.FontVersion) searchStyle = null;
-            if (searchStyle == null)
-            {
-                searchStyleVer = Loc.Version;
-                searchStyle = new GUIStyle(GUI.skin.textField);
-                if (Ui.UiFont != null) searchStyle.font = Ui.UiFont;
-                searchStyle.normal.background = searchStyle.focused.background = searchStyle.hover.background = searchStyle.active.background = null;
-                searchStyle.alignment = TextAnchor.MiddleLeft;
-                searchStyle.padding = new RectOffset(0, 0, 0, 0);
-            }
-            searchStyle.fontSize = Mathf.RoundToInt(12.5f * K);
-            searchStyle.normal.textColor = searchStyle.focused.textColor = searchStyle.hover.textColor = Ui.Value;
+            var searchStyle = SearchStyle();
             var tr = Ui.R(704 + DX, 74, 180, 30);
             bool focused = GUI.GetNameOfFocusedControl() == SearchCtl;
             if (!focused && string.IsNullOrEmpty(fontSearch)) Ui.Text(tr, "검색", 12.5f, Ui.Dim);

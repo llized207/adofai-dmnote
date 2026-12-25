@@ -884,6 +884,9 @@ namespace DMNoteKeyViewer.Core
             new[] { "글자 테두리", "Text outline", "文字描边", "文字の縁取り" },
             new[] { "숫자 테두리", "Number outline", "数字描边", "数字の縁取り" },
             new[] { "테두리 색", "Outline color", "描边颜色", "縁の色" },
+            new[] { "맞는 기능이 없어요", "No matching settings", "没有匹配的功能", "該当する機能がありません" },
+            new[] { "바로 하기", "Actions", "直接操作", "すぐに実行" },
+            new[] { "실행", "Run", "执行", "実行" },
         };
     }
 }

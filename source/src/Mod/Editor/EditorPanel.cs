@@ -115,7 +115,7 @@ namespace DMNoteKeyViewer
             public SlideRange Range { get { return range; } set { range = value; HasRange = true; } }
         }
 
-        sealed class CardDef { public readonly List<Row> Rows = new List<Row>(); }
+        sealed class CardDef { public string Title; public readonly List<Row> Rows = new List<Row>(); }
 
         static List<KeyValuePair<string, string>> Opts(params string[] lv)
         {
@@ -254,12 +254,11 @@ namespace DMNoteKeyViewer
             return selKind == 3 ? (CamRef.IsVideo(el) ? "영상" : CamRef.IsScreen(el) ? "모니터 화면" : "캠") : selKind == 4 ? "그래프" : selKind == 5 ? "노브" : selKind == 6 ? "커서 트래커" : "이미지";
         }
 
-        List<CardDef> BuildCards()
+        List<CardDef> BuildCards(string tab)
         {
             var cards = new List<CardDef>();
             var el = El();
             if (el == null) return cards;
-            string tab = PanelTabs()[Mathf.Clamp(propTab, 0, PanelTabs().Length - 1)];
             var built = new List<CardDef>();
             if (tab == "키" || tab == "칸") BuildFaceCards(built, el, selKind == 1);
             else if (tab == "노트") BuildNoteCards(built, el);
@@ -835,11 +834,17 @@ namespace DMNoteKeyViewer
             if (fontPage) { DrawFontPage(e, el); return; }
 
             // 머리: 이름 + 연필 / 레이어 + 패널 접기
-            string name = Ui.Fit(Multi ? "다중 선택" : SelName(), 14, true, 142);
+            if (findKind != selKind) { findKind = selKind; if (findText.Length > 0) FindClear(); }
+            bool finding = Finding, wideFind = findText.Length > 0 || GUI.GetNameOfFocusedControl() == FindCtl;
+            string name = Ui.Fit(Multi ? "다중 선택" : SelName(), 14, true, wideFind ? 38 : 72); // 적는 동안은 검색 칸을 넓게
             float nw = Ui.TextWidth(name, 14, true);
             Ui.Text(Ui.R(675 + DX, 42, nw + 4, 22), name, 14, Ui.Value, TextAnchor.MiddleLeft, true);
-            if (Multi) Ui.Text(Ui.R(681 + DX + nw, 42, 40, 22), "(" + sel.Count + ")", 13, Ui.Dim);
-            else Ui.IconAt(Ui.R(679 + DX + nw, 46, 13, 13), "pencil", Ui.Dim);
+            float findX = 681 + DX + nw;
+            if (wideFind) { }
+            else if (Multi) { string cnt = "(" + sel.Count + ")"; Ui.Text(Ui.R(681 + DX + nw, 42, 40, 22), cnt, 13, Ui.Dim); findX += Ui.TextWidth(cnt, 13, false) + 8; }
+            else { findX += 20; Ui.IconAt(Ui.R(679 + DX + nw, 46, 13, 13), "pencil", Ui.Dim); }
+            DrawFindBox(e, findX, 838 + DX);
+            finding = Finding;
             Ui.IconAt(Ui.R(845 + DX, 45, 16, 16), "layers", Ui.Icon);
             var pt = Ui.R(869 + DX, 42, 22, 22);
             Ui.IconAt(Ui.R(872 + DX, 45, 16, 16), "panel", Ui.Icon);
@@ -854,9 +859,10 @@ namespace DMNoteKeyViewer
             for (int i = 0; i < tabs.Length; i++)
             {
                 var r = Ui.R(676 + DX + i * tw, 80, tw, 26);
-                if (i == propTab) Ui.Box(r, Ui.TabSel, 6, Ui.TabSelBorder, 1);
-                Ui.Text(r, tabs[i], 12, i == propTab ? Ui.Value : Ui.Label, TextAnchor.MiddleCenter, i == propTab);
-                if (Ui.Click(r) && i != propTab) { CommitEditIfAny(); propTab = i; panelScroll = 0; }
+                bool tabOn = i == propTab && !finding; // 찾는 동안은 모든 탭에서
+                if (tabOn) Ui.Box(r, Ui.TabSel, 6, Ui.TabSelBorder, 1);
+                Ui.Text(r, tabs[i], 12, tabOn ? Ui.Value : Ui.Label, TextAnchor.MiddleCenter, tabOn);
+                if (Ui.Click(r) && !tabOn) { CommitEditIfAny(); propTab = i; FindClear(); finding = false; }
             }
 
             // 내용 (스크롤)
@@ -866,7 +872,7 @@ namespace DMNoteKeyViewer
                 panelScroll = Mathf.Clamp(panelScroll + e.delta.y * 18f, 0, Mathf.Max(0, panelContentH - (BarY - 114) + 10));
                 e.Use();
             }
-            var cards = BuildCards();
+            var cards = finding ? FindCards() : BuildCards(tabs[propTab]);
             GUI.BeginClip(clip);
             float saveOx = Ui.Ox, saveOy = Ui.Oy;
             Ui.Ox = wx - clip.x;
@@ -875,12 +881,14 @@ namespace DMNoteKeyViewer
             float y = 114;
             foreach (var card in cards)
             {
+                if (card.Title != null) { Ui.Text(Ui.R(680 + DX, y - 2, 200, 18), card.Title, 11, Ui.Dim); y += 18; }
                 float h = RowsH(card.Rows);
                 Ui.Box(Ui.R(674 + DX, y, 216, h), Ui.Card, 9);
                 float ry = y + 4;
                 foreach (var row in card.Rows) { DrawRow(row, 674 + DX, ry, 216, el); ry += RowH(row); }
                 y += h + 12;
             }
+            if (finding && cards.Count == 0) Ui.Text(Ui.R(674 + DX, 122, 216, 40), "맞는 기능이 없어요", 12, Ui.Dim, TextAnchor.MiddleCenter);
             panelContentH = y - 114;
             Ui.Ox = saveOx; Ui.Oy = saveOy;
             GUI.EndClip();

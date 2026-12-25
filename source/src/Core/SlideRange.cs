@@ -25,7 +25,7 @@ namespace DMNoteKeyViewer.Core
             { "fs", new float[] { 1, 72 } }, { "cfs", new float[] { 1, 72 } }, { "cgap", new float[] { -20, 50 } }, { "tl", new float[] { 0, 10 } }, { "ctl", new float[] { 0, 10 } },
             { "anscale", new float[] { 50, 300 } }, { "anms", new float[] { 1, 999 } },
             // 테두리·라운딩
-            { "bw", new float[] { 0, 20 } }, { "br", new float[] { 0, 100 } }, { "crad", new float[] { 0, 100 } }, { "cbw", new float[] { 0, 20 } }, { "irad", new float[] { 0, 200 } }, { "iolw", new float[] { 0, 30 } },
+            { "pxs", new float[] { 1, 30 } }, { "bw", new float[] { 0, 20 } }, { "br", new float[] { 0, 100 } }, { "crad", new float[] { 0, 100 } }, { "cbw", new float[] { 0, 20 } }, { "irad", new float[] { 0, 200 } }, { "iolw", new float[] { 0, 30 } },
             // 그림자
             { "shpos", new float[] { -50, 50 } }, { "shblur", new float[] { 0, 50 } }, { "cshpos", new float[] { -50, 50 } }, { "cshb", new float[] { 0, 50 } },
             { "tspos", new float[] { -20, 20 } }, { "ctspos", new float[] { -20, 20 } }, { "tshp", new float[] { -50, 50 } }, { "tshb", new float[] { 0, 50 } },

@@ -18,47 +18,10 @@ namespace DMNoteKeyViewer
             int hit = HitElement(m);
             var opts = new List<KeyValuePair<string, string>>();
             float rx = viewX + (m.x - canvasRect.x) / Z, ry = viewY + (m.y - canvasRect.y) / Z;
-            if (hit >= 0 && Multi && sel.Contains(Enc(elems[hit].Kind, elems[hit].Index)))
+            if (hit >= 0)
             {
-                opts.Add(new KeyValuePair<string, string>("맨 위로", "top"));
-                opts.Add(new KeyValuePair<string, string>("맨 아래로", "bottom"));
-                opts.Add(new KeyValuePair<string, string>("그룹으로 묶기", "group"));
-                opts.Add(new KeyValuePair<string, string>("같은 층으로", "level"));
-                if (PickedSprites().Count > 0) opts.Add(new KeyValuePair<string, string>("키에 붙이기", "attach"));
-                opts.Add(LockOpt(false));
-                if (SelKeyIndices().Count > 0 && ClipMaps() > 0) opts.Add(new KeyValuePair<string, string>("매핑만 붙여넣기", "pastemap"));
-                if (SelectionHasGroup()) opts.Add(new KeyValuePair<string, string>("그룹 풀기", "ungroup"));
-                if (selKind == 0) opts.Add(new KeyValuePair<string, string>("횟수 정하기", "setcount"));
-                if (PickedTexts().Count > 1) opts.Add(new KeyValuePair<string, string>("텍스트 연결", "textjoin"));
-                opts.Add(new KeyValuePair<string, string>(Loc.F("{0}개 삭제", sel.Count), "del"));
-            }
-            else if (hit >= 0)
-            {
-                var el = elems[hit];
-                SelectSingle(el.Kind, el.Index);
-                opts.Add(new KeyValuePair<string, string>("맨 위로", "top"));
-                opts.Add(new KeyValuePair<string, string>("맨 아래로", "bottom"));
-                opts.Add(LockOpt(false));
-                if (el.Kind == 0)
-                {
-                    opts.Add(new KeyValuePair<string, string>("키 매핑 바꾸기", "map"));
-                    if (ClipMaps() > 0) opts.Add(new KeyValuePair<string, string>("매핑만 붙여넣기", "pastemap"));
-                    opts.Add(new KeyValuePair<string, string>("키 꾸미기", "deco"));
-                    opts.Add(new KeyValuePair<string, string>("키 그림 그리기", "drawidle"));
-                    opts.Add(new KeyValuePair<string, string>("눌린 모습 그리기", "drawactive"));
-                    opts.Add(new KeyValuePair<string, string>("복제", "dup"));
-                    opts.Add(new KeyValuePair<string, string>("횟수 정하기", "setcount"));
-                    opts.Add(new KeyValuePair<string, string>("카운터 초기화", "count"));
-                    opts.Add(new KeyValuePair<string, string>("키 삭제", "del"));
-                }
-                else
-                {
-                    if (el.Kind == 2) opts.Add(new KeyValuePair<string, string>("키로 만들기", "tokey"));
-                    if (el.Kind == 2) opts.Add(HostIndex(El()) >= 0 ? new KeyValuePair<string, string>("키에서 떼기", "detach") : new KeyValuePair<string, string>("키에 붙이기", "attach"));
-                    if (el.Kind == 2 && TextStyle(El()) != null) opts.Add(new KeyValuePair<string, string>("글자 분리", "textpick"));
-                    opts.Add(new KeyValuePair<string, string>("복제", "dup"));
-                    opts.Add(new KeyValuePair<string, string>(el.Kind == 1 ? "칸 삭제" : el.Kind == 3 ? (CamRef.IsVideo(El()) ? "영상 삭제" : CamRef.IsScreen(El()) ? "모니터 화면 삭제" : "캠 삭제") : el.Kind == 4 ? "그래프 삭제" : el.Kind == 5 ? "노브 삭제" : el.Kind == 6 ? "커서 트래커 삭제" : TextStyle(El()) != null ? "삭제" : "이미지 삭제", "del"));
-                }
+                if (!(Multi && sel.Contains(Enc(elems[hit].Kind, elems[hit].Index)))) SelectSingle(elems[hit].Kind, elems[hit].Index);
+                opts = ElementActions();
             }
             else
             {
@@ -82,6 +45,53 @@ namespace DMNoteKeyViewer
             if (r.yMax > wy + BarY * K) r.y = Mathf.Max(m.y - h - 2, Mathf.Min(wy + BarY * K - h, wy + 4 * K)); // 메뉴가 길어도 창 위로 안 나가게
             if (r.xMax > Screen.width) r.x = Mathf.Max(0, m.x - w - 2);
             OpenDropdown(r, opts, v => ContextAction(v, rx, ry), adding);
+        }
+
+        /// <summary>지금 고른 것에 할 수 있는 동작 (오른쪽 클릭 메뉴와 기능 검색이 같이 써요).</summary>
+        List<KeyValuePair<string, string>> ElementActions()
+        {
+            var opts = new List<KeyValuePair<string, string>>();
+            if (Multi)
+            {
+                opts.Add(new KeyValuePair<string, string>("맨 위로", "top"));
+                opts.Add(new KeyValuePair<string, string>("맨 아래로", "bottom"));
+                opts.Add(new KeyValuePair<string, string>("그룹으로 묶기", "group"));
+                opts.Add(new KeyValuePair<string, string>("같은 층으로", "level"));
+                if (PickedSprites().Count > 0) opts.Add(new KeyValuePair<string, string>("키에 붙이기", "attach"));
+                opts.Add(LockOpt(SelectedEls().TrueForAll(IsLocked)));
+                if (SelKeyIndices().Count > 0 && ClipMaps() > 0) opts.Add(new KeyValuePair<string, string>("매핑만 붙여넣기", "pastemap"));
+                if (SelectionHasGroup()) opts.Add(new KeyValuePair<string, string>("그룹 풀기", "ungroup"));
+                if (selKind == 0) opts.Add(new KeyValuePair<string, string>("횟수 정하기", "setcount"));
+                if (PickedTexts().Count > 1) opts.Add(new KeyValuePair<string, string>("텍스트 연결", "textjoin"));
+                opts.Add(new KeyValuePair<string, string>(Loc.F("{0}개 삭제", sel.Count), "del"));
+            }
+            else
+            {
+                opts.Add(new KeyValuePair<string, string>("맨 위로", "top"));
+                opts.Add(new KeyValuePair<string, string>("맨 아래로", "bottom"));
+                opts.Add(LockOpt(SelectedEls().TrueForAll(IsLocked)));
+                if (selKind == 0)
+                {
+                    opts.Add(new KeyValuePair<string, string>("키 매핑 바꾸기", "map"));
+                    if (ClipMaps() > 0) opts.Add(new KeyValuePair<string, string>("매핑만 붙여넣기", "pastemap"));
+                    opts.Add(new KeyValuePair<string, string>("키 꾸미기", "deco"));
+                    opts.Add(new KeyValuePair<string, string>("키 그림 그리기", "drawidle"));
+                    opts.Add(new KeyValuePair<string, string>("눌린 모습 그리기", "drawactive"));
+                    opts.Add(new KeyValuePair<string, string>("복제", "dup"));
+                    opts.Add(new KeyValuePair<string, string>("횟수 정하기", "setcount"));
+                    opts.Add(new KeyValuePair<string, string>("카운터 초기화", "count"));
+                    opts.Add(new KeyValuePair<string, string>("키 삭제", "del"));
+                }
+                else
+                {
+                    if (selKind == 2) opts.Add(new KeyValuePair<string, string>("키로 만들기", "tokey"));
+                    if (selKind == 2) opts.Add(HostIndex(El()) >= 0 ? new KeyValuePair<string, string>("키에서 떼기", "detach") : new KeyValuePair<string, string>("키에 붙이기", "attach"));
+                    if (selKind == 2 && TextStyle(El()) != null) opts.Add(new KeyValuePair<string, string>("글자 분리", "textpick"));
+                    opts.Add(new KeyValuePair<string, string>("복제", "dup"));
+                    opts.Add(new KeyValuePair<string, string>(selKind == 1 ? "칸 삭제" : selKind == 3 ? (CamRef.IsVideo(El()) ? "영상 삭제" : CamRef.IsScreen(El()) ? "모니터 화면 삭제" : "캠 삭제") : selKind == 4 ? "그래프 삭제" : selKind == 5 ? "노브 삭제" : selKind == 6 ? "커서 트래커 삭제" : TextStyle(El()) != null ? "삭제" : "이미지 삭제", "del"));
+                }
+            }
+            return opts;
         }
 
         void ContextAction(string v, float rx, float ry)
