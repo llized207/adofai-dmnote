@@ -87,6 +87,7 @@ namespace DMNoteKeyViewer
             var p = ov.CurrentPreset;
             var root = p.Root;
             snap.Restore(root);
+            bool fresh = Sc != null && Sc.Relink();
             p.Notes = NoteSettings.Parse(J.Obj(root, "noteSettings"));
             SlideStop();
             CancelCapture();
@@ -98,6 +99,7 @@ namespace DMNoteKeyViewer
             FontLib.Invalidate();
             ov.HasUnsavedEdits = true;
             ov.EditRebake();
+            if (fresh) ov.HurryRebake();
         }
     }
 }

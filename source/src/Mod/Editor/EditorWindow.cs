@@ -74,7 +74,6 @@ namespace DMNoteKeyViewer
         bool dragMoved, rightDown;
         int marqueeOn = -1; // Ctrl을 누르고 요소 위에서 상자 고르기를 시작했으면 그 요소 (안 끌고 떼면 이것만)
         int collapseOnUp = -1;
-        int offsetUntilVersion = -1;
         float prevX, prevY, prevW, prevH; bool previewRect;
 
         // 글자 입력
@@ -99,6 +98,7 @@ namespace DMNoteKeyViewer
 
         List<ElemInfo> elems = new List<ElemInfo>();
         int elemsVersion = -1;
+        Scene liveScene; bool liveWas; // 지난 프레임의 장면, 그때 아직 안 구워진 변경이 있었는지
 
         public static void Open()
         {
@@ -142,7 +142,8 @@ namespace DMNoteKeyViewer
             if (ov != null)
             {
                 var sc = ov.CurrentScene;
-                if (sc != null) NoOff(sc);
+                if (sc != null) { NoOff(sc); sc.Live = false; }
+                liveScene = null;
                 ov.ApplyToggles();
                 ov.ViewScale(0);
             }
@@ -177,11 +178,17 @@ namespace DMNoteKeyViewer
             SlideInput(e);
             if (ResizeInput(e)) return;
 
-            if (elemsVersion != ov.SceneVersion)
+            if (!ReferenceEquals(liveScene, sc))
             {
+                sc.Live = true; // 다시 구울 때까지도 그림이 지금 값 자리에
+                if (liveScene != null && dragMoved && (drag == DragMode.Move || drag == DragMode.Resize || drag == DragMode.Rotate)) sc.CopyOff(liveScene);
+                liveScene = sc;
+            }
+            if (elemsVersion != ov.SceneVersion || sc.LiveMoved || liveWas)
+            {
+                liveWas = sc.LiveMoved;
                 elems = sc.Elements();
                 elemsVersion = ov.SceneVersion;
-                if (offsetUntilVersion >= 0 && ov.SceneVersion >= offsetUntilVersion) { NoOff(sc); offsetUntilVersion = -1; previewRect = false; }
             }
             canvasRect = Ui.R(0, TitleH, WW, WH - TitleH);
             if (!viewInit) { InitialView(); viewInit = true; }
@@ -562,7 +569,7 @@ namespace DMNoteKeyViewer
                 if (drag == DragMode.Move && dragMoved && Multi)
                 {
                     MoveSelected(moveDX, moveDY);
-                    offsetUntilVersion = ov.SceneVersion + 1;
+                    NoOff(sc);
                     Changed(false);
                 }
                 else if (drag == DragMode.Move && dragMoved)
@@ -572,7 +579,7 @@ namespace DMNoteKeyViewer
                     {
                         el["dx"] = Round(d0x + moveDX);
                         el["dy"] = Round(d0y + moveDY);
-                        offsetUntilVersion = ov.SceneVersion + 1;
+                        NoOff(sc);
                         Changed(false);
                     }
                 }
@@ -580,7 +587,7 @@ namespace DMNoteKeyViewer
                 {
                     ApplyGroupResize();
                     previewRect = false;
-                    offsetUntilVersion = ov.SceneVersion + 1; // 새로 구울 때까지 늘려 놓은 모습 그대로
+                    NoOff(sc);
                     Changed(false);
                 }
                 else if (drag == DragMode.Resize && dragMoved)
@@ -595,12 +602,12 @@ namespace DMNoteKeyViewer
                             el["cropLeft"] = Math.Round(cropNow.x * 100, 2); el["cropRight"] = Math.Round(cropNow.y * 100, 2);
                             el["cropTop"] = Math.Round(cropNow.z * 100, 2); el["cropBottom"] = Math.Round(cropNow.w * 100, 2);
                         }
-                        cropping = false;
-                        offsetUntilVersion = ov.SceneVersion + 1;
+                        cropping = previewRect = false;
+                        NoOff(sc);
                         Changed(false);
                     }
                 }
-                else if (drag == DragMode.Resize && offsetUntilVersion < 0) { NoOff(sc); previewRect = false; }
+                else if (drag == DragMode.Resize) { NoOff(sc); previewRect = false; }
                 drag = DragMode.None;
                 e.Use();
             }

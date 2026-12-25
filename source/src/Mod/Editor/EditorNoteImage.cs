@@ -22,7 +22,7 @@ namespace DMNoteKeyViewer
         {
             bool all = pop == Pop.NoteSettings, tab = selKind == 0 && panelOpen && !layerPage && !fontPage && (Finding ? findNote : propTab == 1);
             if (!all && !tab && !(sub == SubPop.NoteImage && selKind == 0 && panelOpen)) return null;
-            if (On3D || sc.OffKind >= 0 || sc.OffMany != null) return null; // 끌어서 옮기는 동안은 노트가 못 따라오니 잠깐 숨겨요
+            if (On3D || sc.LiveMoved || sc.OffKind >= 0 || sc.OffMany != null) return null; // 끌어서 옮기는 동안은 노트가 못 따라오니 잠깐 숨겨요
             noteDemoKeys.Clear();
             foreach (var se in Selected()) if (KindOf(se) == 0) noteDemoKeys.Add(IndexOf(se));
             if (all && noteDemoKeys.Count == 0) foreach (var k in sc.Layout.Keys) noteDemoKeys.Add(k.Index);

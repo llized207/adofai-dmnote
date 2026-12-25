@@ -84,10 +84,10 @@ namespace DMNoteKeyViewer
             if (el != null && dragMoved && Mathf.Abs(rotNow - rot0) > 0.001f)
             {
                 el["rotation"] = (double)Mathf.Round(rotNow * 10f) / 10.0;
-                offsetUntilVersion = ov.SceneVersion + 1;
+                NoOff(sc);
                 Changed(false);
             }
-            else { sc.OffKind = -1; sc.OffRot = 0; }
+            else NoOff(sc);
         }
 
         /// <summary>회전 가능한 곳이면 마우스 옆에 표시, 돌리는 중엔 각도.</summary>

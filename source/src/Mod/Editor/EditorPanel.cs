@@ -62,9 +62,11 @@ namespace DMNoteKeyViewer
             if (propagate) Propagate(); else SnapshotPrimary();
             FollowHosts();
             Preset.KeepBuiltin(ov.CurrentPreset.Root, Tab);
+            bool fresh = Sc != null && Sc.Relink();
             MarkUndo();
             ov.HasUnsavedEdits = true;
             ov.EditRebake();
+            if (fresh) ov.HurryRebake(); // 새로 생긴 요소는 기다리지 않고 바로
         }
 
         Dictionary<string, object> Sub(Dictionary<string, object> el, string key)

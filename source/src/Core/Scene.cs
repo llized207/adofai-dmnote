@@ -254,6 +254,7 @@ namespace DMNoteKeyViewer.Core
             public KeyVis Key;
             public SpriteVis Sprite;
             public CamVis Cam;
+            public Dictionary<string, object> Raw; public float[] Was, Now; public bool Moved, Gone; // 프리셋의 원본, 구울 때 상자, 지금 상자 (Live)
         }
 
         /// <summary>캠 (camPositions[tab][i], 이 모드 전용). 실제 영상 텍스처는 그리는 쪽이 Device로 찾아요.</summary>
@@ -965,6 +966,7 @@ namespace DMNoteKeyViewer.Core
                 c = a.Kind.CompareTo(b.Kind);
                 return c != 0 ? c : a.Order.CompareTo(b.Order);
             });
+            LinkLive(tabId);
 
             RunJobs();
             SetupGroupShadows(preset, decode);
@@ -1080,14 +1082,109 @@ namespace DMNoteKeyViewer.Core
         /// <summary>편집 창 크기 조절 미리보기: 고른 요소들을 상자 From에서 To로 늘려 그려요 (놓은 뒤 새로 구울 때까지). 장면 좌표.</summary>
         public bool Stretch; public float FromX, FromY, FromW, FromH, ToX, ToY, ToW, ToH;
 
-        static void BoxOf(Elem el, out float x, out float y, out float w, out float h, out float rot)
+        static void BuiltBox(Elem el, out float x, out float y, out float w, out float h, out float rot)
         {
             if (el.Sprite != null) { var d = el.Sprite.Rt.Def; x = d.X; y = d.Y; w = d.W; h = d.H; rot = d.Rotation; }
             else if (el.Cam != null) { var c = el.Cam; x = c.X; y = c.Y; w = c.W; h = c.H; rot = c.Rotation; }
-            else BoxOf(el.Key.Key, out x, out y, out w, out h, out rot);
+            else { var k = el.Key.Key; x = k.X; y = k.Y; w = k.W; h = k.H; rot = k.Rotation; }
         }
 
-        static void BoxOf(KeyElement k, out float x, out float y, out float w, out float h, out float rot) { x = k.X; y = k.Y; w = k.W; h = k.H; rot = k.Rotation; }
+        // ── 편집 창: 구운 뒤에 값이 바뀐 요소는 지금 값 자리에 ──
+
+        /// <summary>
+        /// 켜면 요소를 프리셋의 지금 위치·크기·회전에 맞춰 그려요. 고칠 때마다 다시 굽는 데 시간이 걸려서,
+        /// 그동안 (방향키를 누르고 있거나 잇달아 끌 때) 그림이 옛 자리에 남아 테두리와 어긋나지 않게.
+        /// </summary>
+        public bool Live;
+        /// <summary>지금 값이 구운 것과 다른 요소가 있는지 (마지막으로 그렸을 때).</summary>
+        public bool LiveMoved { get; private set; }
+        readonly Dictionary<KeyElement, Elem> elemOf = new Dictionary<KeyElement, Elem>();
+        static readonly string[] KindMaps = { "keyPositions", "statPositions", "spritePositions", "camPositions", "graphPositions", "knobPositions", "cursorPositions" };
+
+        static float[] RawBox(Dictionary<string, object> r) { return new[] { J.Num(r, "dx", 0), J.Num(r, "dy", 0), J.Num(r, "width", 60), J.Num(r, "height", 60), J.Num(r, "rotation", 0) }; }
+
+        void LinkLive(string tab)
+        {
+            foreach (var el in elems)
+            {
+                if (el.Key != null) elemOf[el.Key.Key] = el;
+                var arr = J.Arr(J.Obj(Preset.Root, KindMaps[el.Kind]), tab);
+                el.Raw = arr != null && el.Order < arr.Count ? arr[el.Order] as Dictionary<string, object> : null;
+                if (el.Raw != null) { el.Was = RawBox(el.Raw); el.Now = (float[])el.Was.Clone(); }
+            }
+        }
+
+        /// <summary>목록이 바뀐 뒤 (지우기, 되돌리기로 객체가 새로 생김): 같은 id끼리 다시 잇고, 없어진 요소는 바로 안 보이게. 아직 안 구운 새 요소가 있으면 true.</summary>
+        public bool Relink()
+        {
+            var by = new Dictionary<string, Dictionary<string, object>>(); var all = new HashSet<object>();
+            foreach (var m in KindMaps)
+            {
+                var arr = J.Arr(J.Obj(Preset.Root, m), Layout.TabId);
+                if (arr != null) foreach (var o in arr) { all.Add(o); string id = J.Str(o, "id"); if (!string.IsNullOrEmpty(id)) by[m + id] = o as Dictionary<string, object>; }
+            }
+            foreach (var el in elems)
+            {
+                if (el.Raw == null) continue;
+                Dictionary<string, object> r; string id = J.Str(el.Raw, "id");
+                el.Gone = false;
+                if (all.Contains(el.Raw)) continue;
+                if (!string.IsNullOrEmpty(id)) { if (by.TryGetValue(KindMaps[el.Kind] + id, out r) && r != null) el.Raw = r; else el.Gone = true; continue; }
+                var list = J.Arr(J.Obj(Preset.Root, KindMaps[el.Kind]), Layout.TabId); // id가 없는 요소는 순서로
+                r = list != null && el.Order < list.Count ? list[el.Order] as Dictionary<string, object> : null;
+                if (r != null) el.Raw = r; else el.Gone = true;
+            }
+            foreach (var el in elems) if (el.Raw != null && !el.Gone) all.Remove(el.Raw);
+            foreach (var o in all) if (!J.Bool(o, "hidden", false)) return true;
+            return false;
+        }
+
+        void ReadLive()
+        {
+            LiveMoved = false;
+            for (int i = 0; i < elems.Count; i++)
+            {
+                var el = elems[i];
+                if (el.Raw == null) continue;
+                float[] w = el.Was, n = el.Now;
+                n[0] = J.Num(el.Raw, "dx", 0); n[1] = J.Num(el.Raw, "dy", 0); n[2] = J.Num(el.Raw, "width", 60); n[3] = J.Num(el.Raw, "height", 60); n[4] = J.Num(el.Raw, "rotation", 0);
+                el.Moved = Live && (n[0] != w[0] || n[1] != w[1] || n[2] != w[2] || n[3] != w[3] || n[4] != w[4]);
+                LiveMoved |= el.Moved;
+            }
+        }
+
+        static void BoxOf(Elem el, out float x, out float y, out float w, out float h, out float rot)
+        {
+            BuiltBox(el, out x, out y, out w, out h, out rot);
+            if (!el.Moved) return;
+            float[] a = el.Was, b = el.Now;
+            x += b[0] - a[0]; y += b[1] - a[1]; rot += b[4] - a[4];
+            if (a[2] > 0.01f) w *= Math.Max(0.01f, b[2]) / a[2];
+            if (a[3] > 0.01f) h *= Math.Max(0.01f, b[3]) / a[3];
+        }
+
+        void MoveLive(Elem el, int before, List<DrawCmd> cmds)
+        {
+            float x, y, w, h, r, X, Y, W, H, R;
+            BuiltBox(el, out x, out y, out w, out h, out r); BoxOf(el, out X, out Y, out W, out H, out R);
+            float nx = X + W / 2, ny = Y + H / 2, sx = w > 0.01f ? W / w : 1, sy = h > 0.01f ? H / h : 1;
+            for (int i = before; i < cmds.Count; i++)
+            {
+                var c = cmds[i];
+                StretchCmd(ref c, x + w / 2, y + h / 2, nx, ny, sx, sy, r);
+                if (R != r) RotateCmd(ref c, R - r, nx, ny);
+                cmds[i] = c;
+            }
+        }
+
+        /// <summary>끄는 중에 장면이 새로 바뀌면 끌던 모습을 이어받아요.</summary>
+        public void CopyOff(Scene o)
+        {
+            OffKind = o.OffKind; OffIndex = o.OffIndex; OffMany = o.OffMany; OffX = o.OffX; OffY = o.OffY; OffRot = o.OffRot; Stretch = o.Stretch;
+            float dx = o.Layout.OffsetX - Layout.OffsetX, dy = o.Layout.OffsetY - Layout.OffsetY;
+            OffCX = o.OffCX + dx; OffCY = o.OffCY + dy;
+            FromX = o.FromX + dx; FromY = o.FromY + dy; FromW = o.FromW; FromH = o.FromH; ToX = o.ToX + dx; ToY = o.ToY + dy; ToW = o.ToW; ToH = o.ToH;
+        }
 
         void StretchElem(Elem el, KeyElement host, int before, List<DrawCmd> cmds)
         {
@@ -1098,7 +1195,7 @@ namespace DMNoteKeyViewer.Core
             if (host != null)
             {
                 // 키에 붙은 그림: 자리는 키를 따라가고 크기는 덜 바뀐 쪽만큼 (편집 창 FollowHosts와 같이)
-                float hr; BoxOf(host, out x, out y, out w, out h, out hr);
+                float hr; Elem he; if (!elemOf.TryGetValue(host, out he)) return; BoxOf(he, out x, out y, out w, out h, out hr);
                 float hx = x + w / 2, hy = y + h / 2; double a = hr * Math.PI / 180; float cs = (float)Math.Cos(a), sn = (float)Math.Sin(a);
                 float dx = cx - hx, dy = cy - hy, lx = (dx * cs + dy * sn) * sx, ly = (-dx * sn + dy * cs) * sy;
                 nx = ToX + (hx - FromX) * sx + lx * cs - ly * sn; ny = ToY + (hy - FromY) * sy + lx * sn + ly * cs;
@@ -1127,6 +1224,8 @@ namespace DMNoteKeyViewer.Core
 
         void ApplyOff(Elem el, int before, List<DrawCmd> cmds)
         {
+            if (el.Gone && Live) { cmds.RemoveRange(before, cmds.Count - before); return; }
+            if (el.Moved) MoveLive(el, before, cmds);
             if (OffKind < 0 && OffMany == null) return;
             KeyElement by = null;
             int kind, idx; IdOf(el, out kind, out idx);
@@ -1143,7 +1242,7 @@ namespace DMNoteKeyViewer.Core
                 var c = cmds[i];
                 if (c.Affine) { c.E += OffX; c.F += OffY; }
                 else { c.X += OffX; c.Y += OffY; c.PivotX += OffX; c.PivotY += OffY; }
-                if (OffRot != 0) RotateCmd(ref c);
+                if (OffRot != 0) RotateCmd(ref c, OffRot, OffCX, OffCY);
                 cmds[i] = c;
             }
         }
@@ -1359,21 +1458,8 @@ namespace DMNoteKeyViewer.Core
             var list = new List<ElemInfo>();
             foreach (var el in elems)
             {
-                if (el.Sprite != null)
-                {
-                    var d = el.Sprite.Rt.Def;
-                    list.Add(new ElemInfo { Kind = 2, Index = d.Order, X = d.X, Y = d.Y, W = d.W, H = d.H, Rotation = d.Rotation, Z = d.Z });
-                }
-                else if (el.Cam != null)
-                {
-                    var c = el.Cam;
-                    list.Add(new ElemInfo { Kind = 3, Index = c.Order, X = c.X, Y = c.Y, W = c.W, H = c.H, Rotation = c.Rotation, Z = c.Z });
-                }
-                else
-                {
-                    var k = el.Key.Key;
-                    list.Add(new ElemInfo { Kind = el.Key.ElemKind != 0 ? el.Key.ElemKind : el.Key.IsStat ? 1 : 0, Index = k.Index, X = k.X, Y = k.Y, W = k.W, H = k.H, Rotation = k.Rotation, Z = k.Z });
-                }
+                float x, y, w, h, r; BoxOf(el, out x, out y, out w, out h, out r); int kind, idx; IdOf(el, out kind, out idx);
+                list.Add(new ElemInfo { Kind = kind, Index = idx, X = x, Y = y, W = w, H = h, Rotation = r, Z = el.Z });
             }
             return list;
         }
@@ -1571,6 +1657,7 @@ namespace DMNoteKeyViewer.Core
             if (Spans != null) Spans.Clear();
             Stats.Tick(now);
             graphNow = now;
+            if (Live || LiveMoved) ReadLive();
             for (int gi = 0; gi < graphVis.Count; gi++) { var g = graphVis[gi].Graph; g.Tick(now, Stats.Value(g.StatType)); }
             // 0. 배경색 (요소들이 차지하는 상자)
             if (BackgroundEnabled && Preset.Background.HasValue)
@@ -1609,29 +1696,29 @@ namespace DMNoteKeyViewer.Core
             }
         }
 
-        void RotateCmd(ref DrawCmd c)
+        static void RotateCmd(ref DrawCmd c, float deg, float ax, float ay)
         {
-            double r = OffRot * Math.PI / 180.0;
+            double r = deg * Math.PI / 180.0;
             float cs = (float)Math.Cos(r), sn = (float)Math.Sin(r);
             if (c.Affine)
             {
-                float ex = c.E - OffCX, fy = c.F - OffCY;
-                c.E = OffCX + ex * cs - fy * sn; c.F = OffCY + ex * sn + fy * cs;
+                float ex = c.E - ax, fy = c.F - ay;
+                c.E = ax + ex * cs - fy * sn; c.F = ay + ex * sn + fy * cs;
                 float a = c.A, cc = c.C;
                 c.A = a * cs - cc * sn; c.C = a * sn + cc * cs;
                 float b = c.B, dd = c.D;
                 c.B = b * cs - dd * sn; c.D = b * sn + dd * cs;
                 return;
             }
-            if (c.Rotation == 0) { c.PivotX = OffCX; c.PivotY = OffCY; }
+            if (c.Rotation == 0) { c.PivotX = ax; c.PivotY = ay; }
             else
             {
-                float px = c.PivotX - OffCX, py = c.PivotY - OffCY;
-                float nx = OffCX + px * cs - py * sn, ny = OffCY + px * sn + py * cs;
+                float px = c.PivotX - ax, py = c.PivotY - ay;
+                float nx = ax + px * cs - py * sn, ny = ay + px * sn + py * cs;
                 c.X += nx - c.PivotX; c.Y += ny - c.PivotY;
                 c.PivotX = nx; c.PivotY = ny;
             }
-            c.Rotation += OffRot;
+            c.Rotation += deg;
         }
 
         Dictionary<KeyVis, int> noteSlot;
