@@ -238,6 +238,7 @@ namespace DMNoteKeyViewer
         {
             if (paintPicking) StopPaintPicker();
             SaveBack(); ClearSel(); DropBack(); StopNukki(); nukLast = null; nukNet = null; nukAi = null; nukAiOf = null; nukPts = null;
+            dotTool = PT.Back; dotAt = -10;
             paint = null; paintEl = null; paintHost = null; paintNewS = PaintNewScale; cutPts = null; pDrag = 0; pAsk = false;
             if (paintTex != null) { Destroy(paintTex); paintTex = null; }
         }
@@ -245,6 +246,7 @@ namespace DMNoteKeyViewer
         void DestroyPaint()
         {
             ClosePaint();
+            if (dotTex != null) Destroy(dotTex); dotTex = null;
             if (scrTex != null) Destroy(scrTex); scrTex = null; if (svTex != null) Destroy(svTex); if (hueTex != null) Destroy(hueTex); if (gradTex != null) Destroy(gradTex); gradTex = null; gradTexFor = null; if (lineMat != null) Destroy(lineMat);
             svTex = hueTex = null; lineMat = null;
         }
@@ -360,7 +362,7 @@ namespace DMNoteKeyViewer
             Ui.Fill(view, Ui.Hex("#141416"));
             if (e.type == EventType.Repaint) PaintBlit(view);
             if (e.type == EventType.Repaint) { SelView(view); NukkiStrokeView(view); LayerPill(view); }
-            if (e.type == EventType.Repaint) PaintLines(view, e);
+            if (e.type == EventType.Repaint) { PaintLines(view, e); BrushDotView(view); }
             // 선이 삐져나온 곳을 덮어요
             Ui.Fill(Ui.R(1, 1, WW - 2, 45), Ui.PanelBg);
             Ui.Fill(Ui.R(1, 46, 77, WH - 47), Ui.PanelBg);
