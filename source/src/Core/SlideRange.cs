@@ -27,7 +27,7 @@ namespace DMNoteKeyViewer.Core
             // 테두리·라운딩
             { "pxs", new float[] { 1, 30 } }, { "bw", new float[] { 0, 20 } }, { "br", new float[] { 0, 100 } }, { "crad", new float[] { 0, 100 } }, { "cbw", new float[] { 0, 20 } }, { "irad", new float[] { 0, 200 } }, { "iolw", new float[] { 0, 30 } },
             // 그림자
-            { "shpos", new float[] { -50, 50 } }, { "shblur", new float[] { 0, 50 } }, { "cshpos", new float[] { -50, 50 } }, { "cshb", new float[] { 0, 50 } },
+            { "shpos", new float[] { -50, 50 } }, { "shblur", new float[] { 0, 50 } }, { "cshpos", new float[] { -50, 50 } }, { "ishpos", new float[] { -50, 50 } }, { "ishb", new float[] { 0, 50 } }, { "cshb", new float[] { 0, 50 } },
             { "tspos", new float[] { -20, 20 } }, { "ctspos", new float[] { -20, 20 } }, { "tshp", new float[] { -50, 50 } }, { "tshb", new float[] { 0, 50 } },
             // 누르는 애니메이션·판정·소리
             { "pam", new float[] { -100, 90 } }, { "pams", new float[] { 30, 999 } }, { "judgeop", new float[] { 0, 100 } }, { "vol", new float[] { 0, 100 } },

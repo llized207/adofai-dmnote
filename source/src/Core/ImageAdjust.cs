@@ -7,7 +7,7 @@ using System.Globalization;
 namespace DMNoteKeyViewer.Core
 {
     /// <summary>
-    /// 스프라이트 이미지 보정 (이 모드 전용): 모서리 라운딩, 밝기·대비·채도·색조, 좌우/상하 반전, 그림 모양을 따라가는 외곽선.
+    /// 스프라이트 이미지 보정 (이 모드 전용): 모서리 라운딩, 밝기·대비·채도·색조, 좌우/상하 반전, 그림 모양을 따라가는 외곽선과 그림자.
     /// 텍스처를 구울 때 한 번만 계산해서 매 프레임 비용은 없어요. 투명도는 그릴 때 곱해요 (Alpha).
     /// </summary>
     public sealed class ImageAdjust
@@ -19,7 +19,8 @@ namespace DMNoteKeyViewer.Core
         public float OutlineW;                                 // px (보이는 이미지 기준, 바깥쪽으로)
         public RGBA OutlineColor = RGBA.White;
         public Gradient OutlineGradient;                       // 있으면 단색 대신
-        string outlineKey = "";
+        public ShadowSpec Shadow;                              // 그림 모양 그대로의 그림자 (imageShadow). 외곽선까지 포함한 모양이에요
+        string outlineKey = "", shadowKey = "";
 
         public static ImageAdjust Parse(Dictionary<string, object> el)
         {
@@ -40,15 +41,124 @@ namespace DMNoteKeyViewer.Core
             {
                 var g = Gradient.Parse(J.Raw(el, "imageOutlineGradient"));
                 if (g != null && g.Stops.Count >= 2) a.OutlineGradient = g;
-                var c = a.OutlineColor;
-                a.outlineKey = string.Format(CultureInfo.InvariantCulture, "{0:0.####},{1:0.####},{2:0.####},{3:0.####}", c.R, c.G, c.B, c.A);
-                if (a.OutlineGradient != null)
-                {
-                    a.outlineKey = "g" + g.Angle.ToString(CultureInfo.InvariantCulture);
-                    foreach (var s in g.Stops) a.outlineKey += string.Format(CultureInfo.InvariantCulture, ";{0:0.####}:{1:0.####},{2:0.####},{3:0.####},{4:0.####}", s.Pos, s.Color.R, s.Color.G, s.Color.B, s.Color.A);
-                }
+                a.outlineKey = PaintKey(a.OutlineColor, a.OutlineGradient);
+            }
+            bool sp; var sh = KeyStyle.ParseShadow(J.Raw(el, "imageShadow"), out sp);
+            if (sh != null && (sh.Gradient != null || sh.Color.A > 0))
+            {
+                sh.OffsetX = Math.Max(-500, Math.Min(500, sh.OffsetX)); sh.OffsetY = Math.Max(-500, Math.Min(500, sh.OffsetY)); sh.Blur = Math.Min(200, sh.Blur);
+                a.Shadow = sh; a.shadowKey = PaintKey(sh.Color, sh.Gradient);
             }
             return a;
+        }
+
+        static string PaintKey(RGBA c, Gradient g)
+        {
+            if (g == null) return string.Format(CultureInfo.InvariantCulture, "{0:0.####},{1:0.####},{2:0.####},{3:0.####}", c.R, c.G, c.B, c.A);
+            string k = "g" + g.Angle.ToString(CultureInfo.InvariantCulture);
+            foreach (var s in g.Stops) k += string.Format(CultureInfo.InvariantCulture, ";{0:0.####}:{1:0.####},{2:0.####},{3:0.####},{4:0.####}", s.Pos, s.Color.R, s.Color.G, s.Color.B, s.Color.A);
+            return k;
+        }
+
+        /// <summary>그림 바깥에 뭔가 두르는지 (외곽선·그림자). 그러면 텍스처가 그림보다 커져요.</summary>
+        public bool Around { get { return OutlineW > 0 || Shadow != null; } }
+
+        /// <summary>텍스처가 그림보다 커지는 만큼 (왼·위·오른·아래, 텍스처 픽셀). kx, ky = 보이는 1px이 텍스처로 몇 픽셀인지.</summary>
+        public int[] Pads(float kx, float ky)
+        {
+            int ox = OutlineW > 0 ? (int)Math.Ceiling(OutlineW * kx) + 1 : 0, oy = OutlineW > 0 ? (int)Math.Ceiling(OutlineW * ky) + 1 : 0;
+            var p = new[] { ox, oy, ox, oy };
+            if (Shadow == null) return p;
+            var s = ShadowPads(kx, ky);
+            for (int i = 0; i < 4; i++) p[i] += s[i];
+            return p;
+        }
+
+        int[] ShadowPads(float kx, float ky)
+        {
+            float ex = Shadow.Blur * 1.5f * kx + 1, ey = Shadow.Blur * 1.5f * ky + 1, dx = Shadow.OffsetX * kx, dy = Shadow.OffsetY * ky;
+            return new[] { Up0(ex - dx), Up0(ey - dy), Up0(ex + dx), Up0(ey + dy) };
+        }
+
+        static int Up0(float v) { return Math.Max(0, (int)Math.Ceiling(v)); }
+
+        /// <summary>외곽선 → 그림자 순서로 두른 새 캔버스. 크기는 Pads만큼 커져요.</summary>
+        public Canvas Surround(Canvas c, float kx, float ky)
+        {
+            if (OutlineW > 0) c = Outline(c, OutlineW * kx, OutlineW * ky, (int)Math.Ceiling(OutlineW * kx) + 1, (int)Math.Ceiling(OutlineW * ky) + 1);
+            return Shadow != null ? DropShadow(c, kx, ky) : c;
+        }
+
+        /// <summary>두른 것의 캐시 키.</summary>
+        public string AroundKey(float kx, float ky)
+        {
+            string k = OutlineKey(OutlineW * kx, OutlineW * ky);
+            if (Shadow != null) k += string.Format(CultureInfo.InvariantCulture, "|sh{0:0.##},{1:0.##},{2:0.##},{3:0.##},{4}", Shadow.OffsetX * kx, Shadow.OffsetY * ky, Shadow.Blur * kx, Shadow.Blur * ky, shadowKey);
+            return k;
+        }
+
+        /// <summary>
+        /// 그림의 투명도를 흐리고 밀어서 그림 밑에 깔아요. 많이 흐릴 때는 작게 줄여서 흐린 뒤 늘려요 (눈에 안 띄고 훨씬 빨라요).
+        /// </summary>
+        Canvas DropShadow(Canvas src, float kx, float ky)
+        {
+            float sx = Shadow.Blur * 0.5f * kx, sy = Shadow.Blur * 0.5f * ky, dx = Shadow.OffsetX * kx, dy = Shadow.OffsetY * ky;
+            var pad = ShadowPads(kx, ky); int L = pad[0], T = pad[1], w = src.W + L + pad[2], h = src.H + T + pad[3];
+            int f = Math.Max(1, Math.Min(16, (int)(Math.Min(sx, sy) / 2)));
+            int gx = (int)Math.Ceiling(sx * 3 / f) + 2, gy = (int)Math.Ceiling(sy * 3 / f) + 2; // 줄인 칸의 여백
+            int gw = (src.W + f - 1) / f + gx * 2, gh = (src.H + f - 1) / f + gy * 2;
+            var a = new float[gw * gh]; float inv = 1f / (f * f);
+            Work.Rows(gh - gy * 2, gw * f * 2, (r0, r1) =>
+            {
+                for (int j = r0; j < r1; j++)
+                    for (int y = j * f; y < Math.Min(src.H, j * f + f); y++)
+                        for (int x = 0, i = (y * src.W) * 4 + 3, o = (j + gy) * gw + gx; x < src.W; x++, i += 4) a[o + x / f] += src.Px[i] * inv;
+            });
+            var tmp = new float[a.Length];
+            foreach (int r in Boxes(sx / f)) if (r > 0) { GlyphRaster.BoxH(a, tmp, gw, gh, r); var q = a; a = tmp; tmp = q; }
+            foreach (int r in Boxes(sy / f)) if (r > 0) { GlyphRaster.BoxV(a, tmp, gw, gh, r); var q = a; a = tmp; tmp = q; }
+            var al = a; var gr = Shadow.Gradient; var solid = PRGBA.From(Shadow.Color);
+            var lut = gr != null ? new PRGBA[1025] : null;
+            if (lut != null) { for (int i = 0; i <= 1024; i++) lut[i] = gr.Sample(i / 1024f); gr.T(0, 0, w, h); }
+            var c = new Canvas(w, h);
+            Work.Rows(h, w * 3, (r0, r1) =>
+            {
+                for (int y = r0; y < r1; y++)
+                {
+                    float v = y + 0.5f - T - dy, fy = v / f + gy - 0.5f; int y0 = (int)Math.Floor(fy); float ty = fy - y0; int iy = y - T;
+                    bool row = y0 >= 0 && y0 + 1 < gh;
+                    for (int x = 0, i = y * w * 4; x < w; x++, i += 4)
+                    {
+                        float u = x + 0.5f - L - dx, fx = u / f + gx - 0.5f; int x0 = (int)Math.Floor(fx);
+                        if (row && x0 >= 0 && x0 + 1 < gw)
+                        {
+                            float tx = fx - x0; int p = y0 * gw + x0;
+                            float cov = Clamp((al[p] * (1 - tx) + al[p + 1] * tx) * (1 - ty) + (al[p + gw] * (1 - tx) + al[p + gw + 1] * tx) * ty);
+                            if (cov > 0)
+                            {
+                                var q = lut != null ? lut[(int)(gr.T(u, v, src.W, src.H) * 1024 + 0.5f)] : solid;
+                                c.Px[i] = q.R * cov; c.Px[i + 1] = q.G * cov; c.Px[i + 2] = q.B * cov; c.Px[i + 3] = q.A * cov;
+                            }
+                        }
+                        int ix = x - L;
+                        if (ix < 0 || iy < 0 || ix >= src.W || iy >= src.H) continue;
+                        int s = (iy * src.W + ix) * 4; float k = 1 - src.Px[s + 3];
+                        for (int j = 0; j < 4; j++) c.Px[i + j] = src.Px[s + j] + c.Px[i + j] * k;
+                    }
+                }
+            });
+            return c;
+        }
+
+        /// <summary>가우스 흐림을 대신할 상자 흐림 3번의 반지름.</summary>
+        static int[] Boxes(float sigma)
+        {
+            var o = new int[3];
+            if (sigma < 0.3f) return o;
+            int wl = (int)Math.Floor(Math.Sqrt(4 * sigma * sigma + 1)); if (wl % 2 == 0) wl--;
+            int m = (int)Math.Round((12 * sigma * sigma - 3 * wl * wl - 12 * wl - 9) / (-4.0 * wl - 4));
+            for (int i = 0; i < 3; i++) o[i] = ((i < m ? wl : wl + 2) - 1) / 2;
+            return o;
         }
 
         static float Pct(Dictionary<string, object> el, string key) { return Math.Max(0, Math.Min(2, J.Num(el, key, 100) / 100f)); }

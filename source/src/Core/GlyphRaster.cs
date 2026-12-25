@@ -205,7 +205,7 @@ namespace DMNoteKeyViewer.Core
             return new GlyphBitmap { W = w, H = h, A = o, Left = g.Left - pad, Top = g.Top + pad, Advance = g.Advance };
         }
 
-        static void BoxH(float[] s, float[] d, int w, int h, int r)
+        internal static void BoxH(float[] s, float[] d, int w, int h, int r)
         {
             float inv = 1f / (r + r + 1);
             for (int y = 0; y < h; y++)
@@ -223,7 +223,7 @@ namespace DMNoteKeyViewer.Core
             }
         }
 
-        static void BoxV(float[] s, float[] d, int w, int h, int r)
+        internal static void BoxV(float[] s, float[] d, int w, int h, int r)
         {
             float inv = 1f / (r + r + 1);
             for (int x = 0; x < w; x++)

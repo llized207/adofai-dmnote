@@ -57,32 +57,40 @@ namespace DMNoteKeyViewer
             var pl = J.Obj(el, "paintLayers");
             if (pl != null && J.Str(pl, "source") != idle) pl = null;
 
-            float w = J.Num(el, "width", 100), h = J.Num(el, "height", 100), pad = 0;
+            float w = J.Num(el, "width", 100), h = J.Num(el, "height", 100);
             float cx = J.Num(el, "dx", 0) + w / 2, cy = J.Num(el, "dy", 0) + h / 2;
-            // 라운딩·색 보정·반전·외곽선은 키에 없는 설정이라 그림에 구워 넣어요
+            // 라운딩·색 보정·반전·외곽선·그림자는 키에 없는 설정이라 그림에 구워 넣어요
             var adj = ImageAdjust.Parse(el);
-            if (adj.Bakes || adj.OutlineW > 0 || adj.Alpha < 1)
+            if (adj.Bakes || adj.Around || adj.Alpha < 1)
             {
-                string a = BakeAdjusted(idle, adj, w, h), b = active != null ? BakeAdjusted(active, adj, w, h) : null;
-                if (a != null) { idle = a; pad = adj.OutlineW; pl = null; if (b != null) active = b; }
-                else Toast("움직이는 이미지는 색 보정·외곽선 없이 옮겨져요");
+                float[] pad, pad2;
+                string a = BakeAdjusted(idle, adj, w, h, out pad), b = active != null ? BakeAdjusted(active, adj, w, h, out pad2) : null;
+                if (a != null)
+                {
+                    idle = a; pl = null; if (b != null) active = b;
+                    // 그림자 쪽으로 더 커진 만큼 가운데를 옮겨서 그림은 제자리에
+                    var mv = Rot(new Vector2((pad[2] - pad[0]) / 2, (pad[3] - pad[1]) / 2), J.Num(el, "rotation", 0));
+                    cx += mv.x; cy += mv.y; w += pad[0] + pad[2]; h += pad[1] + pad[3];
+                }
+                else Toast("움직이는 이미지는 색 보정·외곽선·그림자 없이 옮겨져요");
             }
             list.Remove(el);
-            MakeKey(idle, active, cx, cy, w + pad * 2, h + pad * 2, J.Num(el, "rotation", 0), pl, J.Raw(el, "zIndex"));
+            MakeKey(idle, active, cx, cy, w, h, J.Num(el, "rotation", 0), pl, J.Raw(el, "zIndex"));
         }
 
-        string BakeAdjusted(string rf, ImageAdjust adj, float w, float h)
+        string BakeAdjusted(string rf, ImageAdjust adj, float w, float h, out float[] pad)
         {
+            pad = new float[4];
             try
             {
                 var res = ov.CurrentPreset.ResolveImage(rf);
                 var im = res != null ? ReadImage(res.Data) : null;
                 if (im == null || im.Animated) return null;
-                float k = Mathf.Min(Mathf.Max(2f, Mathf.Max(im.W / w, im.H / h)), 2000f / (Mathf.Max(w, h) + adj.OutlineW * 2));
+                float k = Mathf.Min(Mathf.Max(2f, Mathf.Max(im.W / w, im.H / h)), 2000f / (Mathf.Max(w, h) + (adj.Around ? Mathf.Max(adj.Pads(1, 1)) * 2 : 0)));
                 var c = im.Resample(Mathf.Max(1, Mathf.RoundToInt(w * k)), Mathf.Max(1, Mathf.RoundToInt(h * k)));
                 float kx = c.W / w, ky = c.H / h;
                 if (adj.Bakes) adj.Apply(c, adj.Radius * kx);
-                if (adj.OutlineW > 0) c = adj.Outline(c, adj.OutlineW * kx, adj.OutlineW * ky, Mathf.CeilToInt(adj.OutlineW * kx), Mathf.CeilToInt(adj.OutlineW * ky));
+                if (adj.Around) { var pd = adj.Pads(kx, ky); pad = new[] { pd[0] / kx, pd[1] / ky, pd[2] / kx, pd[3] / ky }; c = adj.Surround(c, kx, ky); }
                 var px = c.ToRgba32(false);
                 if (adj.Alpha < 1) for (int i = 3; i < px.Length; i += 4) px[i] = (byte)(px[i] * adj.Alpha + 0.5f);
                 return ov.AddImage(new PaintDoc(c.W, c.H, px).Encode(0, 0, c.W, c.H), "png", true);

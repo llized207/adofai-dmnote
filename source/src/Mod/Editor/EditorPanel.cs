@@ -742,31 +742,38 @@ namespace DMNoteKeyViewer
                 Acc = _ => new CAcc(el, "borderColor", "borderGradient", RGBA.White, null, null, null),
             });
             cards.Add(g);
+            cards.Add(DropCard(el, "shadow", "csh"));
+        }
+
+        /// <summary>그림자 카드 (캠·영상·모니터 화면, 이미지). 이미지는 켰을 때만 나머지 줄이 나와요.</summary>
+        CardDef DropCard(Dictionary<string, object> el, string key, string id)
+        {
             Func<Dictionary<string, object>> sh = () =>
             {
-                var o = J.Obj(el, "shadow");
-                if (o == null) { o = new Dictionary<string, object> { { "enabled", false }, { "color", "rgba(0, 0, 0, 0.5)" }, { "offsetX", 0.0 }, { "offsetY", 4.0 }, { "blur", 12.0 } }; el["shadow"] = o; }
+                var o = J.Obj(el, key);
+                if (o == null) { o = new Dictionary<string, object> { { "enabled", false }, { "color", "rgba(0, 0, 0, 0.5)" }, { "offsetX", 0.0 }, { "offsetY", 4.0 }, { "blur", 12.0 } }; el[key] = o; }
                 return o;
             };
             var h = new CardDef();
-            h.Rows.Add(new Row { Kind = RK.Toggle, Label = "그림자", GetB = () => { var o = J.Obj(el, "shadow"); return o != null && J.Bool(o, "enabled", true); }, SetB = v => { sh()["enabled"] = v; Changed(); } });
+            h.Rows.Add(new Row { Kind = RK.Toggle, Label = "그림자", GetB = () => { var o = J.Obj(el, key); return o != null && J.Bool(o, "enabled", true); }, SetB = v => { sh()["enabled"] = v; Changed(); } });
+            if (key != "shadow" && !(J.Obj(el, key) != null && J.Bool(J.Obj(el, key), "enabled", true))) return h;
             h.Rows.Add(new Row
             {
                 Kind = RK.ColorRow, Label = "그림자 색", Overlay = true,
                 Acc = _ => CAcc.CustomG(
-                    () => Css.ParseOr(J.Str(J.Obj(el, "shadow"), "color"), new RGBA(0, 0, 0, 0.5f)),
+                    () => Css.ParseOr(J.Str(J.Obj(el, key), "color"), new RGBA(0, 0, 0, 0.5f)),
                     scol => { var o = sh(); o["color"] = ColorString(scol); o.Remove("gradient"); o["enabled"] = true; Changed(); },
-                    () => Gradient.Parse(J.Raw(J.Obj(el, "shadow"), "gradient")),
+                    () => Gradient.Parse(J.Raw(J.Obj(el, key), "gradient")),
                     sgr => { var o = sh(); o["gradient"] = GradToJson(sgr); o["color"] = ColorString(sgr.Stops[0].Color); o["enabled"] = true; Changed(); }),
             });
             h.Rows.Add(new Row
             {
-                Kind = RK.XY, Id = "cshpos", Label = "그림자 위치",
-                GetN = () => J.Num(J.Obj(el, "shadow"), "offsetX", 0), SetN = v => { var o = sh(); o["offsetX"] = Round(Mathf.Clamp(v, -200, 200)); o["enabled"] = true; Changed(); },
-                GetN2 = () => J.Num(J.Obj(el, "shadow"), "offsetY", 4), SetN2 = v => { var o = sh(); o["offsetY"] = Round(Mathf.Clamp(v, -200, 200)); o["enabled"] = true; Changed(); },
+                Kind = RK.XY, Id = id + "pos", Label = "그림자 위치",
+                GetN = () => J.Num(J.Obj(el, key), "offsetX", 0), SetN = v => { var o = sh(); o["offsetX"] = Round(Mathf.Clamp(v, -200, 200)); o["enabled"] = true; Changed(); },
+                GetN2 = () => J.Num(J.Obj(el, key), "offsetY", 4), SetN2 = v => { var o = sh(); o["offsetY"] = Round(Mathf.Clamp(v, -200, 200)); o["enabled"] = true; Changed(); },
             });
-            h.Rows.Add(new Row { Kind = RK.Number, Id = "cshb", Label = "그림자 흐림", Suffix = "px", GetN = () => J.Num(J.Obj(el, "shadow"), "blur", 12), SetN = v => { var o = sh(); o["blur"] = Round(Mathf.Clamp(v, 0, 100)); o["enabled"] = true; Changed(); } });
-            cards.Add(h);
+            h.Rows.Add(new Row { Kind = RK.Number, Id = id + "b", Label = "그림자 흐림", Suffix = "px", GetN = () => J.Num(J.Obj(el, key), "blur", 12), SetN = v => { var o = sh(); o["blur"] = Round(Mathf.Clamp(v, 0, 100)); o["enabled"] = true; Changed(); } });
+            return h;
         }
 
         void BuildSpriteCards(List<CardDef> cards, Dictionary<string, object> el)
@@ -814,6 +821,7 @@ namespace DMNoteKeyViewer
                 Acc = _ => new CAcc(el, "imageOutlineColor", "imageOutlineGradient", RGBA.White, null, null, null),
             });
             cards.Add(o);
+            cards.Add(DropCard(el, "imageShadow", "ish")); // 그림 모양을 따라가는 그림자
         }
 
         // ── 패널 그리기 ──

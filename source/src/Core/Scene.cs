@@ -228,13 +228,15 @@ namespace DMNoteKeyViewer.Core
         [ThreadStatic] static List<object> texSink;   // 굽는 중에 만든 텍스처가 들어갈 곳 (스레드마다)
         [ThreadStatic] static List<Canvas> canvasSink;
 
+        static readonly int[] NoGrow = new int[4];
+
         sealed class SpriteVis
         {
             public SpriteRuntime Rt;
             public float Alpha = 1;          // 이미지 투명도
             public KeyVis Host; public string Show; // 붙은 키 (attachKey): 키의 누르는 애니메이션을 같이 해요. Show: held 누를 때만, idle 안 누를 때만
-            public float Outline;            // 외곽선 두께 (px)
-            public Dictionary<string, float[]> Pad; // 외곽선 자리: 텍스처가 이미지 상자보다 사방으로 큰 만큼 (px)
+            public int[] Grow;               // 외곽선·그림자가 이미지 밖으로 나가는 만큼 (왼·위·오른·아래 px)
+            public Dictionary<string, float[]> Pad; // 텍스처가 이미지 상자보다 큰 만큼 (왼·위·오른·아래 px)
             public readonly Dictionary<string, object> Tex = new Dictionary<string, object>();
             public readonly Dictionary<string, Anim> Anims = new Dictionary<string, Anim>();
         }
@@ -809,7 +811,7 @@ namespace DMNoteKeyViewer.Core
                     def.X -= Layout.OffsetX;
                     def.Y -= Layout.OffsetY;
                     var adj = ImageAdjust.Parse(raw);
-                    var sv = new SpriteVis { Rt = new SpriteRuntime(def), Alpha = adj.Alpha, Outline = adj.OutlineW, Host = host, Show = J.Str(raw, "attachShow") };
+                    var sv = new SpriteVis { Rt = new SpriteRuntime(def), Alpha = adj.Alpha, Grow = adj.Around ? adj.Pads(1, 1) : null, Host = host, Show = J.Str(raw, "attachShow") };
                     // 쓰일 수 있는 이미지마다 텍스처 (보이는 크기 × 배율에 맞춤)
                     var targets = new List<SpriteDef.Target> { def.Resolve(new HashSet<string>()) };
                     foreach (var pose in def.Poses)
@@ -830,7 +832,7 @@ namespace DMNoteKeyViewer.Core
                         def.Place(t, out rx, out ry, out rw, out rh);
                         int tw = (int)Math.Ceiling(Math.Min(size[0], Math.Min(2048f, rw * Scale * maxScale)));
                         int th = (int)Math.Ceiling(Math.Min(size[1], Math.Min(2048f, rh * Scale * maxScale)));
-                        if (adj.Radius > 0 || adj.OutlineW > 0)
+                        if (adj.Radius > 0 || adj.Around)
                         {
                             // 작은 그림도 모서리가 매끈하게: 보이는 크기만큼은 늘려서 구워요
                             tw = (int)Math.Ceiling(Math.Min(2048f, rw * Scale * maxScale));
@@ -839,21 +841,20 @@ namespace DMNoteKeyViewer.Core
                         tw = Math.Max(1, tw); th = Math.Max(1, th);
                         float radTex = rw > 0 ? adj.Radius * tw / rw : 0;
                         string ck = "spr|" + res.Signature + "|" + tw + "x" + th + adj.Key(radTex);
-                        float olx = 0, oly = 0; int padX = 0, padY = 0;
-                        if (adj.OutlineW > 0 && rw > 0 && rh > 0)
+                        float kx = rw > 0 ? tw / rw : 0, ky = rh > 0 ? th / rh : 0; bool around = adj.Around && kx > 0 && ky > 0;
+                        if (around)
                         {
-                            olx = adj.OutlineW * tw / rw; oly = adj.OutlineW * th / rh;
-                            padX = (int)Math.Ceiling(olx) + 1; padY = (int)Math.Ceiling(oly) + 1;
-                            ck += adj.OutlineKey(olx, oly);
+                            var pd = adj.Pads(kx, ky);
+                            ck += adj.AroundKey(kx, ky);
                             if (sv.Pad == null) sv.Pad = new Dictionary<string, float[]>();
-                            sv.Pad[t.Image] = new[] { padX * rw / tw, padY * rh / th };
+                            sv.Pad[t.Image] = new[] { pd[0] / kx, pd[1] / ky, pd[2] / kx, pd[3] / ky };
                         }
                         int w0 = tw, h0 = th;
                         Func<Img, Canvas> bake = src =>
                         {
                             var cv0 = src.Resample(w0, h0);
                             if (adj.Bakes) adj.Apply(cv0, radTex);
-                            return padX > 0 ? adj.Outline(cv0, olx, oly, padX, padY) : cv0;
+                            return around ? adj.Surround(cv0, kx, ky) : cv0;
                         };
                         string image = t.Image;
                         sv.Tex[image] = null; // 자리 잡기 (같은 이미지를 두 번 안 하게)
@@ -1229,8 +1230,8 @@ namespace DMNoteKeyViewer.Core
                     float rx, ry, rw, rh;
                     def.Place(t, out rx, out ry, out rw, out rh);
                     var m = SpriteAffine(def, t, t.Tf, rx, ry, rw, rh);
-                    float ol = sv.Outline;
-                    float[] us = { -ol, rw + ol, rw + ol, -ol }, vs = { -ol, -ol, rh + ol, rh + ol };
+                    var go = sv.Grow ?? NoGrow;
+                    float[] us = { -go[0], rw + go[2], rw + go[2], -go[0] }, vs = { -go[1], -go[1], rh + go[3], rh + go[3] };
                     for (int i = 0; i < 4; i++) grow(m[0] * us[i] + m[1] * vs[i] + m[4], m[2] * us[i] + m[3] * vs[i] + m[5]);
                 }
             }
@@ -1995,7 +1996,7 @@ namespace DMNoteKeyViewer.Core
             if (sv.Pad != null && sv.Pad.TryGetValue(t.Image, out pad))
             {
                 me -= ma * pad[0] + mb * pad[1]; mf -= mc * pad[0] + md * pad[1];
-                rw += pad[0] * 2; rh += pad[1] * 2;
+                rw += pad[0] + pad[2]; rh += pad[1] + pad[3];
             }
             cmds.Add(new DrawCmd
             {

@@ -655,7 +655,7 @@ namespace DMNoteKeyViewer.Core
             new[] { "눌린 모습 그리기", "Draw pressed look", "绘制按下外观", "押した時の絵を描く" },
             new[] { "그림으로 키를 만들었어요. 매핑할 키를 누르세요 (Esc로 건너뛰기)", "Key made from the drawing. Press the key to map (Esc to skip)", "已用图画生成按键。请按下要映射的键（Esc 跳过）", "絵からキーを作りました。割り当てるキーを押してください（Escでスキップ）" },
             new[] { "넣은 이미지가 없어요", "No image has been set", "尚未放入图片", "画像が入っていません" },
-            new[] { "움직이는 이미지는 색 보정·외곽선 없이 옮겨져요", "Animated images move over without color or outline adjustments", "动图转换时不含调色和描边", "動く画像は色補正・枠線なしで移されます" },
+            new[] { "움직이는 이미지는 색 보정·외곽선·그림자 없이 옮겨져요", "Animated images move over without color adjustments, outline or shadow", "动图转换时不含调色、描边和阴影", "動く画像は色補正・枠線・影なしで移されます" },
             new[] { "기본 모습에서 시작해요. 눌렸을 때 모습으로 고쳐 주세요", "Starts from the normal look. Change it to the pressed look", "从默认外观开始，请改成按下时的样子", "通常の絵から始まります。押した時の絵に直してください" },
             new[] { "고치던 키가 없어졌어요", "The key you were editing is gone", "正在编辑的按键已不存在", "編集中のキーがなくなりました" },
             new[] { "눌린 모습을 바꿨어요 (Ctrl+Z로 되돌리기)", "Pressed look changed (Ctrl+Z to undo)", "已更改按下外观（Ctrl+Z 撤销）", "押した時の絵を変えました（Ctrl+Z で元に戻す）" },
