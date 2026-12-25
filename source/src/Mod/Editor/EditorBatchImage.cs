@@ -26,6 +26,14 @@ namespace DMNoteKeyViewer
             return l;
         }
 
+        /// <summary>일괄 이미지를 넣을 수 있는 고른 요소: 키, KPS 같은 칸, 그래프.</summary>
+        List<Dictionary<string, object>> BatchEls()
+        {
+            var l = new List<Dictionary<string, object>>();
+            foreach (int kind in new[] { 0, 1, 4 }) foreach (int e in sel) if (KindOf(e) == kind) { var el = ElAt(e); if (el != null) l.Add(el); }
+            return l;
+        }
+
         void PickBatchImage(List<Dictionary<string, object>> keys)
         {
             if (FilePicker.IsOpen || keys.Count == 0) return;
@@ -68,13 +76,15 @@ namespace DMNoteKeyViewer
 
         void ApplyBatch()
         {
-            var list = ElemList(0); int n = 0; bool act = activeState;
+            var list = ElemList(0); var others = new HashSet<object>(); int n = 0;
+            foreach (int kind in new[] { 1, 4 }) { var o = ElemList(kind); if (o != null) others.UnionWith(o); }
             try
             {
                 var cut = new KeySlice(batImg, batX, batY, batW, batH);
                 foreach (var el in batKeys)
                 {
-                    if (list == null || !list.Contains(el)) continue;
+                    bool key = list != null && list.Contains(el), act = activeState && key; // 칸·그래프는 눌림 상태가 없어요
+                    if (!key && !others.Contains(el)) continue;
                     bool had = !string.IsNullOrEmpty(J.Str(el, "inactiveImage")) || !string.IsNullOrEmpty(J.Str(el, "activeImage"));
                     string modeKey = act && J.Raw(el, "activeImageMode") != null ? "activeImageMode" : "imageMode";
                     bool over = !had || J.Str(el, modeKey, "replace") == "overlay";

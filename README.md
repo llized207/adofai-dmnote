@@ -36,7 +36,7 @@ Ctrl+F10 → [프리셋] → [편집 열기]로 DM Note의 편집 화면을 참�
 - 오른쪽 패널의 키 / 노트 / 카운터 탭에서 값 바꾸기 (색 고르기, 키 매핑 포함)
 - 기능 검색: 오른쪽 패널 위의 검색 칸(Ctrl+F)에서 고른 요소의 설정을 찾아 바로 바꾸기 (초성으로도)
 - 레이어 목록(편집 창·그림판): Ctrl+클릭으로 하나씩, Shift+클릭으로 사이에 있는 것까지 여러 개 고르기
-- 일괄 이미지: 키를 여러 개 고르고 이미지 한 장을 뒤에 깔면, 키마다 겹친 부분만 잘라서 넣어요
+- 일괄 이미지: 키(KPS 같은 칸·그래프도)를 여러 개 고르고 이미지 한 장을 뒤에 깔면, 저마다 겹친 부분만 잘라서 넣어요
 - Ctrl+S로 프리셋 파일에 저장 (처음 저장할 때 .bak 백업)
 
 ### 그림판·3D 보기
@@ -109,7 +109,7 @@ You can also open it with Ctrl+F10 → [Preset] → [Open editor]. It runs insid
 - In the right panel: change values in the Key / Note / Counter tabs (including colors and key mapping)
 - Setting search: use the search box at the top of the right panel (Ctrl+F) to find a setting of the selected element and change it right there
 - Layer lists (editor and paint editor): Ctrl+click to pick several, Shift+click to pick everything in between
-- Image across keys: select several keys and place one image behind them, and each key gets the part it overlaps
+- Image across keys: select several keys (stat boxes like KPS and graphs work too) and place one image behind them, and each key gets the part it overlaps
 - Ctrl+S saves to the preset file (a .bak backup is made the first time)
 
 ### Paint editor and 3D view

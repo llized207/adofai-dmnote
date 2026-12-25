@@ -343,7 +343,7 @@ namespace DMNoteKeyViewer
             look.Rows.Add(NumS("bw", "테두리 두께", "borderWidth", 1, "px", el, 0, 100));
             look.Rows.Add(NumS("br", "라운딩", "borderRadius", 4, "px", el, 0, 500));
             PixelRows(look, el);
-            if (!stat) look.Rows.Add(SubBtn("커스텀 이미지", SubPop.Image));
+            look.Rows.Add(SubBtn("커스텀 이미지", SubPop.Image));
             if (act && string.IsNullOrEmpty(J.Str(el, "activeImage")) && !string.IsNullOrEmpty(J.Str(el, "inactiveImage"))) look.Rows.Add(DarkRow(el, "imdkp"));
             if (!stat && !Multi) look.Rows.Add(new Row { Kind = RK.Button, Label = act ? "눌린 모습 그리기" : "키 그림 그리기", Suffix = "열기", Click = () => OpenKeyPaint(el, act) });
             if (act && AnyOf(el, LookKeys))
@@ -487,6 +487,7 @@ namespace DMNoteKeyViewer
             look.Rows.Add(Num("bw", "테두리 두께", "borderWidth", 1, "px", el, 0, 100));
             look.Rows.Add(Num("br", "라운딩", "borderRadius", 4, "px", el, 0, 500));
             PixelRows(look, el);
+            look.Rows.Add(SubBtn("커스텀 이미지", SubPop.Image));
             cards.Add(look);
         }
 

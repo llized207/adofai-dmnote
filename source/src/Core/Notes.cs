@@ -20,6 +20,8 @@ namespace DMNoteKeyViewer.Core
         public float Length;             // trackHeight
         public float PivotX, PivotY;     // 키 중심
         public float Rotation;
+        public bool HasNext;             // 바로 오른쪽에 붙은 트랙이 있는지
+        public float NextX, Gap;         // 그 트랙의 왼쪽 끝, 그 사이 틈 (비슷한 틈끼리는 같은 값)
     }
 
     /// <summary>노트 모양 (트랙마다 하나).</summary>
@@ -278,8 +280,49 @@ namespace DMNoteKeyViewer.Core
                 });
             }
             TrimSideOverlap(result);
+            PairGaps(result);
             return result;
         }
+
+        /// <summary>
+        /// 옆 트랙과의 틈 찾기 (6px까지). 키 자리는 0.1px 단위라 같은 간격이어도 틈이 조금씩 달라서,
+        /// 0.6px 안에서 비슷한 틈은 같은 값으로 모아요 → 화면에서 어떤 틈은 0px, 어떤 틈은 1px로 보이지 않게.
+        /// </summary>
+        static void PairGaps(List<TrackGeom> tracks)
+        {
+            var l = new List<TrackGeom>();
+            foreach (var a in tracks)
+            {
+                if (a.Rotation != 0) continue;
+                float best = 6.001f;
+                foreach (var b in tracks)
+                {
+                    if (b == a || b.Rotation != 0 || b.OriginX <= a.OriginX) continue;
+                    float g = b.OriginX - (a.OriginX + a.Width);
+                    if (g < -0.05f || g >= best || a.OriginY - a.Length > b.OriginY || b.OriginY - b.Length > a.OriginY) continue;
+                    best = g; a.HasNext = true; a.NextX = b.OriginX; a.Gap = Math.Max(0, g);
+                }
+                if (a.HasNext) l.Add(a);
+            }
+            l.Sort((a, b) => a.Gap.CompareTo(b.Gap));
+            for (int i = 0, j; i < l.Count; i = j)
+            {
+                float sum = 0;
+                for (j = i; j < l.Count && l[j].Gap - l[i].Gap <= 0.6f; j++) sum += l[j].Gap;
+                float mean = sum / (j - i);
+                for (int k = j - 1; k >= i; k--) l[k].Gap = mean;
+            }
+        }
+
+        /// <summary>노트 레인을 화면 픽셀에 맞춘 가로 자리: 왼쪽은 반올림, 오른쪽은 옆 트랙에서 똑같은 틈만큼 띄운 곳 (붙은 트랙이 없으면 너비를 반올림).</summary>
+        public static void Pixels(float baseX, float scale, float x, float w, bool hasNext, float nextX, float gap, out float left, out float right)
+        {
+            left = Px(baseX + x * scale);
+            right = hasNext ? Px(baseX + nextX * scale) - Px(gap * scale + 0.004f) : left + Px(w * scale + 0.004f); // (계산 오차로 딱 반 픽셀에서 갈리지 않게)
+            if (right <= left) right = left + 1;
+        }
+
+        static float Px(float v) { return (float)Math.Floor(v + 0.5f); }
 
         /// <summary>
         /// 옆 키의 노트끼리 겹치지 않게: 키끼리는 떨어져 있는데 노트 폭이 넓어 겹치면,

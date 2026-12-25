@@ -425,8 +425,7 @@ namespace DMNoteKeyViewer
                 var rect = new Rect(baseX + c.X * s, baseY + c.Y * s, c.W * s, c.H * s);
                 if (c.Snap && c.Rotation == 0)
                 {
-                    float x0 = Mathf.Floor(rect.x + 0.01f), x1 = Mathf.Ceil(rect.xMax - 0.01f);
-                    if (x1 <= x0) x1 = x0 + 1;
+                    float x0, x1; TrackLayout.Pixels(baseX, s, c.X, c.W, c.HasNext, c.NextX, c.Gap, out x0, out x1);
                     rect.x = x0; rect.width = x1 - x0;
                 }
                 var qm = c.Extra as QuadMesh;
@@ -598,9 +597,8 @@ namespace DMNoteKeyViewer
                     var rect = new Rect(baseX + c.X * s, baseY + c.Y * s, c.W * s, c.H * s);
                     if (c.Snap && c.Rotation == 0)
                     {
-                        // 노트 레인: 왼쪽은 내림, 오른쪽은 올림 → 이웃 레인과 1px 안쪽 틈은 항상 메워져요
-                        float x0 = Mathf.Floor(rect.x + 0.01f), x1 = Mathf.Ceil(rect.xMax - 0.01f);
-                        if (x1 <= x0) x1 = x0 + 1;
+                        // 노트 레인: 화면 픽셀에 맞추되 옆 레인과의 틈은 다 같은 픽셀 수로
+                        float x0, x1; TrackLayout.Pixels(baseX, s, c.X, c.W, c.HasNext, c.NextX, c.Gap, out x0, out x1);
                         rect.x = x0; rect.width = x1 - x0;
                     }
                     if (c.Rotation != 0)

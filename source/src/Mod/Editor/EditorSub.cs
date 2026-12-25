@@ -66,7 +66,8 @@ namespace DMNoteKeyViewer
         const float PairH = 44;
 
         /// <summary>이미지 창에서 미리보기를 뺀 높이 / 미리보기 높이 (창이 낮으면 미리보기를 줄여요).</summary>
-        float ImageRest { get { return 10 + 30 + 8 + 8 + 2 * PairH + 4 + (subActive ? 4 * RowPlain + RowNum : 3 * RowPlain) + 8 + 10; } }
+        float ImageRest { get { return 10 + 30 + 8 + 8 + 2 * PairH + 4 + (subActive && !NoPress ? 4 * RowPlain + RowNum : 3 * RowPlain) + 8 + 10 - (NoPress ? 38 : 0); } }
+        bool NoPress { get { return selKind == 1 || selKind == 4; } } // 눌림 상태가 없는 요소 (KPS 칸·그래프)
         float ImagePv { get { return Mathf.Clamp(WH - 12 - ImageRest, 44, 88); } }
 
         float SubHeight()
@@ -639,9 +640,13 @@ namespace DMNoteKeyViewer
 
         void DrawImage(Event e, Dictionary<string, object> el, float x, float y, float w)
         {
-            int pick = Seg2(x + 10, y + 10, w - 20, "대기", "입력", subActive ? 1 : 0);
-            if (pick != (subActive ? 1 : 0)) { CommitEditIfAny(); subActive = pick == 1; }
-            bool act = subActive;
+            if (NoPress) y -= 38;
+            else
+            {
+                int pick = Seg2(x + 10, y + 10, w - 20, "대기", "입력", subActive ? 1 : 0);
+                if (pick != (subActive ? 1 : 0)) { CommitEditIfAny(); subActive = pick == 1; }
+            }
+            bool act = subActive && !NoPress;
             float cw = w - 20;
 
             // 미리보기 (누르면 파일 고르기)

@@ -99,6 +99,7 @@ namespace DMNoteKeyViewer.Core
         public ShadowSpec Shadow; // 글자 그림자
         public LineSpec Line;     // 글자 테두리
         public bool Snap;
+        public bool HasNext; public float NextX, Gap; // 노트 레인: 오른쪽에 붙은 트랙 (TrackGeom)
         public bool Crisp;       // 그림: 화면 크기와 텍스처 크기가 같으면 화면 픽셀에 딱 맞춰 그려요 (반 픽셀 번짐 없이)
         public float TextScale;   // 카운터 튀는 효과: 글자 크기 대신 그림을 키워요 (0 = 1배)         // 노트: 좌우 끝을 화면 픽셀에 맞춰 그려요 (이웃 레인 사이 틈 없게)
         public int Weight;        // 100~1000
@@ -703,7 +704,7 @@ namespace DMNoteKeyViewer.Core
                     };
                     if (k.W <= 0 || k.H <= 0) continue;
                     var v = new KeyVis { Key = k, IsStat = true, ElemKind = 4, StatType = "graph", Graph = GraphState.Parse(raw) };
-                    string fk = "graph|" + StyleKey(raw, false) + "|" + k.W + "x" + k.H;
+                    string fk = PicKey(raw) + "graph|" + StyleKey(raw, false) + "|" + k.W + "x" + k.H;
                     var kk = k;
                     Later(fk, () =>
                     {
@@ -2066,7 +2067,7 @@ namespace DMNoteKeyViewer.Core
                         {
                             var c = Tex(v.BodyTex, t.OriginX, t.OriginY - midHi, t.Width, midHi - midLo, RGBA.White, t.Rotation, t.PivotX, t.PivotY);
                             c.V = midLo / H; c.VH = (midHi - midLo) / H;
-                            c.Snap = true; cmds.Add(c);
+                            Lane(ref c, t); cmds.Add(c);
                         }
                         break;
                     }
@@ -2107,10 +2108,12 @@ namespace DMNoteKeyViewer.Core
                 var c = Tex(tex, t.OriginX, y + y0, t.Width, y1 - y0, grad ? CapTint(v, t, border, sTop - y0, H, fade) : a, t.Rotation, t.PivotX, t.PivotY);
                 if (grad) { c.VGrad = true; c.Tint2 = CapTint(v, t, border, sTop - y1, H, fade); }
                 c.V = 1 - y1 / cap; c.VH = (y1 - y0) / cap; // 텍스처 v는 아래가 0, 사각형 위 = v 1
-                c.Snap = true;
+                Lane(ref c, t);
                 cmds.Add(c);
             }
         }
+
+        static void Lane(ref DrawCmd c, TrackGeom t) { c.Snap = true; c.HasNext = t.HasNext; c.NextX = t.NextX; c.Gap = t.Gap; }
 
         static RGBA CapTint(KeyVis v, TrackGeom t, bool border, float s, float H, float fade)
         {

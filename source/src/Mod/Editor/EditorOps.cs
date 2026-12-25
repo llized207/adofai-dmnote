@@ -54,7 +54,7 @@ namespace DMNoteKeyViewer
             var el = Multi ? null : El(); if (el == null || ov.CurrentPreset == null) return null;
             string r = null;
             if (selKind == 2) r = TextStyle(el) == null ? J.Str(el, "baseImage") : null;
-            else if (selKind == 0 || selKind == 1) { r = TextAct ? J.Str(el, "activeImage") : null; if (string.IsNullOrEmpty(r)) r = J.Str(el, "inactiveImage"); }
+            else if (selKind == 0 || NoPress) { r = TextAct ? J.Str(el, "activeImage") : null; if (string.IsNullOrEmpty(r)) r = J.Str(el, "inactiveImage"); }
             return string.IsNullOrEmpty(r) || ov.CurrentPreset.ResolveImage(r) == null ? null : r;
         }
 

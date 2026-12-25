@@ -123,6 +123,8 @@ namespace DMNoteKeyViewer
             Changed(false);
         }
 
+        Row BatchRow() { return new Row { Kind = RK.Button, Label = "일괄 이미지", Suffix = FilePicker.IsOpen ? "고르는 중…" : "추가", Click = () => PickBatchImage(BatchEls()) }; }
+
         /// <summary>여러 개 선택: 매핑 카드 + 배치 카드. 키 탭이 아니면 배치 카드만.</summary>
         void BuildMultiCards(List<CardDef> cards, bool keyTab)
         {
@@ -131,9 +133,10 @@ namespace DMNoteKeyViewer
                 var map = new CardDef();
                 map.Rows.Add(new Row { Kind = RK.KeyMap, Label = "키 매핑", Id = "multi" });
                 map.Rows.Add(SubBtn("매핑 상세", SubPop.Mapping));
-                if (SelKeyIndices().Count > 1) map.Rows.Add(new Row { Kind = RK.Button, Label = "일괄 이미지", Suffix = FilePicker.IsOpen ? "고르는 중…" : "추가", Click = () => PickBatchImage(SelKeyEls()) });
+                if (BatchEls().Count > 1) map.Rows.Add(BatchRow());
                 cards.Add(map);
             }
+            else if (BatchEls().Count > 1) { var bc = new CardDef(); bc.Rows.Add(BatchRow()); cards.Add(bc); }
             var c = new CardDef();
             c.Rows.Add(new Row { Kind = RK.AlignIcons, Label = "정렬", Id = "align" });
             c.Rows.Add(new Row { Kind = RK.AlignIcons, Label = "분배", Id = "dist" });
