@@ -47,6 +47,35 @@ namespace DMNoteKeyViewer.Core
 
         static readonly Dictionary<string, Shape> Shapes = new Dictionary<string, Shape>
         {
+            // 그림판 도구
+            { "scratch", (x, y) =>
+                Seg(x, y, 3.5f, 13, 8, 4.5f, 1.25f) || Seg(x, y, 8, 4.5f, 8.5f, 17, 1.25f) || Seg(x, y, 8.5f, 17, 14.5f, 6, 1.25f) ||
+                Seg(x, y, 14.5f, 6, 14.5f, 19.5f, 1.25f) || Seg(x, y, 14.5f, 19.5f, 20.5f, 9.5f, 1.25f) },
+            { "bucket", (x, y) =>
+                Seg(x, y, 10, 4, 18.5f, 12.5f, 1) || Seg(x, y, 18.5f, 12.5f, 10.5f, 20.5f, 1) || Seg(x, y, 10.5f, 20.5f, 2.5f, 12.5f, 1) || Seg(x, y, 2.5f, 12.5f, 10, 5, 1) ||
+                Seg(x, y, 7, 2, 11.5f, 6.5f, 1) || Poly(x, y, 2.5f, 12.5f, 18.5f, 12.5f, 10.5f, 20.5f) ||
+                Disc(x, y, 20.5f, 19, 2.1f) || Poly(x, y, 20.5f, 13.8f, 22.4f, 18.2f, 18.6f, 18.2f) },
+            { "pixel", (x, y) =>
+                RR(x, y, 15.5f, 3, 5.5f, 5.5f, 0.4f) || RR(x, y, 9.5f, 9, 5.5f, 5.5f, 0.4f) || RR(x, y, 3.5f, 15, 5.5f, 5.5f, 0.4f) ||
+                RR(x, y, 9.5f, 3, 5.5f, 5.5f, 0.4f) && !RR(x, y, 11, 4.5f, 2.5f, 2.5f, 0) || RR(x, y, 15.5f, 9, 5.5f, 5.5f, 0.4f) && !RR(x, y, 17, 10.5f, 2.5f, 2.5f, 0) },
+            { "restore", (x, y) =>
+                Ring(x, y, 12.5f, 12.5f, 7.5f, 2) && !(x < 12 && y < 12.5f && y > x - 0.5f) || Poly(x, y, 3.2f, 4.2f, 3.2f, 12, 11, 12) || Disc(x, y, 12.5f, 12.5f, 2.2f) },
+            { "shapes", (x, y) =>
+                RRLine(x, y, 3.5f, 3.5f, 11.5f, 11.5f, 1.5f, W) && !Disc(x, y, 15.2f, 15.2f, 6.9f) || Ring(x, y, 15.2f, 15.2f, 5.3f, W) },
+            { "text", (x, y) =>
+                RR(x, y, 4, 4, 16, 2.6f, 0.4f) || RR(x, y, 10.7f, 4, 2.6f, 16, 0.4f) || RR(x, y, 4, 4, 2.2f, 5, 0.4f) || RR(x, y, 17.8f, 4, 2.2f, 5, 0.4f) || RR(x, y, 8, 18, 8, 2.2f, 0.4f) },
+            { "blur", (x, y) =>
+                (Disc(x, y, 12, 14.5f, 6.8f) || Poly(x, y, 12, 1.8f, 17.9f, 11.2f, 6.1f, 11.2f)) && !(Ring(x, y, 12, 14.5f, 4.2f, 1.7f) && x < 11.6f && y > 14) },
+            { "mosaic", (x, y) =>
+                x >= 3 && x < 21 && y >= 3 && y < 21 && (((int)((x - 3) / 4.5f) + (int)((y - 3) / 4.5f)) & 1) == 0 },
+            { "wand", (x, y) =>
+                Seg(x, y, 3.8f, 20.2f, 13, 11, 1.5f) ||
+                Poly(x, y, 16.5f, 2, 17.8f, 6.2f, 22, 7.5f, 17.8f, 8.8f, 16.5f, 13, 15.2f, 8.8f, 11, 7.5f, 15.2f, 6.2f) ||
+                Poly(x, y, 7, 3, 7.8f, 5.2f, 10, 6, 7.8f, 6.8f, 7, 9, 6.2f, 6.8f, 4, 6, 6.2f, 5.2f) || Poly(x, y, 19, 15, 19.8f, 17.2f, 22, 18, 19.8f, 18.8f, 19, 21, 18.2f, 18.8f, 16, 18, 18.2f, 17.2f) },
+            { "scissors", (x, y) =>
+                Ring(x, y, 6.2f, 17.8f, 2.9f, W) || Ring(x, y, 17.8f, 17.8f, 2.9f, W) || Seg(x, y, 7.8f, 15.4f, 16.5f, 3, 1.1f) || Seg(x, y, 16.2f, 15.4f, 7.5f, 3, 1.1f) },
+            { "select", (x, y) =>
+                RRLine(x, y, 3.5f, 3.5f, 17, 17, 1.5f, W) && !(Math.Abs(x - 8.6f) < 1.2f || Math.Abs(x - 15.4f) < 1.2f || Math.Abs(y - 8.6f) < 1.2f || Math.Abs(y - 15.4f) < 1.2f) },
             { "move", (x, y) =>
                 Seg(x, y, 12, 3, 12, 21, 1) || Seg(x, y, 3, 12, 21, 12, 1) ||
                 Poly(x, y, 12, 1.5f, 8.5f, 5.5f, 15.5f, 5.5f) || Poly(x, y, 12, 22.5f, 8.5f, 18.5f, 15.5f, 18.5f) ||

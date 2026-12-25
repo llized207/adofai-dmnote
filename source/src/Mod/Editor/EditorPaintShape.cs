@@ -20,7 +20,6 @@ namespace DMNoteKeyViewer
         PaintShape shapeFrom;                               // 끌기 시작할 때 값
         bool shapeMade; int shapeGrip;
         PT pickBack = PT.Pen;                               // 스포이트를 쓴 뒤 돌아갈 도구
-        float ptStep = 38;
 
         // ── 저장 ──
         static PaintShape ReadShape(Dictionary<string, object> o)

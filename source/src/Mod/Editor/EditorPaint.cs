@@ -377,21 +377,27 @@ namespace DMNoteKeyViewer
             if (PBtn(WW - 132, 9, 120, 28, paintHost != null ? "키에 붙이기" : paintEl == null ? "이미지로 만들기" : "적용", true, true)) { SavePaint(); if (paint == null) return; }
 
             // 왼쪽: 도구
+            ptTip = null;
             float ty = 54;
-            ptStep = Mathf.Min(38, (WH - 58) / (paint.Cur.Doc.HasOriginal ? 17 : 16)); // 창이 낮으면 촘촘하게
-            PTool(ref ty, PT.Pen, "펜"); PTool(ref ty, PT.Scratch, "스크래치"); PTool(ref ty, PT.Fill, "페인트"); PTool(ref ty, PT.Pixel, "픽셀"); PTool(ref ty, PT.Eraser, "지우개");
-            if (paint.Cur.Doc.HasOriginal) PTool(ref ty, PT.Restore, "되살리기");
-            PTool(ref ty, PT.Shape, "도형"); PTool(ref ty, PT.Text, "텍스트"); PTool(ref ty, PT.Blur, "흐림"); PTool(ref ty, PT.Mosaic, "모자이크");
-            PTool(ref ty, PT.Nukki, "누끼"); PTool(ref ty, PT.Cut, "자르기"); PTool(ref ty, PT.Select, "선택"); PTool(ref ty, PT.Move, "옮기기"); PTool(ref ty, PT.Pick, "스포이트"); PTool(ref ty, PT.Back, "배경");
+            PRow(ref ty, PT.Pen, "pencil", "펜", PT.Eraser, "eraser", "지우개");
+            PRow(ref ty, PT.Scratch, "scratch", "스크래치", PT.Fill, "bucket", "페인트");
+            PRow(ref ty, PT.Pixel, "pixel", "픽셀", PT.Pick, "pipette", "스포이트"); PLine(ref ty);
+            PRow(ref ty, PT.Shape, "shapes", "도형", PT.Text, "text", "텍스트"); PLine(ref ty);
+            PRow(ref ty, PT.Blur, "blur", "흐림", PT.Mosaic, "mosaic", "모자이크"); PLine(ref ty);
+            PRow(ref ty, PT.Select, "select", "선택", PT.Move, "move", "옮기기");
+            PRow(ref ty, PT.Cut, "scissors", "자르기", PT.Nukki, "wand", "누끼"); PLine(ref ty);
+            PTool(8, ty, PT.Back, "image", "배경");
+            if (paint.Cur.Doc.HasOriginal) PTool(41, ty, PT.Restore, "restore", "되살리기");
 
             // 아래: 도움말
             string tip = ptool == PT.Cut ? (cutPts == null ? (cutShape == "lasso" ? "원하는 모양을 따라 그려 주세요" : "끌어서 모양을 그려 주세요 (Shift: 가로세로 같게)") : "안쪽을 끌면 옮겨져요. 오른쪽에서 남길지 지울지 골라 주세요")
                 : ptool == PT.Nukki ? NukkiTip() : ptool == PT.Select ? SelTip() : ptool == PT.Scratch ? "긋는 자리마다 다른 색이 나와요 · [ ]: 굵기 · 휠: 확대" : ptool == PT.Back ? "그림 뒤에 깔 색이나 이미지를 골라요 · 휠: 확대 · 오른쪽 버튼 끌기: 옮겨 보기" : ptool == PT.Fill ? "누른 곳과 이어진 같은 색이 한 번에 채워져요 · Alt+클릭: 색 뽑기 · 휠: 확대" : ptool == PT.Pixel ? "누르거나 끌면 칸에 맞춰 찍혀요 · Alt+클릭: 색 뽑기 · [ ]: 칸 크기 · 휠: 확대" : ptool == PT.Move ? "끌면 고른 레이어가 옮겨져요" : ptool == PT.Text ? TextTip() : ptool == PT.Shape ? "끌면 도형이 생겨요 · Ctrl+모서리 클릭: 그 모서리만 라운딩 · Shift: 가로세로 같게" : ptool == PT.Mosaic ? "칠한 곳만 픽셀로 바뀌어요 · 강도가 셀수록 픽셀이 커져요 · [ ]: 굵기" : ptool == PT.Blur ? "칠한 곳만 흐려져요 · 다시 칠하면 더 흐려져요 · [ ]: 굵기" : ptool == PT.Restore ? "지운 곳을 원래대로 되살려요" : ptool == PT.Pick ? (paintPicking ? "화면 아무 곳이나 클릭하면 그 색을 가져와요 (오른쪽 클릭·Esc 취소)" : "그림에서 색을 눌러 뽑아요") : "휠: 확대 · 오른쪽 버튼 끌기: 옮겨 보기 · [ ]: 굵기";
-            Ui.Text(Ui.R(88, WH - 30, WW - 400 - LayW, 29), tip, 11, Ui.Dim);
+            Ui.Text(Ui.R(88, WH - 30, WW - 400 - LayW, 29), Loc.T(ptName) + "  ·  " + Loc.T(tip), 11, Ui.Dim);
             Ui.Text(Ui.R(WW - 330 - LayW, WH - 30, 108, 29), paint.W + "×" + paint.H + " · " + Mathf.RoundToInt(pz * 100) + "%", 11, Ui.Dim, TextAnchor.MiddleRight);
 
             PaintPanel(e);
             PaintLayerPanel(e);
+            PToolTip();
             if (layMenu != null) { Ui.Blocked = false; LayerMenu(e); }
             if (pAsk) { Ui.Blocked = false; DrawPaintAsk(e); }
             else if (nukJob != null) { Ui.Blocked = false; NukkiProgress(view); }
@@ -407,14 +413,30 @@ namespace DMNoteKeyViewer
             return on && Ui.Click(r);
         }
 
-        void PTool(ref float y, PT t, string name)
+        // 왼쪽 도구: 두 줄 아이콘 (비슷한 것끼리 묶고, 이름은 마우스를 올리면)
+        string ptTip, ptName = ""; Rect ptTipAt;
+
+        void PRow(ref float y, PT a, string ia, string na, PT b, string ib, string nb) { PTool(8, y, a, ia, na); PTool(41, y, b, ib, nb); y += 33; }
+        void PLine(ref float y) { Ui.Fill(Ui.R(12, y + 1, 54, 1), new Color(1, 1, 1, 0.09f)); y += 7; }
+
+        void PTool(float x, float y, PT t, string icon, string name)
         {
-            var r = Ui.R(8, y, 62, ptStep - 6);
-            bool on = ptool == t;
-            Ui.Box(r, on ? Ui.Accent : !Ui.Blocked && Ui.Hover(r) ? Ui.PillHover : Ui.Pill, 7);
-            Ui.Text(r, name, 11.5f, on ? Color.white : Ui.Value, TextAnchor.MiddleCenter, on);
+            var r = Ui.R(x, y, 29, 29);
+            bool on = ptool == t, hov = !Ui.Blocked && Ui.Hover(r);
+            if (on || hov) Ui.Box(r, on ? Ui.Accent : Ui.PillHover, 7);
+            Ui.IconAt(Ui.R(x + 6, y + 6, 17, 17), icon, on ? Color.white : hov ? Ui.Value : Ui.Icon);
+            if (on) ptName = name;
+            if (hov) { ptTip = name; ptTipAt = r; }
             if (Ui.Click(r)) { if (t == PT.Pick) UsePicker(); else ptool = t; if (t != PT.Cut) cutPts = null; }
-            y += ptStep;
+        }
+
+        void PToolTip()
+        {
+            if (ptTip == null || pDrag != 0) return;
+            float w = Ui.TextWidth(ptTip, 11.5f, false) + 18;
+            var r = new Rect(ptTipAt.xMax + 6 * K, ptTipAt.y + 3 * K, w * K, 23 * K);
+            Ui.Box(r, Ui.Popup, 5, Ui.PopupBorder, 1);
+            Ui.Text(r, ptTip, 11.5f, Ui.Value, TextAnchor.MiddleCenter);
         }
 
         void PaintPanel(Event e)
