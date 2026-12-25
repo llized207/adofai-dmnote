@@ -62,7 +62,7 @@ namespace DMNoteKeyViewer.Core
             float a = 0;
             if (Background.Grad == null) a = Background.Solid.A;
             else foreach (var s in Background.Grad.Stops) a = Math.Max(a, s.Color.A);
-            f.Background = Paint.Of(new RGBA(c.R, c.G, c.B, Math.Max(0.88f, a))); // 뒤 그림이 비치면 노랑·주황이 헷갈려서 진하게
+            f.Background = Paint.Of(new RGBA(c.R, c.G, c.B, Math.Max(0.95f, a))); // 뒤 그림이 비치면 노랑·주황이 헷갈려서 진하게
             return f;
         }
     }
