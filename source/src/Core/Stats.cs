@@ -15,7 +15,6 @@ namespace DMNoteKeyViewer.Core
         public string Placement = "inside";   // inside / outside
         public string Align = "bottom";       // top / bottom / left / right
         public string AlignMode = "center";   // center / between
-        public string Side;                   // 이름·숫자를 붙일 쪽 (이 모드 전용: counter.alignSide = left / right). 없으면 AlignMode대로
         public RGBA FillIdle = Css.Rgba(237, 238, 242, 0.78f);
         public RGBA FillActive = Css.Rgba(20, 20, 24, 0.9f);
         public float Gap = 4;
@@ -56,7 +55,6 @@ namespace DMNoteKeyViewer.Core
             c.Placement = J.Str(o, "placement", "inside");
             c.Align = J.Str(o, "align", "bottom");
             c.AlignMode = J.Str(o, "alignMode", "center");
-            c.Side = J.Str(o, "alignSide"); if (c.Side != "left" && c.Side != "right") c.Side = null;
             var fill = J.Raw(o, "fill");
             c.FillIdle = Css.ParseOr(J.Str(fill, "idle"), c.FillIdle);
             c.FillActive = Css.ParseOr(J.Str(fill, "active"), c.FillActive);
@@ -159,9 +157,6 @@ namespace DMNoteKeyViewer.Core
             }
             return digits == 0 ? -1 : (int)n;
         }
-
-        /// <summary>게임 정보 칸의 글자들 (정확도·BPM 등). 게임에 하나뿐인 값이라 모든 키뷰어가 같이 써요.</summary>
-        public static readonly GameInfoText Info = new GameInfoText();
 
         public bool Dirty;
 

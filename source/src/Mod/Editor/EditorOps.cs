@@ -13,8 +13,6 @@ namespace DMNoteKeyViewer
     /// <summary>캔버스 오른쪽 클릭 메뉴: 키 추가 / 삭제 / 복제 / 카운터 초기화 (DM Note 키 매핑 문서와 같은 동작).</summary>
     public sealed partial class EditorWindow
     {
-        Rect menuAt; // 마지막 오른쪽 클릭 메뉴 자리 (이어서 뜨는 메뉴도 여기에)
-
         void OpenContextMenu(Vector2 m)
         {
             int hit = HitElement(m);
@@ -29,7 +27,6 @@ namespace DMNoteKeyViewer
             {
                 opts.Add(new KeyValuePair<string, string>("키 추가", "add"));
                 opts.Add(new KeyValuePair<string, string>("KPS 칸 추가", "addstat"));
-                opts.Add(new KeyValuePair<string, string>("게임 정보 추가", "addinfo"));
                 opts.Add(new KeyValuePair<string, string>("그래프 추가", "addgraph"));
                 opts.Add(new KeyValuePair<string, string>("노브 추가", "addknob"));
                 opts.Add(new KeyValuePair<string, string>("커서 트래커 추가", "addcursor"));
@@ -47,7 +44,6 @@ namespace DMNoteKeyViewer
             var r = new Rect(m.x + 2, m.y + 2, w, h);
             if (r.yMax > wy + BarY * K) r.y = Mathf.Max(m.y - h - 2, Mathf.Min(wy + BarY * K - h, wy + 4 * K)); // 메뉴가 길어도 창 위로 안 나가게
             if (r.xMax > Screen.width) r.x = Mathf.Max(0, m.x - w - 2);
-            menuAt = r;
             OpenDropdown(r, opts, v => ContextAction(v, rx, ry), adding);
         }
 
@@ -161,7 +157,6 @@ namespace DMNoteKeyViewer
                 case "del": DeleteSelected(); break;
                 case "add": AddKey(rx, ry); break;
                 case "addstat": AddStat(rx, ry); break;
-                case "addinfo": AskInfo(menuAt, rx, ry); break;
                 case "addcam": AddCam(rx, ry); break;
                 case "addvideo": AddVideo(rx, ry); break;
                 case "addmonitor": AddMonitor(rx, ry); break;

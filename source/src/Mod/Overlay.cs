@@ -801,7 +801,6 @@ namespace DMNoteKeyViewer
                 foreach (var e in events) scene2.Apply(e);
             if (scene != null) { scene.Pump(InputHook.Now); scene.Stats.Tick(InputHook.Now); } // 숨겨져 있어도 KPS 계산은 계속
             if (scene2 != null) { scene2.Pump(InputHook.Now); scene2.Stats.Tick(InputHook.Now); }
-            if (scene != null && scene.HasInfo || scene2 != null && scene2.HasInfo) GameInfo.Tick(StatsTracker.Info);
             PumpSecond();
             if (wasEditorOpen && !EditorWindow.IsOpen && stage == Stage.Idle)
             {
@@ -889,6 +888,7 @@ namespace DMNoteKeyViewer
                     SaveCounts(false);
                     if (workShift && scene != null) KeepOnScreen(scene, workScene);
                     workShift = false;
+                    KeepAfterDrop(workScene, true);
                     var oldKeys = scene != null ? scene.UsedKeys : null;
                     if (scene != null) scene.Dispose();
                     PushCountsToScene(workScene);
@@ -1068,6 +1068,7 @@ namespace DMNoteKeyViewer
             job2 = null;
             if (scene2 != null) scene2.Dispose();
             scene2 = j.Scene;
+            KeepAfterDrop(scene2, false);
             PushCountsToScene(scene2);
             if (!EditorWindow.IsOpen && loadedGfx != null) loadedGfx.DropDecoded();
             ApplyToggles();
@@ -1115,6 +1116,25 @@ namespace DMNoteKeyViewer
             var p = Main.GetPlacement(settings.PresetFile, b.Layout.TabId);
             if (!placeBase.ContainsKey(p.Key)) placeBase[p.Key] = new Placement { Key = p.Key, PosX = p.PosX, PosY = p.PosY, Size = p.Size };
             p.PosX = settings.PosX = x; p.PosY = settings.PosY = y;
+        }
+
+        /// <summary>
+        /// 오버레이 칸을 넣어 둔 프리셋은 그 칸들까지 넣은 테두리로 자리(%)를 저장했어요. 칸이 빠지면 키뷰어가 밀리니까 한 번만 원래 자리로 맞춰요.
+        /// </summary>
+        void KeepAfterDrop(Scene b, bool main)
+        {
+            float[] d; string tab = b.Layout.TabId;
+            if (loadedPreset == null || loadedPreset.Dropped == null || !loadedPreset.Dropped.TryGetValue(tab, out d)) return;
+            var p = Main.GetPlacement(settings.PresetFile, tab);
+            if (p.NoOverlay) return;
+            float s = main ? PixelScale : Mathf.Max(0.1f, p.Size * Screen.height / 1080f), mg = Mathf.Max(0, settings.OverlayMargin) * Screen.height / 1080f;
+            float bx = b.Layout.OffsetX + b.BoundsX, by = b.Layout.OffsetY + b.BoundsY; // 지금 테두리와, 칸까지 넣은 예전 테두리
+            float ax = Mathf.Min(bx, d[0]), ay = Mathf.Min(by, d[1]), aw = Mathf.Max(bx + b.BoundsW, d[2]) - ax, ah = Mathf.Max(by + b.BoundsH, d[3]) - ay;
+            p.PosX = Shift(p.PosX, Screen.width - 2 * mg, aw * s, b.BoundsW * s, (bx - ax) * s);
+            p.PosY = Shift(p.PosY, Screen.height - 2 * mg, ah * s, b.BoundsH * s, (by - ay) * s);
+            p.NoOverlay = true;
+            if (main) { settings.PosX = p.PosX; settings.PosY = p.PosY; }
+            Main.SaveSettings();
         }
 
         /// <summary>게임 화면이 편집 좌표(요소의 dx·dy)로 어디인지. 편집하는 동안에는 KeepOnScreen 덕분에 안 움직여요.</summary>
@@ -1194,7 +1214,7 @@ namespace DMNoteKeyViewer
             if (!focus && scene != null && input != null && input.Status.StartsWith("폴링")) scene.ReleaseAll(InputHook.Now);
         }
 
-        void OnApplicationQuit() { SaveCounts(false); GameInfo.SaveRecords(true); }
+        void OnApplicationQuit() { SaveCounts(false); }
         public void FlushCounts() { SaveCounts(true); }
 
         void OnDestroy()

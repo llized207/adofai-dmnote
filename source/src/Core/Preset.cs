@@ -222,12 +222,48 @@ namespace DMNoteKeyViewer.Core
             ReadVideos();
         }
 
+        static readonly HashSet<string> OverlayInfo = new HashSet<string> { "xacc", "acc", "progress", "tileBpm", "nowBpm", "combo", "range", "musicTime", "mapTime", "pitch", "fps", "mapKps", "maxXacc", "song", "title", "artist", "attempt", "attempts", "best",
+            "jFailOverload", "jTooEarly", "jVeryEarly", "jEarlyPerfect", "jPerfect", "jLatePerfect", "jVeryLate", "jTooLate", "jFailMiss" };
+
+        /// <summary>불러올 때 뺀 오버레이 칸들이 있던 자리 (탭 → 왼쪽, 위, 오른쪽, 아래). 없으면 null. 키뷰어 위치를 그대로 두는 데 써요.</summary>
+        public Dictionary<string, float[]> Dropped;
+
+        /// <summary>3.53~3.55에만 있던 오버레이 칸(statPositions의 info)을 빼요. 두면 KPS 칸 여러 개로 보여요. 파일은 저장할 때 바뀌어요.</summary>
+        static Dictionary<string, float[]> DropOverlay(Dictionary<string, object> root)
+        {
+            var map = J.Obj(root, "statPositions"); Dictionary<string, float[]> res = null; if (map == null) return null;
+            foreach (var kv in map)
+            {
+                var list = kv.Value as List<object>; if (list == null) continue;
+                var gone = new HashSet<string>();
+                list.RemoveAll(o =>
+                {
+                    string info = J.Str(o, "info"); if (info == null || !OverlayInfo.Contains(info)) return false;
+                    string g = J.Str(o, "groupId"); if (!string.IsNullOrEmpty(g)) gone.Add(g);
+                    if (!J.Bool(o, "hidden", false))
+                    {
+                        float x = J.Num(o, "dx", 0), y = J.Num(o, "dy", 0), w = J.Num(o, "width", 60), h = J.Num(o, "height", 60); float[] b;
+                        if (res == null) res = new Dictionary<string, float[]>();
+                        if (!res.TryGetValue(kv.Key, out b)) res[kv.Key] = b = new[] { x, y, x + w, y + h };
+                        b[0] = Math.Min(b[0], x); b[1] = Math.Min(b[1], y); b[2] = Math.Max(b[2], x + w); b[3] = Math.Max(b[3], y + h);
+                    }
+                    return true;
+                });
+                var defs = J.Arr(J.Obj(root, "layerGroups"), kv.Key); if (gone.Count == 0 || defs == null) continue;
+                // 그 칸들만 있던 그룹도 (다른 요소가 남아 있으면 그대로)
+                foreach (var part in root) if (part.Key.EndsWith("Positions", StringComparison.Ordinal)) { var l = J.Arr(part.Value, kv.Key); if (l != null) foreach (var o in l) gone.Remove(J.Str(o, "groupId") ?? ""); }
+                defs.RemoveAll(d => gone.Contains(J.Str(d, "id") ?? ""));
+            }
+            return res;
+        }
+
         public static Preset FromRoot(Dictionary<string, object> root)
         {
             if (root == null) throw new FormatException(Loc.T("프리셋 파일의 맨 위가 JSON 객체가 아니에요"));
             try { CursorTree.Import(root); } catch (Exception) { } // DM Note 트리의 커서 트래커 → cursorPositions
+            var dropped = DropOverlay(root);
             PackEmbedded(root);
-            var p = new Preset { Root = root };
+            var p = new Preset { Root = root, Dropped = dropped };
             p.SelectedKeyType = J.Str(root, "selectedKeyType");
 
             string bg = J.Str(root, "backgroundColor");

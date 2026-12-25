@@ -52,8 +52,6 @@ namespace DMNoteKeyViewer.Core
                 RRLine(x, y, 3, 3, 18, 18, 4, W) || Seg(x, y, 8.4f, 16.6f, 12, 7.4f, 0.95f) || Seg(x, y, 15.6f, 16.6f, 12, 7.4f, 0.95f) || Seg(x, y, 9.8f, 13.6f, 14.2f, 13.6f, 0.85f) },
             { "el-kps", (x, y) =>
                 Ring(x, y, 12, 14, 9, W) && y < 18.2f || Seg(x, y, 12, 14, 16.2f, 9, 1.1f) || Disc(x, y, 12, 14, 2.1f) },
-            { "el-info", (x, y) =>
-                RRLine(x, y, 2.5f, 5, 19, 14, 3, W) || Seg(x, y, 6.5f, 10, 11, 10, 1) || Seg(x, y, 6.5f, 14, 11, 14, 1) || Seg(x, y, 14, 14.5f, 15.8f, 9.5f, 1) || Seg(x, y, 17.8f, 14.5f, 17.8f, 9.5f, 1) },
             { "el-graph", (x, y) =>
                 Seg(x, y, 3.5f, 3.5f, 3.5f, 20.5f, 1) || Seg(x, y, 3.5f, 20.5f, 21, 20.5f, 1) ||
                 Seg(x, y, 7, 15.5f, 11, 10, 1.1f) || Seg(x, y, 11, 10, 14.5f, 13, 1.1f) || Seg(x, y, 14.5f, 13, 20, 5, 1.1f) },

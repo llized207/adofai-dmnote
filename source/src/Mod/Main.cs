@@ -90,6 +90,7 @@ namespace DMNoteKeyViewer
     {
         public string Key = "";
         public float PosX, PosY, Size = 1f;
+        public bool NoOverlay; // 3.53~3.55 오버레이 칸을 뺀 뒤 위치를 맞췄는지 (Overlay.KeepAfterDrop). 새로 만든 위치는 처음부터 true
     }
 
     public static class Main
@@ -124,7 +125,7 @@ namespace DMNoteKeyViewer
             Settings.Placements.RemoveAll(p => p.Key.StartsWith(b, System.StringComparison.Ordinal));
             foreach (var p in Settings.Placements.ToArray())
                 if (p.Key.StartsWith(a, System.StringComparison.Ordinal))
-                    Settings.Placements.Add(new Placement { Key = b + p.Key.Substring(a.Length), PosX = p.PosX, PosY = p.PosY, Size = p.Size });
+                    Settings.Placements.Add(new Placement { Key = b + p.Key.Substring(a.Length), PosX = p.PosX, PosY = p.PosY, Size = p.Size, NoOverlay = p.NoOverlay });
         }
 
         /// <summary>두 번째 탭용: 저장된 위치·크기 (없으면 오른쪽 아래로 새로 만들어요).</summary>
@@ -132,7 +133,7 @@ namespace DMNoteKeyViewer
         {
             string key = PlacementKey(presetFile, tab);
             foreach (var p in Settings.Placements) if (p.Key == key) return p;
-            var e = new Placement { Key = key, PosX = 0.98f, PosY = 0.95f, Size = Settings.Size };
+            var e = new Placement { Key = key, PosX = 0.98f, PosY = 0.95f, Size = Settings.Size, NoOverlay = true };
             Settings.Placements.Add(e);
             SaveSettings();
             return e;
@@ -145,7 +146,7 @@ namespace DMNoteKeyViewer
             string key = PlacementKey(presetFile, tab);
             Placement e = null;
             foreach (var p in Settings.Placements) if (p.Key == key) e = p;
-            if (e == null) { e = new Placement { Key = key }; Settings.Placements.Add(e); }
+            if (e == null) { e = new Placement { Key = key, NoOverlay = true }; Settings.Placements.Add(e); }
             e.PosX = Settings.PosX; e.PosY = Settings.PosY; e.Size = Settings.Size;
             SaveSettings();
         }
