@@ -17,16 +17,18 @@ namespace DMNoteKeyViewer
         const BindingFlags Any = BindingFlags.Static | BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
 
         static bool ready;
-        static MemberInfo trackers, percentAcc, percentXAcc, hits, counts;                 // scrMistakesManager, scrMarginTracker
+        static MemberInfo trackers, percentAcc, percentXAcc, maxXAcc, hits, counts;                 // scrMistakesManager, scrMarginTracker
         static MemberInfo ctrl, currFloor, playerOne, system, speed;                       // scrController → scrPlayer → PlanetarySystem
         static MemberInfo maker, floors, seqId, entryTime, nextFloor;                      // scrLevelMaker, scrFloor
-        static MemberInfo conductor, bpm, song;                                            // scrConductor
+        static MemberInfo conductor, bpm, song, songPos;                                          // scrConductor
         static int[] slot;       // 판정 칸 → 게임의 판정 번호
         static int[] perfects;   // '정확'으로 묶는 판정 번호들
         static int[] effect;     // 게임의 판정 번호 → 콤보에 주는 영향
         static readonly ComboCounter combo = new ComboCounter();
         static IList hitList; static readonly Func<int, int> hitEffect = i => { int m = Convert.ToInt32(hitList[i]); return m >= 0 && m < effect.Length ? effect[m] : -1; };
         static float nextSlow; static string logged;
+        static int startTile = -1; static object startList; // 이번 판을 시작한 타일 (아직 한 번도 안 쳤을 때의 타일)
+        static int fpsFrames; static float fpsSince = -1;
 
         static MemberInfo Find(Type t, string name)
         {
@@ -58,13 +60,13 @@ namespace DMNoteKeyViewer
             if (game == null) return;
             trackers = Find(game.GetType("scrMistakesManager"), "marginTrackers");
             var tracker = game.GetType("scrMarginTracker");
-            percentAcc = Find(tracker, "percentAcc"); percentXAcc = Find(tracker, "percentXAcc"); hits = Find(tracker, "hitMargins"); counts = Find(tracker, "hitMarginsCount");
+            percentAcc = Find(tracker, "percentAcc"); percentXAcc = Find(tracker, "percentXAcc"); maxXAcc = Find(tracker, "maxPossibleXAcc"); hits = Find(tracker, "hitMargins"); counts = Find(tracker, "hitMarginsCount");
             var c = game.GetType("scrController");
             ctrl = Find(c, "instance"); currFloor = Find(c, "currFloor"); playerOne = Find(c, "playerOne");
             system = Find(TypeOf(playerOne), "planetarySystem"); speed = Find(TypeOf(system), "speed");
             var lm = game.GetType("scrLevelMaker"); maker = Find(lm, "instance"); floors = Find(lm, "listFloors");
             var fl = game.GetType("scrFloor"); seqId = Find(fl, "seqID"); entryTime = Find(fl, "entryTime"); nextFloor = Find(fl, "nextfloor");
-            var cd = game.GetType("scrConductor"); conductor = Find(cd, "instance"); bpm = Find(cd, "bpm"); song = Find(cd, "song");
+            var cd = game.GetType("scrConductor"); conductor = Find(cd, "instance"); bpm = Find(cd, "bpm"); song = Find(cd, "song"); songPos = Find(cd, "songposition_minusi");
 
             var margin = game.GetType("HitMargin");
             if (margin != null && margin.IsEnum)
@@ -88,11 +90,29 @@ namespace DMNoteKeyViewer
             Main.Log(miss.Length > 0 ? "게임 정보를 못 읽는 값: " + miss : "게임 정보 읽기 준비됨");
         }
 
+        static bool wasPlaying = true;
+
+        /// <summary>0.5초마다 평균 FPS (플레이 중이 아니어도).</summary>
+        static void CountFps(GameInfoText to)
+        {
+            float t = Time.unscaledTime;
+            if (fpsSince < 0 || t < fpsSince) { fpsSince = t; fpsFrames = 0; return; }
+            fpsFrames++;
+            if (t - fpsSince < 0.5f) return;
+            to.Number(GameInfoText.Fps, Mathf.RoundToInt(fpsFrames / (t - fpsSince)));
+            fpsSince = t; fpsFrames = 0;
+        }
+
         /// <summary>매 프레임 (게임 정보 칸이 있을 때만 불러요).</summary>
         public static void Tick(GameInfoText to)
         {
             if (!ready) Resolve();
-            if (!GameState.IsPlaying()) { to.Clear(); combo.Reset(); nextSlow = 0; return; }
+            if (!GameState.IsPlaying())
+            {
+                if (wasPlaying) { to.Clear(); combo.Reset(); nextSlow = 0; startTile = -1; startList = null; wasPlaying = false; fpsSince = -1; }
+                CountFps(to); return;
+            }
+            wasPlaying = true; CountFps(to);
             try
             {
                 var all = Get(trackers, null, true) as Array;
@@ -121,12 +141,41 @@ namespace DMNoteKeyViewer
                     if (a is float) to.Percent(GameInfoText.Acc, none ? 1 : (float)a);
                     if (x is float) to.Percent(GameInfoText.XAcc, none ? 1 : (float)x);
                 }
+                if (tr != null)
+                {
+                    object m = Get(maxXAcc, tr);
+                    if (m is float) to.Percent(GameInfoText.MaxXAcc, hitList != null && hitList.Count == 0 ? 1 : (float)m);
+                }
                 object c = Get(ctrl, null, true), floor = Get(currFloor, c);
                 var list = Get(floors, Get(maker, null, true)) as IList;
                 object id = Get(seqId, floor);
-                if (list != null && id is int) to.Percent(GameInfoText.Progress, GameInfoText.ProgressOf((int)id, list.Count));
+                if (list != null && id is int)
+                {
+                    int tile = (int)id; double at = GameInfoText.ProgressOf(tile, list.Count);
+                    // 아직 안 쳤으면 지금 타일이 시작 타일. 기록 목록이 새것이면 새 판
+                    if (startTile < 0 || !ReferenceEquals(startList, hitList) || hitList != null && hitList.Count == 0) { startTile = tile; startList = hitList; }
+                    to.Percent(GameInfoText.Progress, at);
+                    to.FromTo(GameInfoText.Range, GameInfoText.ProgressOf(startTile, list.Count), at);
+                    if (list.Count > 1)
+                    {
+                        object end = Get(entryTime, list[list.Count - 1]), from = Get(entryTime, floor), upTo = Get(entryTime, Get(nextFloor, floor)), pos = Get(songPos, Get(conductor, null, true));
+                        // 노래 위치를 쓰되 지금 타일과 다음 타일 사이로만 (긴 타일에서도 흐르고, 죽거나 깨면 멈춰요)
+                        if (end != null && from != null)
+                        {
+                            double now = Convert.ToDouble(from);
+                            if (pos != null && upTo != null) now = Math.Max(now, Math.Min(Convert.ToDouble(pos), Convert.ToDouble(upTo)));
+                            to.Time(GameInfoText.MapTime, now, Convert.ToDouble(end));
+                        }
+                    }
+                }
                 object cd = Get(conductor, null, true), b = Get(bpm, cd), sp = Get(speed, Get(system, Get(playerOne, c)));
                 var src = Get(song, cd) as AudioSource; double pitch = src != null ? src.pitch : 1;
+                if (src != null)
+                {
+                    var clip = src.clip;
+                    to.Ratio(GameInfoText.Pitch, pitch);
+                    to.Time(GameInfoText.MusicTime, clip != null ? src.time : 0, clip != null ? clip.length : 0);
+                }
                 if (b != null && sp != null)
                 {
                     double tile = Convert.ToDouble(b) * pitch * Convert.ToDouble(sp), now = tile;
@@ -136,7 +185,7 @@ namespace DMNoteKeyViewer
                         double dt = Convert.ToDouble(t1) - Convert.ToDouble(t0);
                         now = dt > 1e-4 ? 60 / dt * pitch : double.NaN; // 미드스핀처럼 시간이 안 지나는 타일은 앞의 값 그대로
                     }
-                    to.Bpm(GameInfoText.TileBpm, tile); to.Bpm(GameInfoText.NowBpm, now);
+                    to.Bpm(GameInfoText.TileBpm, tile); to.Bpm(GameInfoText.NowBpm, now); to.Bpm(GameInfoText.MapKps, now / 60);
                 }
             }
             catch (Exception e)

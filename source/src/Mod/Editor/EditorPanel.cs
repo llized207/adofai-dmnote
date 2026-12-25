@@ -655,7 +655,13 @@ namespace DMNoteKeyViewer
             var b = new CardDef();
             b.Rows.Add(new Row { Kind = RK.Dropdown, Label = "배치 영역", Options = Opts("내부", "inside", "외부", "outside"), GetS = () => J.Str(CounterR(el), "placement", "inside"), SetS = v => { cs()["placement"] = v; Changed(); } });
             b.Rows.Add(new Row { Kind = RK.Dropdown, Label = "정렬 방향", Options = Opts("상단", "top", "하단", "bottom", "좌측", "left", "우측", "right"), GetS = () => J.Str(CounterR(el), "align", "bottom"), SetS = v => { cs()["align"] = v; Changed(); } });
-            b.Rows.Add(new Row { Kind = RK.Dropdown, Label = "정렬 방식", Options = Opts("중앙", "center", "양끝", "between"), GetS = () => J.Str(CounterR(el), "alignMode", "center"), SetS = v => { cs()["alignMode"] = v; Changed(); } });
+            b.Rows.Add(new Row { Kind = RK.Dropdown, Label = "정렬 방식", Options = Opts("중앙", "center", "양끝", "between", "왼쪽에 붙이기", "left", "오른쪽에 붙이기", "right"), GetS = () => { string side = J.Str(CounterR(el), "alignSide"); return string.IsNullOrEmpty(side) ? J.Str(CounterR(el), "alignMode", "center") : side; },
+                SetS = v =>
+                {
+                    var o = cs(); bool side = v == "left" || v == "right";
+                    if (side) o["alignSide"] = v; else { o["alignMode"] = v; if (TextAct) o["alignSide"] = ""; else o.Remove("alignSide"); }
+                    Changed();
+                } });
             b.Rows.Add(new Row { Kind = RK.Number, Id = TextAct ? "acgap" : "cgap", Label = "간격", Suffix = "px", GetN = () => J.Num(CounterR(el), "gap", 4), SetN = v => { cs()["gap"] = Round(v); Changed(); } });
             cards.Add(b);
 
@@ -976,7 +982,7 @@ namespace DMNoteKeyViewer
                             var sr = ToScreen(r);
                             float h = (row.Options.Count * 28 + 8) * K;
                             float top = sr.yMax + 4 * K;
-                            if (top + h > wy + BarY * K) top = sr.y - h - 4 * K;
+                            if (top + h > wy + BarY * K) top = Mathf.Max(wy + 4 * K, sr.y - h - 4 * K); // 목록이 길어도 창 위로 안 나가게
                             var set = row.SetS;
                             OpenDropdown(new Rect(sr.xMax - Mathf.Max(sr.width, 120 * K), top, Mathf.Max(sr.width, 120 * K), h), row.Options, set);
                         }

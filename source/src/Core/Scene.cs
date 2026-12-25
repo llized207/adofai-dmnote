@@ -189,7 +189,7 @@ namespace DMNoteKeyViewer.Core
             public Baked IdleShadow, ActiveShadow;
             public object IdleShadowTex, ActiveShadowTex;
             public RGBA KnobIdleInd, KnobActiveInd;
-            public string StatType; public int Info = -1; public string LastInfo; // Info: 게임 정보 칸이면 그 번호
+            public string StatType; public int Info = -1; public string LastInfo; public RGBA? FullColor; // Info: 게임 정보 칸이면 그 번호
             public string Label;          // 표시할 이름 (키: 표시명, 칸: KPS/Total…)
             public CounterSettings Counter, ActiveCounter; // ActiveCounter: 누르고 있는 동안 (null = 그대로)
             public int LastCount = -1;
@@ -671,7 +671,7 @@ namespace DMNoteKeyViewer.Core
                     };
                     if (k.W <= 0 || k.H <= 0) continue;
                     var v = new KeyVis { Key = k, IsStat = true, StatType = J.Str(raw, "statType", "kps"), Info = GameInfoText.KindOf(raw) };
-                    if (v.Info >= 0) HasInfo = true;
+                    if (v.Info >= 0) { HasInfo = true; if (GameInfoText.HasFull(v.Info)) v.FullColor = GameInfoText.FullColor(raw); }
                     string fk = PicKey(raw) + "stat|" + StyleKey(raw, false) + "|" + k.W + "x" + k.H;
                     var kk = k;
                     Later(fk, () =>
@@ -2040,6 +2040,8 @@ namespace DMNoteKeyViewer.Core
             return sum;
         }
 
+        const float SidePad = 4; // 한쪽으로 붙일 때 가장자리와의 사이
+
         /// <summary>DM Note InsideCounterLayout / OutsideCounter 와 같은 배치.</summary>
         void AddTextAndCounter(KeyVis v, FaceStyle face, double now, List<DrawCmd> cmds)
         {
@@ -2073,7 +2075,8 @@ namespace DMNoteKeyViewer.Core
             string countText = v.CountText;
             if (v.Info >= 0)
             {
-                countText = editView ? GameInfoText.Sample(v.Info) : StatsTracker.Info.Text(v.Info);
+                countText = editView ? v.FullColor.HasValue ? GameInfoText.FullSample(v.Info) : GameInfoText.Sample(v.Info) : StatsTracker.Info.Text(v.Info);
+                if (v.FullColor.HasValue && (editView || StatsTracker.Info.Full(v.Info))) fill = v.FullColor.Value;
                 if (counterOn && !editView)
                 {
                     if (v.LastInfo != null && v.LastInfo != countText && cs.AnimEnabled) v.PopStart = now;
@@ -2103,7 +2106,8 @@ namespace DMNoteKeyViewer.Core
                 float fx, fy, sx, sy;
                 if (horizontal)
                 {
-                    if (between) { fx = k.X + gap; sx = k.X + k.W - gap - second[0]; }
+                    if (cs.Side != null) { fx = cs.Side == "left" ? k.X + SidePad : k.X + k.W - SidePad - first[0] - gap - second[0]; sx = fx + first[0] + gap; }
+                    else if (between) { fx = k.X + gap; sx = k.X + k.W - gap - second[0]; }
                     else { float tot = first[0] + gap + second[0]; fx = k.X + (k.W - tot) / 2f; sx = fx + first[0] + gap; }
                     fy = k.Y + (k.H - first[1]) / 2f; sy = k.Y + (k.H - second[1]) / 2f;
                 }
@@ -2112,6 +2116,8 @@ namespace DMNoteKeyViewer.Core
                     if (between) { fy = k.Y + gap; sy = k.Y + k.H - gap - second[1]; }
                     else { float tot = first[1] + gap + second[1]; fy = k.Y + (k.H - tot) / 2f; sy = fy + first[1] + gap; }
                     fx = k.X + (k.W - first[0]) / 2f; sx = k.X + (k.W - second[0]) / 2f;
+                    if (cs.Side == "left") fx = sx = k.X + SidePad;
+                    else if (cs.Side == "right") { fx = k.X + k.W - SidePad - first[0]; sx = k.X + k.W - SidePad - second[0]; }
                 }
                 float lx = counterFirst ? sx : fx, ly = counterFirst ? sy : fy;
                 float cx = counterFirst ? fx : sx, cy = counterFirst ? fy : sy;

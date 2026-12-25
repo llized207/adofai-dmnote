@@ -58,12 +58,29 @@ namespace DMNoteKeyViewer
         // ── 게임 정보 ──
         void AskInfo(Rect at, float cx, float cy)
         {
-            var o = Opts("X정확도", "xacc", "정확도", "acc", "진행도", "progress", "타일 BPM", "tileBpm", "지금 BPM", "nowBpm", "콤보", "combo", "판정 개수 (9칸)", "judges");
-            float h = (o.Count * 28 + 8) * K, w = 200 * K;
-            OpenDropdown(new Rect(Mathf.Min(at.x, wx + WW * K - w - 6 * K), Mathf.Clamp(at.yMax - h, wy + TitleH * K, wy + WH * K - h - 6 * K), w, h), o, v =>
+            var o = Opts("글자 줄: 진행도 · 시간 · FPS (6줄)", "lines1", "글자 줄: BPM · KPS (3줄)", "lines2", "판정 개수 (9칸)", "judges", "하나만 고르기", "one");
+            InfoMenu(at, o, v =>
             {
-                if (v == "judges") AddJudges(cx, cy); else AddInfo(v, cx, cy);
+                if (v == "judges") AddJudges(cx, cy);
+                else if (v == "lines1") AddLines(cx, cy, "left", 420, GameInfoText.Range, GameInfoText.XAcc, GameInfoText.MusicTime, GameInfoText.MapTime, GameInfoText.Pitch, GameInfoText.Fps);
+                else if (v == "lines2") AddLines(cx, cy, "right", 220, GameInfoText.TileBpm, GameInfoText.NowBpm, GameInfoText.MapKps);
+                else InfoMenu(at, InfoOpts(), k => AddInfo(k, cx, cy));
             });
+        }
+
+        void InfoMenu(Rect at, List<KeyValuePair<string, string>> o, Action<string> pick)
+        {
+            float h = (o.Count * 28 + 8) * K, w = 260 * K;
+            OpenDropdown(new Rect(Mathf.Min(at.x, wx + WW * K - w - 6 * K), Mathf.Clamp(at.yMax - h, wy + 4 * K, wy + WH * K - h - 6 * K), w, h), o, pick);
+        }
+
+        /// <summary>판정 개수 말고 한 칸짜리 게임 정보들.</summary>
+        static List<KeyValuePair<string, string>> InfoOpts()
+        {
+            var o = new List<KeyValuePair<string, string>>();
+            foreach (int k in new[] { GameInfoText.Range, GameInfoText.Progress, GameInfoText.XAcc, GameInfoText.MaxXAcc, GameInfoText.Acc, GameInfoText.Combo, GameInfoText.TileBpm, GameInfoText.NowBpm, GameInfoText.MapKps, GameInfoText.MusicTime, GameInfoText.MapTime, GameInfoText.Pitch, GameInfoText.Fps })
+                o.Add(new KeyValuePair<string, string>(GameInfoText.Names[k], GameInfoText.Keys[k]));
+            return o;
         }
 
         static Dictionary<string, object> InfoBox(int kind, float x, float y, float w, float h)
@@ -101,6 +118,50 @@ namespace DMNoteKeyViewer
             AfterAddInfo();
         }
 
+        /// <summary>글자 줄의 이름: '진행도 |' 처럼.</summary>
+        static string LineName(int kind)
+        {
+            switch (kind)
+            {
+                case GameInfoText.TileBpm: case GameInfoText.NowBpm: case GameInfoText.MapKps: case GameInfoText.Fps: return GameInfoText.Label(kind) + " |";
+                case GameInfoText.Range: return Loc.T(GameInfoText.Names[GameInfoText.Progress]) + " |";
+                default: return Loc.T(GameInfoText.Names[kind]) + " |";
+            }
+        }
+
+        /// <summary>바탕 없이 '이름 | 값' 한 줄로, 한쪽에 붙여서.</summary>
+        static void Line(Dictionary<string, object> d, int kind, string side)
+        {
+            Bare(d);
+            d["displayText"] = LineName(kind); d["fontColor"] = "#FFFFFF"; d["fontSize"] = 22.0; d["fontWeight"] = 400.0; d["fontBold"] = true;
+            var n = InfoCounter("right", "center", 22, true, kind >= GameInfoText.Judge0 ? GameInfoText.Color(kind) : RGBA.White);
+            n["alignSide"] = side; n["gap"] = 6.0; n["textShadow"] = SoftShadow(); d["textShadow"] = SoftShadow(); d["counter"] = n;
+        }
+
+        static Dictionary<string, object> SoftShadow() { return new Dictionary<string, object> { { "enabled", true }, { "color", "rgba(0, 0, 0, 0.5)" }, { "offsetX", 1.5 }, { "offsetY", 1.5 }, { "blur", 0.0 } }; }
+
+        /// <summary>글자 줄 여러 개를 한 묶음으로 (한 그룹).</summary>
+        void AddLines(float cx, float cy, string side, float w, params int[] kinds)
+        {
+            const float h = 30; var list = EnsureArr("statPositions"); int first = list.Count;
+            for (int i = 0; i < kinds.Length; i++)
+            {
+                var d = InfoBox(kinds[i], cx - w / 2, cy + (i - kinds.Length / 2f) * h, w, h);
+                Line(d, kinds[i], side);
+                if (kinds[i] == GameInfoText.XAcc) d["fullColor"] = ColorString(GameInfoText.Gold);
+                list.Add(d);
+            }
+            GroupNew(first, kinds.Length);
+        }
+
+        void GroupNew(int first, int n)
+        {
+            SelectSingle(1, first);
+            sel.Clear(); for (int i = 0; i < n; i++) sel.Add(Enc(1, first + i));
+            GroupSelected();
+            AfterAddInfo();
+        }
+
         /// <summary>판정 아홉 칸을 한 줄로 (한 그룹).</summary>
         void AddJudges(float cx, float cy)
         {
@@ -112,10 +173,7 @@ namespace DMNoteKeyViewer
                 d["counter"] = InfoCounter("bottom", "center", 22, true, GameInfoText.Color(kind)); Bare(d);
                 list.Add(d);
             }
-            SelectSingle(1, first);
-            sel.Clear(); for (int i = 0; i < 9; i++) sel.Add(Enc(1, first + i));
-            GroupSelected();
-            AfterAddInfo();
+            GroupNew(first, 9);
         }
 
         void AfterAddInfo()
@@ -128,19 +186,35 @@ namespace DMNoteKeyViewer
         /// <summary>통계 칸의 종류 고르기 (통계 + 게임 정보).</summary>
         void StatTypeRows(CardDef c, Dictionary<string, object> el)
         {
+            int kind = GameInfoText.KindOf(el);
             c.Rows.Add(new Row
             {
-                Kind = RK.Dropdown, Label = "통계 종류",
-                Options = Opts("KPS", "kps", "AVG", "kpsAvg", "MAX", "kpsMax", "Total", "total", "X정확도", "xacc", "정확도", "acc", "진행도", "progress", "타일 BPM", "tileBpm", "지금 BPM", "nowBpm", "콤보", "combo", "판정 개수", "judge"),
-                GetS = () => { int k = GameInfoText.KindOf(el); return k < 0 ? J.Str(el, "statType", "kps") : k >= GameInfoText.Judge0 ? "judge" : GameInfoText.Keys[k]; },
+                Kind = RK.Dropdown, Label = "통계 종류", Options = Opts("KPS", "kps", "AVG", "kpsAvg", "MAX", "kpsMax", "Total", "total", "게임 정보", "info"),
+                GetS = () => GameInfoText.KindOf(el) < 0 ? J.Str(el, "statType", "kps") : "info",
                 SetS = v =>
                 {
-                    if (v == "judge") v = GameInfoText.Keys[GameInfoText.Judge0 + 4];
-                    if (GameInfoText.Find(v) >= 0) { el["info"] = v; el["statType"] = "kps"; } else { el.Remove("info"); el["statType"] = v; }
+                    if (v != "info") { el.Remove("info"); el["statType"] = v; }
+                    else if (GameInfoText.KindOf(el) < 0) { el["info"] = GameInfoText.Keys[GameInfoText.XAcc]; el["statType"] = "kps"; }
                     Changed();
                 },
             });
-            if (GameInfoText.KindOf(el) < GameInfoText.Judge0) return;
+            if (kind >= 0)
+            {
+                var info = InfoOpts(); info.Add(new KeyValuePair<string, string>("판정 개수", "judge"));
+                c.Rows.Add(new Row
+                {
+                    Kind = RK.Dropdown, Label = "게임 정보", Options = info,
+                    GetS = () => GameInfoText.KindOf(el) >= GameInfoText.Judge0 ? "judge" : J.Str(el, "info"),
+                    SetS = v => { el["info"] = v == "judge" ? GameInfoText.Keys[GameInfoText.Judge0 + 4] : v; Changed(); },
+                });
+            }
+            if (kind >= 0) c.Rows.Add(new Row { Kind = RK.Button, Label = "글자 줄 모양으로", Suffix = "바꾸기", Click = () => { Line(el, kind, J.Str(CounterR(el), "alignSide", "left")); Changed(); } });
+            if (kind >= 0 && GameInfoText.HasFull(kind))
+            {
+                c.Rows.Add(new Row { Kind = RK.Toggle, Label = "100%일 때 색 바꾸기", GetB = () => !string.IsNullOrEmpty(J.Str(el, "fullColor")), SetB = v => { if (v) el["fullColor"] = ColorString(GameInfoText.Gold); else el.Remove("fullColor"); Changed(); } });
+                if (!string.IsNullOrEmpty(J.Str(el, "fullColor"))) c.Rows.Add(SingleColor("100% 색", el, "fullColor", null, GameInfoText.Gold));
+            }
+            if (kind < GameInfoText.Judge0) return;
             var o = new List<KeyValuePair<string, string>>();
             for (int i = GameInfoText.Judge0; i < GameInfoText.Count; i++) o.Add(new KeyValuePair<string, string>(GameInfoText.Names[i], GameInfoText.Keys[i]));
             c.Rows.Add(new Row { Kind = RK.Dropdown, Label = "판정", Options = o, GetS = () => J.Str(el, "info"), SetS = v => { el["info"] = v; Changed(); } });

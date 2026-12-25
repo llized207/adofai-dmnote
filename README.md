@@ -66,7 +66,8 @@ Ctrl+F10 → [프리셋] → [편집 열기]로 DM Note의 편집 화면을 참�
 - 노트: 속도, 트랙 높이, 위쪽 페이드, 자동 Y 보정, 너비·정렬·오프셋, 색·불투명도·그라데이션(각도까지, 빛 번짐도), 테두리, 빛 번짐, 이미지(한 장 / 반복 / 늘리기). 고치는 동안 고른 키에서 견본 노트가 계속 올라와요
 - 이미지: 원본 크기·원본 비율로 한 번에 맞추기 (이미지를 넣은 키도), 그림 모양을 따라가는 외곽선·그림자, 회전, 기준점, 포즈, whileHeld / onPress, easing
 - KPS·AVG·MAX·Total 칸: 이름·숫자 배치(안쪽/바깥), 숫자 색, 숫자 튀는 효과. 누른 횟수는 탭마다 저장
-- 게임 정보 칸: X정확도·정확도·진행도·타일 BPM·지금 BPM·콤보·판정 개수 9가지. KPS 칸처럼 옮기고 꾸며요. 플레이 중에만 값이 나와요
+- 게임 정보 칸: 진행도(중간부터 시작하면 `시작 - 지금`), X-정확도, 최대 X-정확도, 정확도, 콤보, 타일 BPM, 지금 BPM, 맵 KPS, 음악 시간, 맵 시간, 피치, FPS, 판정 개수 9가지. KPS 칸처럼 옮기고 꾸며요. 플레이 중에만 값이 나와요 (FPS는 언제나)
+- 글자 줄: `진행도 | 50.00%`처럼 바탕 없이 한 줄로. 왼쪽·오른쪽에 붙이기, 100%일 때 다른 색, 여러 줄 한 번에 추가
 - 키 카운터 표시, 키마다 누른 횟수 직접 정하기 (편집 창의 카운터 탭)
 - 판정 색: 플레이할 때 눌린 키 색이 얼불춤 판정에 따라 바뀌어요 (편집 창에서 키마다 켜기, 불투명도 조절)
 - 언어: 한국어 · English · 中文 · 日本語 (설정 화면의 Language 버튼)
@@ -157,7 +158,8 @@ You can also open it with Ctrl+F10 → [Preset] → [Open editor]. It runs insid
 - Notes: speed, track height, top fade, automatic Y correction, width, alignment, offset, color, opacity, gradients (with angle, for the glow too), borders, glow, images (single / repeat / stretch). Sample notes keep flowing from the selected keys while you edit
 - Images: one-click actual size or original aspect ratio (also for keys with an image), outline and shadow that follow the picture's shape, rotation, pivot, poses, whileHeld / onPress, easing
 - KPS, AVG, MAX and Total boxes: label and number layout (inside/outside), number color, number bounce effect. Press counts are saved per tab
-- Game info boxes: X-Accuracy, accuracy, progress, tile BPM, current BPM, combo and nine judgement counts. Move and style them like a KPS box. Values appear only while playing
+- Game info boxes: progress (`start - now` when you start mid-level), X-Accuracy, max X-Accuracy, accuracy, combo, tile BPM, current BPM, map KPS, music time, map time, pitch, FPS and nine judgement counts. Move and style them like a KPS box. Values appear only while playing (FPS always)
+- Text lines: one line with no background, like `Progress | 50.00%`. Stick them to the left or right, use a different color at 100%, and add several lines at once
 - Counters on keys, with a press count you can set by hand for each key (Counter tab in the editor)
 - Judgement colors: while playing, pressed keys change color by the game's judgement (turn on per key in the editor, with adjustable opacity)
 - Languages: 한국어 · English · 中文 · 日本語
