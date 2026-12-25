@@ -50,7 +50,7 @@ namespace DMNoteKeyViewer
             if (el == null || list == null || !list.Contains(el)) return;
             if (textDirty.Remove(el)) Rebake(el);
             string idle = J.Str(el, "baseImage"), active = null;
-            if (string.IsNullOrEmpty(idle)) { Toast("이미지가 없는 스프라이트예요"); return; }
+            if (string.IsNullOrEmpty(idle)) { Toast("넣은 이미지가 없어요"); return; }
             // 포즈에 다른 이미지가 있으면 그걸 눌린 모습으로
             var poses = Poses(el, false);
             if (poses != null) foreach (var p in poses) if (active == null && !string.IsNullOrEmpty(J.Str(p, "imageOverride"))) active = J.Str(p, "imageOverride");

@@ -57,7 +57,7 @@ namespace DMNoteKeyViewer
                     if (el.Kind == 2) opts.Add(HostIndex(El()) >= 0 ? new KeyValuePair<string, string>("키에서 떼기", "detach") : new KeyValuePair<string, string>("키에 붙이기", "attach"));
                     if (el.Kind == 2 && TextStyle(El()) != null) opts.Add(new KeyValuePair<string, string>("글자 분리", "textpick"));
                     opts.Add(new KeyValuePair<string, string>("복제", "dup"));
-                    opts.Add(new KeyValuePair<string, string>(el.Kind == 1 ? "칸 삭제" : el.Kind == 3 ? (CamRef.IsVideo(El()) ? "영상 삭제" : CamRef.IsScreen(El()) ? "모니터 화면 삭제" : "캠 삭제") : el.Kind == 4 ? "그래프 삭제" : el.Kind == 5 ? "노브 삭제" : el.Kind == 6 ? "커서 트래커 삭제" : TextStyle(El()) != null ? "삭제" : "스프라이트 삭제", "del"));
+                    opts.Add(new KeyValuePair<string, string>(el.Kind == 1 ? "칸 삭제" : el.Kind == 3 ? (CamRef.IsVideo(El()) ? "영상 삭제" : CamRef.IsScreen(El()) ? "모니터 화면 삭제" : "캠 삭제") : el.Kind == 4 ? "그래프 삭제" : el.Kind == 5 ? "노브 삭제" : el.Kind == 6 ? "커서 트래커 삭제" : TextStyle(El()) != null ? "삭제" : "이미지 삭제", "del"));
                 }
             }
             else
@@ -68,6 +68,7 @@ namespace DMNoteKeyViewer
                 opts.Add(new KeyValuePair<string, string>("노브 추가", "addknob"));
                 opts.Add(new KeyValuePair<string, string>("커서 트래커 추가", "addcursor"));
                 opts.Add(new KeyValuePair<string, string>("텍스트 추가", "addtext"));
+                opts.Add(new KeyValuePair<string, string>("이미지 추가 (파일 고르기)", "addimage"));
                 opts.Add(new KeyValuePair<string, string>("캠 추가", "addcam"));
                 opts.Add(new KeyValuePair<string, string>("영상 추가 (파일 고르기)", "addvideo"));
                 opts.Add(new KeyValuePair<string, string>("모니터 화면 추가", "addmonitor"));
@@ -117,6 +118,7 @@ namespace DMNoteKeyViewer
                 case "textpick": StartTextPick(El()); break;
                 case "textjoin": JoinPicked(); break;
                 case "addtext": AddTextElement(rx, ry); break;
+                case "addimage": AddSprite(rx, ry); break;
                 case "adddraw": OpenPaintNew(rx, ry); break;
                 case "addgraph": AddGraph(rx, ry); break;
                 case "addknob": AddKnob(rx, ry); break;

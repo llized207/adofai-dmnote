@@ -273,11 +273,11 @@ namespace DMNoteKeyViewer
                 if (asKey) { MakeKey(nr, null, cx, cy, Mathf.Max(1, iw * s), Mathf.Max(1, ih * s), 0, pl, null); return; }
                 var kl = ElemList(0);
                 if (host != null && (kl == null || !kl.Contains(host))) host = null;
-                AddSpriteWith(nr, iw, ih, cx, cy, Mathf.Max(1, iw * s), Mathf.Max(1, ih * s), host != null ? "그린 그림을 키에 붙였어요" : "그린 그림을 스프라이트로 만들었어요", pl, host, false); // 그린 그대로 (키가 돌아가 있어도 안 돌려요)
+                AddSpriteWith(nr, iw, ih, cx, cy, Mathf.Max(1, iw * s), Mathf.Max(1, ih * s), host != null ? "그린 그림을 키에 붙였어요" : "그린 그림을 이미지로 만들었어요", pl, host, false); // 그린 그대로 (키가 돌아가 있어도 안 돌려요)
                 return;
             }
             var arr = ElemList(2);
-            if (arr == null || !arr.Contains(el)) { ClosePaint(); Toast("고치던 스프라이트가 없어졌어요"); return; }
+            if (arr == null || !arr.Contains(el)) { ClosePaint(); Toast("고치던 이미지가 없어졌어요"); return; }
             var poses = Poses(el, false);
             var target = paintPose >= 0 && poses != null && paintPose < poses.Count ? poses[paintPose] as Dictionary<string, object> : null;
 
