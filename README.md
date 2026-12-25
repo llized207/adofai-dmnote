@@ -31,6 +31,7 @@ DM Note에서 내보낸 키뷰어 프리셋(.json)을 읽어서 게임 화면 �
 
 ### 편집 화면
 Ctrl+F10 → [프리셋] → [편집 열기]로 DM Note의 편집 화면을 참고해 만든 편집 창을 게임 안에서 열어요.
+- 숫자 칸은 직접 적거나 밑의 슬라이더를 끌어서 바꿔요 (Shift를 누르고 끌면 더 세밀하게)
 - 캔버스에서 요소를 골라 끌어서 옮기기, 손잡이로 크기 조절, 휠로 확대/축소, 빈 곳 끌어서 화면 이동, 미니맵
 - 오른쪽 패널의 키 / 노트 / 카운터 탭에서 값 바꾸기 (색 고르기, 키 매핑 포함)
 - 일괄 이미지: 키를 여러 개 고르고 이미지 한 장을 뒤에 깔면, 키마다 겹친 부분만 잘라서 넣어요
@@ -101,6 +102,7 @@ Press Ctrl+F10 to open the mod settings and use the Language button. Korean, Eng
 
 ### Editor
 You can also open it with Ctrl+F10 → [Preset] → [Open editor]. It runs inside the game and is modeled on DM Note's editor.
+- Number fields can be typed in or changed with the slider under them (hold Shift while dragging for finer steps)
 - On the canvas: pick and drag elements, resize with the handles, zoom with the wheel, drag an empty area to pan, minimap
 - In the right panel: change values in the Key / Note / Counter tabs (including colors and key mapping)
 - Image across keys: select several keys and place one image behind them, and each key gets the part it overlaps

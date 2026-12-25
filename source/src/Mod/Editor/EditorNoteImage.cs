@@ -29,7 +29,7 @@ namespace DMNoteKeyViewer
         {
             var el = El();
             if (string.IsNullOrEmpty(J.Str(el, "noteImage"))) return 10 + 88 + 10;
-            return 10 + 88 + 8 + (NoteStretch(el) ? 3 : 4) * 32 + 8 + 6 + 16 + 8;
+            return 10 + 88 + 8 + (NoteStretch(el) ? 1 : 2) * RowNum + 2 * RowPlain + 8 + 6 + 16 + 8;
         }
 
         void DrawNoteImage(Dictionary<string, object> el, float x, float y, float w)
@@ -61,9 +61,9 @@ namespace DMNoteKeyViewer
             rows.Add(Num("nimgo", "불투명도", "noteImageOpacity", 100, "%", el, 0, 100));
             rows.Add(Tog("노트 색 보이기", "noteImageBar", true, el));
             float ry = y + 10 + 88 + 8;
-            Ui.Box(Ui.R(x + 10, ry, cw, rows.Count * 32 + 8), Ui.Card, 9);
+            Ui.Box(Ui.R(x + 10, ry, cw, RowsH(rows)), Ui.Card, 9);
             float cy = ry + 4;
-            foreach (var r in rows) { DrawRow(r, x + 10, cy, cw, el); cy += 32; }
+            foreach (var r in rows) { DrawRow(r, x + 10, cy, cw, el); cy += RowH(r); }
             Ui.TextShrink(Ui.R(x + 12, cy + 10, cw - 4, 16), mode == "repeat" ? "노트 길이만큼 이미지가 이어져요" : mode == "stretch" ? "노트 길이에 맞춰 늘어나요" : "노트마다 한 장이 통째로 올라가요", 10.5f, 8, Ui.Dim);
         }
 

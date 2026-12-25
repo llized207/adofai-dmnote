@@ -334,6 +334,13 @@ namespace DMNoteKeyViewer
             return "영상 여는 중…";
         }
 
+        /// <summary>열린 영상 길이 (초). 아직 안 열렸으면 0.</summary>
+        public static float Seconds(CamRef r)
+        {
+            Vid v;
+            return r != null && live.TryGetValue(KeyOf(r), out v) && v.P != null && v.P.isPrepared ? (float)v.P.length : 0;
+        }
+
         /// <summary>열린 영상의 원본 정보. 아직 안 열렸으면 false.</summary>
         public static bool Info(CamRef r, out int w, out int h, out long bytes, out double seconds, out string file)
         {

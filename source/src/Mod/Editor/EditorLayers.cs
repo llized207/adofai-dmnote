@@ -359,9 +359,9 @@ namespace DMNoteKeyViewer
             var s = settings;
             var cards = new List<CardDef>();
             var a = new CardDef();
-            a.Rows.Add(new Row { Kind = RK.Number, Id = "gsnap", Label = "그리드 스냅 크기", Suffix = "px", GetN = () => s.GridSnap, SetN = v => { s.GridSnap = Mathf.Clamp(Mathf.Round(v), 0, 100); Main.SaveSettings(); } });
-            a.Rows.Add(new Row { Kind = RK.Number, Id = "uiscale", Label = "편집 창 크기", Suffix = "%", GetN = () => Mathf.Round(s.EditorScale * 100), SetN = v => { s.EditorScale = Mathf.Clamp(Mathf.Round(v), 50, 150) / 100f; Main.SaveSettings(); } });
-            a.Rows.Add(new Row { Kind = RK.Number, Id = "omargin", Label = "오버레이 여백", Suffix = "px", GetN = () => s.OverlayMargin, SetN = v => { s.OverlayMargin = Mathf.Clamp(Mathf.Round(v), 0, 300); Main.SaveSettings(); } });
+            a.Rows.Add(new Row { Kind = RK.Number, Id = "gsnap", OnRelease = true, Label = "그리드 스냅 크기", Suffix = "px", GetN = () => s.GridSnap, SetN = v => { s.GridSnap = Mathf.Clamp(Mathf.Round(v), 0, 100); Main.SaveSettings(); } });
+            a.Rows.Add(new Row { Kind = RK.Number, Id = "uiscale", OnRelease = true, Label = "편집 창 크기", Suffix = "%", GetN = () => Mathf.Round(s.EditorScale * 100), SetN = v => { s.EditorScale = Mathf.Clamp(Mathf.Round(v), 50, 150) / 100f; Main.SaveSettings(); } });
+            a.Rows.Add(new Row { Kind = RK.Number, Id = "omargin", OnRelease = true, Label = "오버레이 여백", Suffix = "px", GetN = () => s.OverlayMargin, SetN = v => { s.OverlayMargin = Mathf.Clamp(Mathf.Round(v), 0, 300); Main.SaveSettings(); } });
             cards.Add(a);
             var b = new CardDef();
             b.Rows.Add(new Row { Kind = RK.Toggle, Label = "미니맵 표시", GetB = () => s.ShowMinimap, SetB = v => { s.ShowMinimap = v; Main.SaveSettings(); } });
@@ -375,7 +375,7 @@ namespace DMNoteKeyViewer
             float top = 112;
             var box = Ui.R(670 + DX, top, 224, BarY - top - 6);
             float contentH = 0;
-            foreach (var card in cards) contentH += card.Rows.Count * 32 + 8 + 10;
+            foreach (var card in cards) contentH += RowsH(card.Rows) + 10;
             contentH += 40;
             float viewH = BarY - top - 6;
             if (e.type == EventType.ScrollWheel && box.Contains(e.mousePosition) && !Ui.Blocked)
@@ -392,10 +392,10 @@ namespace DMNoteKeyViewer
             float y = top;
             foreach (var card in cards)
             {
-                float h = card.Rows.Count * 32 + 8;
+                float h = RowsH(card.Rows);
                 Ui.Box(Ui.R(674 + DX, y, 216, h), Ui.Card, 9);
                 float ry = y + 4;
-                foreach (var row in card.Rows) { DrawRow(row, 674 + DX, ry, 216, null); ry += 32; }
+                foreach (var row in card.Rows) { DrawRow(row, 674 + DX, ry, 216, null); ry += RowH(row); }
                 y += h + 10;
             }
             Ui.Text(Ui.R(678 + DX, y, 208, 30), "오버레이 여백 = 화면 가장자리와의 거리", 10.5f, Ui.Dim);

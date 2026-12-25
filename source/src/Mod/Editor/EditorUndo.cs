@@ -48,7 +48,7 @@ namespace DMNoteKeyViewer
                 undoPending = false;
                 return;
             }
-            if (undoPending && InputHook.Now - undoAt > 0.35 && drag == DragMode.None && cpDrag == 0) CommitUndo();
+            if (undoPending && InputHook.Now - undoAt > 0.35 && drag == DragMode.None && cpDrag == 0 && slId == null) CommitUndo();
         }
 
         void MarkUndo()
@@ -95,6 +95,7 @@ namespace DMNoteKeyViewer
             foreach (var k in drop) root.Remove(k);
             foreach (var kv in data) root[kv.Key] = kv.Value;
             p.Notes = NoteSettings.Parse(J.Obj(root, "noteSettings"));
+            SlideStop();
             CancelCapture();
             CloseSub();
             fontPage = false;

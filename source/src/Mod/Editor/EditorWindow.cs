@@ -131,6 +131,7 @@ namespace DMNoteKeyViewer
             Leave3D();
             CancelCapture();
             CancelEdit();
+            SlideStop();
             pop = Pop.None;
             IsOpen = false;
             ClosedFrame = Time.frameCount;
@@ -169,6 +170,7 @@ namespace DMNoteKeyViewer
             wy = Mathf.Clamp(wy, 0, Screen.height - TitleH * K);
             Ui.K = K; Ui.Ox = wx; Ui.Oy = wy;
             CommitOnClickAway(e);
+            SlideInput(e);
             if (ResizeInput(e)) return;
 
             if (elemsVersion != ov.SceneVersion)

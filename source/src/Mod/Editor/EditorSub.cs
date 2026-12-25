@@ -62,16 +62,23 @@ namespace DMNoteKeyViewer
 
         float SubWidth() { return sub == SubPop.Mapping ? 170 : sub == SubPop.Sprite ? 210 : 190; }
 
+        /// <summary>작은 값 칸 한 줄 (칸 26 + 슬라이더).</summary>
+        const float PairH = 44;
+
+        /// <summary>이미지 창에서 미리보기를 뺀 높이 / 미리보기 높이 (창이 낮으면 미리보기를 줄여요).</summary>
+        float ImageRest { get { return 10 + 30 + 8 + 8 + 2 * PairH + 4 + (subActive ? 5 : 3) * 32 + 8 + 10; } }
+        float ImagePv { get { return Mathf.Clamp(WH - 12 - ImageRest, 44, 88); } }
+
         float SubHeight()
         {
             switch (sub)
             {
                 case SubPop.Mapping: return 10 + 30 + 10 + (MapKeys().Count + 1) * 30 + 8 + 10;
-                case SubPop.Shadow: return 10 + 30 + 10 + 3 * 32 + 8 + 10;
-                case SubPop.TextShadow: case SubPop.CounterShadow: return 10 + 3 * 32 + 8 + 16 + 10;
-                case SubPop.Image: return 10 + 30 + 8 + 88 + 8 + 26 + 6 + 26 + 10 + (subActive ? 5 : 3) * 32 + 8 + 10;
+                case SubPop.Shadow: return 10 + 30 + 10 + RowPlain + RowXY + RowNum + 8 + 10;
+                case SubPop.TextShadow: case SubPop.CounterShadow: return 10 + 2 * RowPlain + RowXY + 8 + 16 + 10;
+                case SubPop.Image: return ImageRest + ImagePv;
                 case SubPop.Sound: return SoundHeight();
-                case SubPop.Motion: return 10 + 4 * 32 + 8 + 10;
+                case SubPop.Motion: return 10 + 2 * RowNum + 2 * RowPlain + 8 + 10;
                 case SubPop.Sprite: return SpriteHeight();
                 case SubPop.NoteImage: return NoteImageHeight();
             }
@@ -86,7 +93,8 @@ namespace DMNoteKeyViewer
             float w = SubWidth(), h = SubHeight();
             float sx = PanelX - w - 8;
             float sy = (subAnchorY - wy) / K - 40;
-            sy = Mathf.Clamp(sy, TitleH + 6, BarY - 6 - h);
+            if (TitleH + 6 + h > BarY - 6) sy = Mathf.Max(4, Mathf.Min(TitleH + 6, WH - 6 - h)); // 길면 아래 도구 막대 위까지 써요
+            else sy = Mathf.Clamp(sy, TitleH + 6, BarY - 6 - h);
             subRect = Ui.R(sx, sy, w, h);
             Ui.Box(subRect, Ui.Popup, 12, Ui.PopupBorder, 1);
             switch (sub)
@@ -267,7 +275,7 @@ namespace DMNoteKeyViewer
             if (pick != (subActive ? 1 : 0)) { CommitEditIfAny(); subActive = pick == 1; }
             bool act = subActive;
             float cy = y + 50, cw = w - 20;
-            Ui.Box(Ui.R(x + 10, cy, cw, 3 * 32 + 8), Ui.Card, 9);
+            Ui.Box(Ui.R(x + 10, cy, cw, RowPlain + RowXY + RowNum + 8), Ui.Card, 9);
             var rows = new[]
             {
                 new Row
@@ -292,7 +300,7 @@ namespace DMNoteKeyViewer
                 },
             };
             float ry = cy + 4;
-            foreach (var r in rows) { DrawRow(r, x + 10, ry, cw, el); ry += 32; }
+            foreach (var r in rows) { DrawRow(r, x + 10, ry, cw, el); ry += RowH(r); }
         }
 
         // ── 글자 그림자 (이 모드 전용: textShadow / counter.textShadow) ──
@@ -364,8 +372,8 @@ namespace DMNoteKeyViewer
         void DrawTextShadow(Dictionary<string, object> el, float x, float y, float w, bool counter)
         {
             float cy = y + 10, cw = w - 20;
-            Ui.Box(Ui.R(x + 10, cy, cw, 3 * 32 + 8), Ui.Card, 9);
-            Ui.Text(Ui.R(x + 10, cy + 3 * 32 + 8, cw, 16), "캔버스의 선 끝을 끌면 방향·거리", 10.5f, Ui.Dim, TextAnchor.MiddleCenter);
+            Ui.Box(Ui.R(x + 10, cy, cw, 2 * RowPlain + RowXY + 8), Ui.Card, 9);
+            Ui.Text(Ui.R(x + 10, cy + 2 * RowPlain + RowXY + 8, cw, 16), "캔버스의 선 끝을 끌면 방향·거리", 10.5f, Ui.Dim, TextAnchor.MiddleCenter);
             string id = counter ? "cts" : "ts";
             var rows = new[]
             {
@@ -384,7 +392,7 @@ namespace DMNoteKeyViewer
                 },
             };
             float ry = cy + 4;
-            foreach (var r in rows) { DrawRow(r, x + 10, ry, cw, el); ry += 32; }
+            foreach (var r in rows) { DrawRow(r, x + 10, ry, cw, el); ry += RowH(r); }
             // 흐림: 노브 (위아래로 끌거나 휠)
             Ui.Text(Ui.R(x + 22, ry, 60, 32), "흐림", 12.5f, Ui.Label);
             float bv = ToF(TextShadowGet(el, counter, "blur"), 3);
@@ -607,7 +615,8 @@ namespace DMNoteKeyViewer
             float cw = w - 20;
 
             // 미리보기 (누르면 파일 고르기)
-            var pv = Ui.R(x + 10, y + 48, cw, 88);
+            float ph = ImagePv;
+            var pv = Ui.R(x + 10, y + 48, cw, ph);
             if (e.type == EventType.Repaint)
             {
                 EnsureChecker();
@@ -623,8 +632,8 @@ namespace DMNoteKeyViewer
             }
             else if (tex == null)
             {
-                Ui.IconAt(Ui.R(x + 10 + cw / 2 - 9, y + 48 + 26, 18, 18), "image", new Color(1, 1, 1, 0.75f));
-                Ui.Text(Ui.R(x + 10, y + 48 + 50, cw, 20), FilePicker.IsOpen ? "고르는 중…" : "눌러서 이미지 고르기", 11, new Color(1, 1, 1, 0.8f), TextAnchor.MiddleCenter);
+                Ui.IconAt(Ui.R(x + 10 + cw / 2 - 9, y + 48 + ph / 2 - 18, 18, 18), "image", new Color(1, 1, 1, 0.75f));
+                Ui.Text(Ui.R(x + 10, y + 48 + ph / 2 + 6, cw, 20), FilePicker.IsOpen ? "고르는 중…" : "눌러서 이미지 고르기", 11, new Color(1, 1, 1, 0.8f), TextAnchor.MiddleCenter);
             }
             if (Ui.Hover(pv)) Ui.Box(pv, new Color(1, 1, 1, 0.06f), 6);
             bool hasRef = !string.IsNullOrEmpty(reference);
@@ -638,15 +647,15 @@ namespace DMNoteKeyViewer
             if (Ui.Click(pv)) PickImage(el, act);
 
             // 위치 · 회전 · 크기
-            float ry = y + 48 + 88 + 8;
+            float ry = y + 48 + ph + 8;
             float half = (cw - 6) / 2;
             string sfx = act ? "a" : "i";
-            PillValue(Ui.R(x + 10, ry, half, 26), "X", null, "imx" + sfx, Fmt(TfGet(el, act, "offsetX", 0)), v => TfSet(el, act, "offsetX", Mathf.Clamp(v, -500, 500)));
-            PillValue(Ui.R(x + 16 + half, ry, half, 26), "Y", null, "imy" + sfx, Fmt(Up(TfGet(el, act, "offsetY", 0))), v => TfSet(el, act, "offsetY", Mathf.Clamp(Up(v), -500, 500)));
-            ry += 32;
-            PillValue(Ui.R(x + 10, ry, half, 26), null, "angle", "imr" + sfx, Fmt(TfGet(el, act, "rotation", 0)) + "°", v => TfSet(el, act, "rotation", Mathf.Clamp(v, -360, 360)));
-            PillValue(Ui.R(x + 16 + half, ry, half, 26), null, "scale", "ims" + sfx, Fmt(TfGet(el, act, "scale", 1) * 100) + "%", v => TfSet(el, act, "scale", Mathf.Clamp(v / 100f, 0.1f, 10f)));
-            ry += 26 + 10;
+            PillValue(Ui.R(x + 10, ry, half, 26), "X", null, "imx" + sfx, "move", TfGet(el, act, "offsetX", 0), "", v => TfSet(el, act, "offsetX", Mathf.Clamp(v, -500, 500)));
+            PillValue(Ui.R(x + 16 + half, ry, half, 26), "Y", null, "imy" + sfx, "move", Up(TfGet(el, act, "offsetY", 0)), "", v => TfSet(el, act, "offsetY", Mathf.Clamp(Up(v), -500, 500)));
+            ry += PairH;
+            PillValue(Ui.R(x + 10, ry, half, 26), null, "angle", "imr" + sfx, "turn", TfGet(el, act, "rotation", 0), "°", v => TfSet(el, act, "rotation", Mathf.Clamp(v, -360, 360)));
+            PillValue(Ui.R(x + 16 + half, ry, half, 26), null, "scale", "ims" + sfx, "zoom", TfGet(el, act, "scale", 1) * 100, "%", v => TfSet(el, act, "scale", Mathf.Clamp(v / 100f, 0.1f, 10f)));
+            ry += PairH + 4;
 
             Ui.Box(Ui.R(x + 10, ry, cw, (act ? 5 : 3) * 32 + 8), Ui.Card, 9);
             string fitKey = act ? "activeImageFit" : "idleImageFit";
@@ -674,14 +683,17 @@ namespace DMNoteKeyViewer
             foreach (var r in rows) { DrawRow(r, x + 10, cy, cw, el); cy += 32; }
         }
 
-        /// <summary>작은 값 칸: 왼쪽에 글자(X/Y) 또는 아이콘, 가운데 값.</summary>
-        void PillValue(Rect r, string label, string icon, string id, string shown, Action<float> set)
+        /// <summary>작은 값 칸: 왼쪽에 글자(X/Y) 또는 아이콘, 가운데 값, 밑에 슬라이더.</summary>
+        void PillValue(Rect r, string label, string icon, string id, string range, float v, string suffix, Action<float> set)
         {
+            v = SlideNow(id, v);
+            SlideRange sr; SlideRange.Find(range, out sr);
+            SlideBar(id, (r.x - Ui.Ox) / K + 5, (r.yMax - Ui.Oy) / K + 9, r.width / K - 10, v, sr, set);
             Ui.Box(r, editId == id ? Ui.PillHover : (Ui.Hover(r) ? Ui.PillHover : Ui.Pill), 6, editId == id ? Ui.Accent : (Color?)null, editId == id ? 1 : 0);
             float lw = 18 * K;
             if (label != null) Ui.Text(new Rect(r.x + 7 * K, r.y, lw, r.height), label, 11, Ui.Dim);
             if (icon != null) Ui.IconAt(new Rect(r.x + 7 * K, r.y + (r.height - 12 * K) / 2, 12 * K, 12 * K), icon, Ui.Dim);
-            ValueField(id, new Rect(r.x + lw, r.y, r.width - lw - 4 * K, r.height), shown, set, false);
+            ValueField(id, new Rect(r.x + lw, r.y, r.width - lw - 4 * K, r.height), Fmt(v) + suffix, set, false);
         }
 
         void DestroyPreviewTextures()

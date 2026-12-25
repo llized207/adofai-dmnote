@@ -350,7 +350,7 @@ namespace DMNoteKeyViewer
 
             if (shapeTab == 0)
             {
-                if (s != null || shapeKind == "star" || shapeKind == "poly") { SidesRow(x, y, w, s); y += 34; s = s != null ? paint.Cur.Shape : null; }
+                if (s != null || shapeKind == "star" || shapeKind == "poly") { SidesRow(x, y, w, s); y += 52; s = s != null ? paint.Cur.Shape : null; }
                 if (s == null) return;
                 float v = 0;
                 for (int i = 0; i < s.Round.Length; i++) if (corners.Count == 0 || corners.Contains(i)) v = Mathf.Max(v, s.Round[i]);
@@ -451,6 +451,12 @@ namespace DMNoteKeyViewer
             Ui.Text(Ui.R(x, y, 70, 24), star ? "몇 각 별" : "몇 각형", 12, Ui.Label);
             if (PBtn(x + w - 112, y, 26, 24, "-", false, n > PaintShape.MinN && !paint.Busy)) { CommitEditIfAny(); SetSides(s, n - 1); paint.Seal(); return; }
             if (PBtn(x + w - 26, y, 26, 24, "+", false, n < PaintShape.MaxN && !paint.Busy)) { CommitEditIfAny(); SetSides(s, n + 1); paint.Seal(); return; }
+            if (!paint.Busy)
+            {
+                float sv = n;
+                PBar(Event.current, "sides", x, y + 34, w, ref sv, PaintShape.MinN, PaintShape.MaxN, true, false);
+                if (Mathf.RoundToInt(sv) != n) { CommitEditIfAny(); SetSides(s, Mathf.RoundToInt(sv)); return; }
+            }
             sidesRect = Ui.R(x + w - 82, y, 52, 24);
             bool on = editId == SidesId;
             Ui.Box(sidesRect, Ui.Pill, 6, on ? Ui.Accent : (Color?)null, on ? 1 : 0);

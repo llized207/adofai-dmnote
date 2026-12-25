@@ -312,6 +312,12 @@ namespace DMNoteKeyViewer
             editShift = true;
         }
 
+        /// <summary>굽는 중이거나 곧 구울 참인지 (끄는 슬라이더가 이 틈을 피해서 값을 넣어요).</summary>
+        public bool EditBusy { get { return stage != Stage.Idle || rebakeAt > 0; } }
+
+        /// <summary>예약된 굽기를 바로 (끄는 동안 화면이 따라오게).</summary>
+        public void HurryRebake() { if (rebakeAt > 0) rebakeAt = InputHook.Now; }
+
         /// <summary>편집: 이미지 파일을 프리셋 안에 넣고 참조 문자열(dmnote-local-image://id)을 돌려줘요.</summary>
         public string AddImage(byte[] data, string ext, bool painted = false)
         {
@@ -890,7 +896,7 @@ namespace DMNoteKeyViewer
                     if (LoadingUi && LoadingTab && Time.unscaledTime - LoadingSince < LoadingMin) loadingHold = true;
                     else EndLoadingUi();
                     StatusText = Loc.F("불러옴: {0} · 키 {1}개", Path.GetFileName(loadedPath), scene.Layout.Keys.Count);
-                    Main.Log("Loaded " + loadedPath + " tab=" + scene.Layout.TabId + " keys=" + scene.Layout.Keys.Count + " scale=" + scene.Scale);
+                    if (!EditorWindow.IsOpen) Main.Log("Loaded " + loadedPath + " tab=" + scene.Layout.TabId + " keys=" + scene.Layout.Keys.Count + " scale=" + scene.Scale);
                     return;
             }
         }

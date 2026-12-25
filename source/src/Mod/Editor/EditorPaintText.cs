@@ -231,9 +231,9 @@ namespace DMNoteKeyViewer
             var qd = s.Quad();
             float l = Mathf.Min(Mathf.Min(qd[0], qd[2]), Mathf.Min(qd[4], qd[6])), b = Mathf.Max(Mathf.Max(qd[1], qd[3]), Mathf.Max(qd[5], qd[7]));
             Ui.Text(Ui.R(x, y, 40, 24), "위치", 12, Ui.Label);
-            PosField("paint_tx", "X", x + 40, y, 70, l, d => EditSh(q => q.Box(q.X + d, q.Y, 0, 0), "px"));
-            PosField("paint_ty", "Y", x + 118, y, 70, paint.H - b, d => EditSh(q => q.Box(q.X, q.Y - d, 0, 0), "py")); // 캔버스 왼쪽 아래가 0, 위가 플러스
-            y += 32;
+            PosField("paint_tx", "X", x + 40, y, 70, l, paint.W, d => EditSh(q => q.Box(q.X + d, q.Y, 0, 0), "px"));
+            PosField("paint_ty", "Y", x + 118, y, 70, paint.H - b, paint.H, d => EditSh(q => q.Box(q.X, q.Y - d, 0, 0), "py")); // 캔버스 왼쪽 아래가 0, 위가 플러스
+            y += 48;
             if (s.Warped && PBtn(x, y, w, 24, "모양 되돌리기", false, free)) { EditSh(q => q.BendBy(null), "unbend"); paint.Seal(); }
         }
 
@@ -250,8 +250,11 @@ namespace DMNoteKeyViewer
             if (charSel.Count == cs.Count) charSel.Clear(); // 전체 선택은 글자를 고른 게 아니에요
         }
 
-        void PosField(string id, string name, float x, float y, float w, float val, Action<float> move)
+        void PosField(string id, string name, float x, float y, float w, float val, float max, Action<float> move)
         {
+            float sv = Mathf.RoundToInt(val), sv0 = sv;
+            PBar(Event.current, id, x + 2, y + 33, w - 4, ref sv, 0, Mathf.Max(1, max), true, true);
+            if (sv != sv0) { CommitEditIfAny(); move(sv - val); return; }
             var r = Ui.R(x, y, w, 24);
             bool on = editId == id;
             if (on) sidesRect = r;

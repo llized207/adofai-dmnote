@@ -329,7 +329,7 @@ namespace DMNoteKeyViewer
         {
             return new Row
             {
-                Kind = RK.Number, Id = id, Label = label, Suffix = "s",
+                Kind = RK.Number, Id = id, Label = label, Suffix = "s", Range = VideoRange(el),
                 GetN = () => J.Num(el, key, 0),
                 SetN = v => { el[key] = Round(Mathf.Clamp(v, 0, 36000)); Changed(); },
             };

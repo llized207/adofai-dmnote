@@ -777,9 +777,15 @@ namespace DMNoteKeyViewer
         {
             Ui.Text(Ui.R(x, y, 100, 18), label, 12, Ui.Label);
             Ui.Text(Ui.R(x + w - 80, y, 80, 18), px ? Mathf.RoundToInt(val) + unit : Mathf.RoundToInt(val * 100) + unit, 12, Ui.Value, TextAnchor.MiddleRight);
-            float t = (val - min) / (max - min);
+            PBar(e, id, x, y + 24, w, ref val, min, max, px, even);
+            y += 42;
+        }
+
+        void PBar(Event e, string id, float x, float y, float w, ref float val, float min, float max, bool px, bool even)
+        {
+            float t = Mathf.Clamp01((val - min) / (max - min));
             if (px && !even) t = Mathf.Sqrt(t); // 작은 굵기를 세밀하게
-            var bar = Ui.R(x, y + 24, w, 5);
+            var bar = Ui.R(x, y, w, 5);
             Ui.Box(bar, Ui.Pill, 2.5f);
             if (t > 0.02f) Ui.Box(new Rect(bar.x, bar.y, bar.width * t, bar.height), Ui.Accent, 2.5f);
             Ui.Box(new Rect(bar.x + bar.width * t - 7 * K, bar.center.y - 7 * K, 14 * K, 14 * K), Color.white, 7);
@@ -792,7 +798,6 @@ namespace DMNoteKeyViewer
                 hit = true;
             });
             if (hit) val = nv;
-            y += 42;
         }
 
         /// <summary>누르고 끄는 동안 계속 불러줘요 (칸 밖으로 나가도).</summary>

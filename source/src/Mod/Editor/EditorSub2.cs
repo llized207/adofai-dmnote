@@ -203,7 +203,7 @@ namespace DMNoteKeyViewer
             float cw = w - 20;
             Func<Dictionary<string, object>> an = () => Sub(Sub(el, "counter"), "animation");
             var anRead = J.Obj(J.Obj(el, "counter"), "animation");
-            Ui.Box(Ui.R(x + 10, y + 10, cw, 4 * 32 + 8), Ui.Card, 9);
+            Ui.Box(Ui.R(x + 10, y + 10, cw, 2 * RowNum + 2 * RowPlain + 8), Ui.Card, 9);
             var rows = new[]
             {
                 new Row { Kind = RK.Toggle, Label = "카운터 모션", GetB = () => J.Bool(anRead, "enabled", false), SetB = v => { an()["enabled"] = v; Changed(); } },
@@ -230,7 +230,7 @@ namespace DMNoteKeyViewer
                 },
             };
             float ry = y + 14;
-            foreach (var r in rows) { DrawRow(r, x + 10, ry, cw, el); ry += 32; }
+            foreach (var r in rows) { DrawRow(r, x + 10, ry, cw, el); ry += RowH(r); }
         }
 
         static string Fmt2(object o)
@@ -252,7 +252,7 @@ namespace DMNoteKeyViewer
         float SpriteHeight()
         {
             var el = El();
-            float h = 10 + 70 + 8 + 28 + 8 + 26 + 6 + 26 + 10;
+            float h = 10 + 70 + 8 + 28 + 8 + 2 * PairH + 4;
             var poses = el != null ? Poses(el, false) : null;
             if (spritePose >= 0 && poses != null && spritePose < poses.Count) h += 3 * 32 + 8 + 10 + 28;
             return h + 6;
@@ -304,11 +304,11 @@ namespace DMNoteKeyViewer
         {
             var read = tf();
             float half = (cw - 6) / 2;
-            PillValue(Ui.R(x, ry, half, 26), "X", null, idp + "x", Fmt(J.Num(read, "x", 0)), v => { tf()["x"] = Round(Mathf.Clamp(v, -2000, 2000)); FillTf(tf()); Changed(); });
-            PillValue(Ui.R(x + half + 6, ry, half, 26), "Y", null, idp + "y", Fmt(Up(J.Num(read, "y", 0))), v => { tf()["y"] = Round(Mathf.Clamp(Up(v), -2000, 2000)); FillTf(tf()); Changed(); });
-            ry += 32;
-            PillValue(Ui.R(x, ry, half, 26), null, "angle", idp + "r", Fmt(J.Num(read, "rotation", 0)) + "°", v => { tf()["rotation"] = Round(Mathf.Clamp(v, -360, 360)); FillTf(tf()); Changed(); });
-            PillValue(Ui.R(x + half + 6, ry, half, 26), null, "scale", idp + "s", Fmt(J.Num(read, "scale", 1) * 100) + "%", v => { tf()["scale"] = Math.Round(Mathf.Clamp(v / 100f, 0.1f, 10f), 3); FillTf(tf()); Changed(); });
+            PillValue(Ui.R(x, ry, half, 26), "X", null, idp + "x", "move", J.Num(read, "x", 0), "", v => { tf()["x"] = Round(Mathf.Clamp(v, -2000, 2000)); FillTf(tf()); Changed(); });
+            PillValue(Ui.R(x + half + 6, ry, half, 26), "Y", null, idp + "y", "move", Up(J.Num(read, "y", 0)), "", v => { tf()["y"] = Round(Mathf.Clamp(Up(v), -2000, 2000)); FillTf(tf()); Changed(); });
+            ry += PairH;
+            PillValue(Ui.R(x, ry, half, 26), null, "angle", idp + "r", "turn", J.Num(read, "rotation", 0), "°", v => { tf()["rotation"] = Round(Mathf.Clamp(v, -360, 360)); FillTf(tf()); Changed(); });
+            PillValue(Ui.R(x + half + 6, ry, half, 26), null, "scale", idp + "s", "zoom", J.Num(read, "scale", 1) * 100, "%", v => { tf()["scale"] = Math.Round(Mathf.Clamp(v / 100f, 0.1f, 10f), 3); FillTf(tf()); Changed(); });
         }
 
         static void FillTf(Dictionary<string, object> t)
@@ -411,7 +411,7 @@ namespace DMNoteKeyViewer
             // 위치·회전·크기 (기본: idleTransform, 포즈: transform)
             string tk = pose == null ? "idleTransform" : "transform";
             TfRow(el, () => Sub(target, tk), x + 10, ry, cw, pose == null ? "spi" : "sp" + spritePose);
-            ry += 26 + 6 + 26 + 10;
+            ry += 2 * PairH + 4;
 
             if (pose == null) return;
             // 트리거 키

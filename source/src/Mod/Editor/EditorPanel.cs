@@ -110,6 +110,9 @@ namespace DMNoteKeyViewer
             public Action Click;
             public SubPop SubTarget;
             public float Wide;                // 텍스트 칸 너비 (0이면 기본)
+            public bool HasRange, OnRelease;  // 슬라이더: 범위를 직접 정했는지 / 놓을 때만 적용할지
+            SlideRange range;
+            public SlideRange Range { get { return range; } set { range = value; HasRange = true; } }
         }
 
         sealed class CardDef { public readonly List<Row> Rows = new List<Row>(); }
@@ -872,10 +875,10 @@ namespace DMNoteKeyViewer
             float y = 114;
             foreach (var card in cards)
             {
-                float h = card.Rows.Count * 32 + 8;
+                float h = RowsH(card.Rows);
                 Ui.Box(Ui.R(674 + DX, y, 216, h), Ui.Card, 9);
                 float ry = y + 4;
-                foreach (var row in card.Rows) { DrawRow(row, 674 + DX, ry, 216, el); ry += 32; }
+                foreach (var row in card.Rows) { DrawRow(row, 674 + DX, ry, 216, el); ry += RowH(row); }
                 y += h + 12;
             }
             panelContentH = y - 114;
@@ -905,27 +908,35 @@ namespace DMNoteKeyViewer
                     }
                 case RK.Number:
                     {
-                        float pw = 54;
+                        float pw = 54, nv = SlideNow(row.Id, row.GetN());
+                        SlideBar(row.Id, x + 14, y + 35, w - 28, nv, RangeFor(row, false), row.SetN, row.OnRelease);
                         if (row.IconName != null)
                         {
                             var pr = Ui.R(right - pw, y + 5, pw, 22);
                             Ui.Box(pr, Ui.Pill, 6);
                             Ui.IconAt(Ui.R(right - pw + 5, y + 10, 11, 11), row.IconName, Ui.Dim);
-                            ValueField(row.Id, Ui.R(right - pw + 14, y + 5, pw - 14, 22), FmtM(row.GetN(), row.Suffix), row.SetN, false);
+                            ValueField(row.Id, Ui.R(right - pw + 14, y + 5, pw - 14, 22), FmtM(nv, row.Suffix), row.SetN, false);
                         }
-                        else ValueField(row.Id, Ui.R(right - pw, y + 5, pw, 22), FmtM(row.GetN(), row.Suffix), row.SetN, true);
+                        else ValueField(row.Id, Ui.R(right - pw, y + 5, pw, 22), FmtM(nv, row.Suffix), row.SetN, true);
                         break;
                     }
                 case RK.XY:
                     {
-                        string a = row.Suffix == "WH" ? "W" : "X", b = row.Suffix == "WH" ? "H" : "Y";
+                        bool wh = row.Suffix == "WH";
+                        string a = wh ? "W" : "X", b = wh ? "H" : "Y";
+                        Action<float> set2 = wh ? row.SetN2 : v => row.SetN2(Up(v));
+                        float v1 = SlideNow(row.Id + "1", row.GetN()), v2 = SlideNow(row.Id + "2", wh ? row.GetN2() : Up(row.GetN2()));
+                        Ui.Text(Ui.R(x + 11, y + 28, 12, 14), a, 10, Ui.Dim);
+                        Ui.Text(Ui.R(x + 11, y + 44, 12, 14), b, 10, Ui.Dim);
+                        SlideBar(row.Id + "1", x + 28, y + 35, w - 42, v1, RangeFor(row, false), row.SetN);
+                        SlideBar(row.Id + "2", x + 28, y + 51, w - 42, v2, RangeFor(row, true), set2);
                         var r2 = Ui.R(right - 56, y + 5, 56, 22);
                         var r1 = Ui.R(right - 118, y + 5, 56, 22);
                         Ui.Box(r1, Ui.Pill, 6); Ui.Box(r2, Ui.Pill, 6);
                         Ui.Text(Ui.R(right - 113, y + 5, 12, 22), a, 11, Ui.Dim);
                         Ui.Text(Ui.R(right - 51, y + 5, 12, 22), b, 11, Ui.Dim);
-                        ValueField(row.Id + "1", Ui.R(right - 102, y + 5, 40, 22), FmtM(row.GetN()), row.SetN, false);
-                        ValueField(row.Id + "2", Ui.R(right - 40, y + 5, 40, 22), row.Suffix == "WH" ? FmtM(row.GetN2()) : FmtM(Up(row.GetN2())), row.Suffix == "WH" ? row.SetN2 : v => row.SetN2(Up(v)), false);
+                        ValueField(row.Id + "1", Ui.R(right - 102, y + 5, 40, 22), FmtM(v1), row.SetN, false);
+                        ValueField(row.Id + "2", Ui.R(right - 40, y + 5, 40, 22), FmtM(v2), set2, false);
                         break;
                     }
                 case RK.Dropdown:
@@ -1302,7 +1313,7 @@ namespace DMNoteKeyViewer
                 var d = J.Obj(root, "noteSettings"); if (d == null) { d = new Dictionary<string, object>(); root["noteSettings"] = d; } return d;
             };
             Action apply = () => { ov.CurrentPreset.Notes = NoteSettings.Parse(make()); Changed(); };
-            float w = 250, h = noteTab == 0 ? 10 + 30 + 8 + 5 * 32 + 8 + 10 + (perTab ? 22 : 0) : 10 + 30 + 8 + (3 * 32 + 8) + 8 + (2 * 32 + 8) + 10;
+            float w = 250, h = noteTab == 0 ? 10 + 30 + 8 + 4 * RowNum + RowPlain + 8 + 10 + (perTab ? 22 : 0) : 10 + 30 + 8 + (2 * RowNum + RowPlain + 8) + 8 + (RowNum + RowPlain + 8) + 10;
             // 아래 끝은 고정 (도구 막대 위)
             popRect = Ui.R(560 + DX, BarY - 6 - h, w, h);
             Ui.Box(popRect, Ui.Popup, 12, Ui.PopupBorder, 1);
@@ -1332,9 +1343,9 @@ namespace DMNoteKeyViewer
                     new Row { Kind = RK.Number, Id = rev ? "ns7r" : "ns7", Label = "아래쪽 페이드", Suffix = "px", GetN = () => J.Num(ns, botKey, botDef), SetN = v => { make()[botKey] = Round(Mathf.Clamp(v, 0, 500)); apply(); } },
                 };
                 if (perTab) { Ui.Text(Ui.R(x + 14, cy - 2, cw, 20), "이 탭만 따로 쓰는 노트 설정이에요", 11, Ui.Dim); cy += 22; }
-                Ui.Box(Ui.R(x + 10, cy, cw, rows.Length * 32 + 8), Ui.Card, 9);
+                Ui.Box(Ui.R(x + 10, cy, cw, RowsH(rows)), Ui.Card, 9);
                 float ry = cy + 4;
-                foreach (var r in rows) { DrawRow(r, x + 10, ry, cw, null); ry += 32; }
+                foreach (var r in rows) { DrawRow(r, x + 10, ry, cw, null); ry += RowH(r); }
                 return;
             }
             var adv = new[]
@@ -1343,15 +1354,15 @@ namespace DMNoteKeyViewer
                 new Row { Kind = RK.Number, Id = "ns4", Label = "단노트 최소 길이", Suffix = "px", GetN = () => J.Num(ns, "shortNoteMinLengthPx", 30), SetN = v => { make()["shortNoteMinLengthPx"] = Round(Mathf.Clamp(v, 1, 9999)); apply(); } },
                 new Row { Kind = RK.Number, Id = "ns5", Label = "단노트 구분 시간", Suffix = "ms", GetN = () => J.Num(ns, "shortNoteThresholdMs", 50), SetN = v => { make()["shortNoteThresholdMs"] = Round(Mathf.Clamp(v, 0, 2000)); apply(); } },
             };
-            Ui.Box(Ui.R(x + 10, cy, cw, 3 * 32 + 8), Ui.Card, 9);
+            Ui.Box(Ui.R(x + 10, cy, cw, RowsH(adv)), Ui.Card, 9);
             float ay = cy + 4;
-            foreach (var r in adv) { DrawRow(r, x + 10, ay, cw, null); ay += 32; }
-            cy += 3 * 32 + 8 + 8;
-            Ui.Box(Ui.R(x + 10, cy, cw, 2 * 32 + 8), Ui.Card, 9);
+            foreach (var r in adv) { DrawRow(r, x + 10, ay, cw, null); ay += RowH(r); }
+            cy += RowsH(adv) + 8;
+            Ui.Box(Ui.R(x + 10, cy, cw, RowNum + RowPlain + 8), Ui.Card, 9);
             DrawRow(new Row { Kind = RK.Number, Id = "ns6", Label = "키 표시 지연", Suffix = "ms", GetN = () => J.Num(ns, "keyDisplayDelayMs", 0), SetN = v => { make()["keyDisplayDelayMs"] = Round(Mathf.Clamp(v, 0, 30000)); apply(); } }, x + 10, cy + 4, cw, null);
             double rec = ov.CurrentPreset.Notes.RecommendedKeyDelayMs();
-            Ui.Text(Ui.R(x + 20, cy + 36, 120, 32), Loc.F("추천: {0}ms", rec.ToString("0", CultureInfo.InvariantCulture)), 12, Ui.Dim);
-            var btn = Ui.R(x + w - 20 - 72, cy + 41, 72, 22);
+            Ui.Text(Ui.R(x + 20, cy + 4 + RowNum, 120, 32), Loc.F("추천: {0}ms", rec.ToString("0", CultureInfo.InvariantCulture)), 12, Ui.Dim);
+            var btn = Ui.R(x + w - 20 - 72, cy + 9 + RowNum, 72, 22);
             Ui.Box(btn, Ui.Hover(btn) ? Ui.PillHover : Ui.Pill, 6);
             Ui.Text(btn, "자동 계산", 11.5f, Ui.Value, TextAnchor.MiddleCenter, true);
             if (Ui.Click(btn)) { CommitEditIfAny(); make()["keyDisplayDelayMs"] = Math.Min(30000, rec); apply(); Toast(Loc.F("키 표시 지연을 {0}ms로 맞췄어요", rec.ToString("0", CultureInfo.InvariantCulture))); }
