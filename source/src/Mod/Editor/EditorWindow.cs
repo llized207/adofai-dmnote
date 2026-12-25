@@ -290,7 +290,7 @@ namespace DMNoteKeyViewer
             if (GUI.GetNameOfFocusedControl() == FindCtl)
             {
                 if (e.keyCode == KeyCode.Escape) FindClear();
-                if (e.keyCode == KeyCode.Escape || e.keyCode == KeyCode.Return || e.keyCode == KeyCode.KeypadEnter) { GUI.FocusControl(null); e.Use(); }
+                if (e.keyCode == KeyCode.Escape || e.keyCode == KeyCode.Return || e.keyCode == KeyCode.KeypadEnter) { FindLeave(); e.Use(); }
                 return;
             }
             if ((e.control || e.command) && e.keyCode == KeyCode.F && selKind >= 0 && !capturing && pop == Pop.None)

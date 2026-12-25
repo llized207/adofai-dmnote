@@ -115,7 +115,7 @@ namespace DMNoteKeyViewer
             public SlideRange Range { get { return range; } set { range = value; HasRange = true; } }
         }
 
-        sealed class CardDef { public string Title; public readonly List<Row> Rows = new List<Row>(); }
+        sealed class CardDef { public string Title; public int Best; public readonly List<Row> Rows = new List<Row>(); }
 
         static List<KeyValuePair<string, string>> Opts(params string[] lv)
         {
@@ -834,8 +834,8 @@ namespace DMNoteKeyViewer
             if (fontPage) { DrawFontPage(e, el); return; }
 
             // 머리: 이름 + 연필 / 레이어 + 패널 접기
-            if (findKind != selKind) { findKind = selKind; if (findText.Length > 0) FindClear(); }
-            bool finding = Finding, wideFind = findText.Length > 0 || GUI.GetNameOfFocusedControl() == FindCtl;
+            if (findKind != selKind) { findKind = selKind; if (findQuery.Length > 0) FindClear(); }
+            bool finding = Finding, wideFind = findQuery.Length > 0 || GUI.GetNameOfFocusedControl() == FindCtl;
             string name = Ui.Fit(Multi ? "다중 선택" : SelName(), 14, true, wideFind ? 38 : 72); // 적는 동안은 검색 칸을 넓게
             float nw = Ui.TextWidth(name, 14, true);
             Ui.Text(Ui.R(675 + DX, 42, nw + 4, 22), name, 14, Ui.Value, TextAnchor.MiddleLeft, true);

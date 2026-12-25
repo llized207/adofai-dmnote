@@ -18,17 +18,50 @@ namespace DMNoteKeyViewer
         bool findFocus, findNow; // 다음에 그릴 때 커서 넣기 / 지금 검색 칸에 적는 중인지 (폰트 검색도)
         Rect findRect;           // 화면 좌표
 
-        bool Finding { get { return findText.Trim().Length > 0; } }
+        string findComp = "", findQuery = ""; int findAt; // 아직 적는 중인 한글 조합, 그것까지 넣은 검색어, 조합 중인 자리
+        string findMute; // 지운 뒤에도 입력기에 남아 있는 조합 (바뀔 때까지 무시)
+        string findDrop; float findDropUntil;               // 지울 때 조합 중이던 글자 (입력기가 뒤늦게 넣어도 버려요)
 
-        void FindClear() { findText = ""; panelScroll = 0; }
+        bool Finding { get { return findQuery.Trim().Length > 0; } }
+
+        void FindClear()
+        {
+            if (findComp.Length > 0) { findDrop = findMute = findComp; findDropUntil = Time.unscaledTime + 0.3f; }
+            findText = findComp = findQuery = ""; panelScroll = 0;
+        }
+
+        /// <summary>조합 중인 글자까지 검색어로 굳히고 칸에서 나와요.</summary>
+        void FindLeave()
+        {
+            findText = findQuery; findComp = "";
+            GUI.FocusControl(null);
+        }
+
+        /// <summary>한글은 다 조합되기 전에는 칸에 안 들어와서, 조합 중인 글자를 따로 받아 바로 찾아요.</summary>
+        void FindCompose(bool on)
+        {
+            string c = "";
+            if (on)
+            {
+                try { c = Input.compositionString ?? ""; } catch (System.Exception) { }
+                if (findMute != null && c == findMute) c = ""; else findMute = null;
+                var te = GUIUtility.GetStateObject(typeof(TextEditor), GUIUtility.keyboardControl) as TextEditor;
+                findAt = te != null ? te.cursorIndex : findText.Length;
+            }
+            findComp = c;
+            string q = c.Length > 0 ? findText.Insert(Mathf.Clamp(findAt, 0, findText.Length), c) : findText;
+            if (q == findQuery) return;
+            if (Finding != q.Trim().Length > 0) CloseSub();
+            findQuery = q; panelScroll = 0;
+        }
 
         /// <summary>창을 그리기 전: 검색 칸 밖을 누르면 칸에서 나와요 (결과는 그대로).</summary>
         void FindTick(Event e)
         {
             string c = GUI.GetNameOfFocusedControl();
             findNow = c == FindCtl || c == SearchCtl;
-            if (selKind < 0 && findText.Length > 0) FindClear();
-            if (c == FindCtl && e.type == EventType.MouseDown && !findRect.Contains(GUIUtility.GUIToScreenPoint(e.mousePosition))) GUI.FocusControl(null);
+            if (selKind < 0 && findQuery.Length > 0) FindClear();
+            if (c == FindCtl && e.type == EventType.MouseDown && !findRect.Contains(GUIUtility.GUIToScreenPoint(e.mousePosition))) FindLeave();
         }
 
         static GUIStyle SearchStyle()
@@ -52,7 +85,7 @@ namespace DMNoteKeyViewer
         void DrawFindBox(Event e, float x0, float x1)
         {
             var r = Ui.R(x0, 41, x1 - x0, 24);
-            bool on = GUI.GetNameOfFocusedControl() == FindCtl, clear = findText.Length > 0;
+            bool on = GUI.GetNameOfFocusedControl() == FindCtl, clear = findQuery.Length > 0;
             findRect = new Rect(GUIUtility.GUIToScreenPoint(r.position), r.size);
             Ui.Box(r, on || Ui.Hover(r) && !Ui.Blocked ? Ui.PillHover : Ui.Card, 7, on ? Ui.Accent : (Color?)null, on ? 1 : 0);
             Ui.IconAt(Ui.R(x0 + 7, 47, 12, 12), "search", Ui.Dim);
@@ -70,8 +103,13 @@ namespace DMNoteKeyViewer
                 GUI.SetNextControlName(FindCtl);
                 string t = GUI.TextField(tr, findText, 40, SearchStyle());
                 GUI.enabled = was;
-                if (t != findText) { if (Finding != t.Trim().Length > 0) CloseSub(); findText = t; panelScroll = 0; }
+                if (t != findText)
+                {
+                    if (findDrop != null && Time.unscaledTime < findDropUntil && t == findDrop) t = "";
+                    findDrop = null; findText = t;
+                }
             }
+            FindCompose(on);
             if (findFocus && e.type == EventType.Repaint) { GUI.FocusControl(FindCtl); findFocus = false; }
         }
 
@@ -95,39 +133,51 @@ namespace DMNoteKeyViewer
             { "횟수 정하기", new[] { "누른 횟수" } }, { "카운터 초기화", new[] { "횟수 지우기", "리셋" } }, { "복제", new[] { "복사" } }, { "잠그기", new[] { "레이어 잠금" } }, { "키 꾸미기", new[] { "이미지 붙이기", "글자 붙이기" } },
         };
 
-        static bool FindRow(Row row, string[] words, bool wide)
+        /// <summary>0 이름의 처음, 1 낱말의 처음, 2 이름 중간, 3 관련된 말, -1 안 맞음.</summary>
+        static int FindRank(Row row, string[] words, bool wide)
         {
             var l = new List<string> { row.Label, Loc.T(row.Label) };
-            if (Finder.Match(words, l)) return true;
-            if (!wide) return false;
+            int a = Finder.Rank(words, l[0]), b = Finder.Rank(words, l[1]);
+            if (a >= 0 || b >= 0) return a < 0 ? b : b < 0 ? a : Mathf.Min(a, b);
+            if (!wide) return -1;
             if (row.Options != null) foreach (var o in row.Options) { l.Add(o.Key); l.Add(Loc.T(o.Key)); }
             string[] more;
             if (row.Label != null && FindWords.TryGetValue(row.Label, out more)) foreach (var m in more) { l.Add(m); l.Add(Loc.T(m)); }
-            return Finder.Match(words, l);
+            return Finder.Match(words, l) ? 3 : -1;
         }
 
-        /// <summary>검색 결과: 탭마다 한 묶음 (이름이 맞는 것 먼저, 관련된 것 다음), 마지막에 오른쪽 클릭 동작.</summary>
         List<CardDef> FindCards()
         {
-            var words = Finder.Words(findText);
+            // 자음 하나면 낱말이 그걸로 시작하는 것만. 하나도 없으면 중간에 있는 것까지
+            var res = FindCards(Finder.OneInitial(Finder.Words(findQuery)) ? 1 : 3);
+            return res.Count > 0 ? res : FindCards(3);
+        }
+
+        /// <summary>검색 결과: 탭마다 한 묶음 (잘 맞는 줄이 위로, 잘 맞는 줄이 있는 탭이 위로), 마지막에 오른쪽 클릭 동작.</summary>
+        List<CardDef> FindCards(int limit)
+        {
+            var words = Finder.Words(findQuery);
             bool wide = string.Concat(words).Length > 1; // 한 글자일 때는 이름만 (너무 많이 나와요)
             var res = new List<CardDef>(); Row state = null;
             var seen = new HashSet<string>();
             var tabs = PanelTabs();
             foreach (var tab in tabs)
             {
-                var card = new CardDef { Title = tab }; var near = new List<Row>(); var here = new List<string>();
+                var card = new CardDef { Title = tab }; var by = new[] { new List<Row>(), new List<Row>(), new List<Row>(), new List<Row>() }; var here = new List<string>();
                 foreach (var c in BuildCards(tab))
                     foreach (var row in c.Rows)
                     {
                         if (row.Kind == RK.Segment && row.Label == "상태") { if (state == null) state = row; continue; }
                         here.Add(row.Label);
                         if (tab == "꾸미기" && seen.Contains(row.Label)) continue; // 키 탭에도 있는 것
-                        if (FindRow(row, words, false)) card.Rows.Add(row); else if (wide && FindRow(row, words, true)) near.Add(row);
+                        int k = FindRank(row, words, wide);
+                        if (k >= 0 && k <= limit) by[k].Add(row);
                     }
                 seen.UnionWith(here);
-                card.Rows.AddRange(near);
-                if (card.Rows.Count > 0) res.Add(card);
+                card.Best = 9;
+                for (int k = 3; k >= 0; k--) { card.Rows.InsertRange(0, by[k]); if (by[k].Count > 0) card.Best = k; }
+                int at = res.Count; while (at > 0 && res[at - 1].Best > card.Best) at--;
+                if (card.Rows.Count > 0) res.Insert(at, card);
             }
             var acts = new CardDef { Title = "바로 하기" };
             foreach (var o in ElementActions())
@@ -135,7 +185,8 @@ namespace DMNoteKeyViewer
                 if (seen.Contains(o.Key) || o.Value == "map") continue; // 위에 있는 것과 같은 것
                 string v = o.Value;
                 var row = new Row { Kind = RK.Button, Label = o.Key, Suffix = "실행", Click = () => { FindClear(); ContextAction(v, 0, 0); } };
-                if (FindRow(row, words, wide)) acts.Rows.Add(row);
+                int k = FindRank(row, words, wide);
+                if (k >= 0 && k <= limit) acts.Rows.Add(row);
             }
             if (state != null && res.Count > 0) { var s = new CardDef(); s.Rows.Add(state); res.Insert(0, s); } // 기본·눌림은 결과에도 똑같이 적용돼요
             if (acts.Rows.Count > 0) res.Add(acts);
