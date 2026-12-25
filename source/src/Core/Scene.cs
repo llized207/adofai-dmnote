@@ -1292,6 +1292,16 @@ namespace DMNoteKeyViewer.Core
             return list;
         }
 
+        /// <summary>곧은 네모(x0~x1, y0~y1)와 가운데를 축으로 돌린 요소가 실제로 겹치는지 (모서리만 스치면 아니에요).</summary>
+        public static bool BoxTouches(float x0, float y0, float x1, float y1, float x, float y, float w, float h, float rot)
+        {
+            double r = rot * Math.PI / 180, c = Math.Cos(r), s = Math.Sin(r), ac = Math.Abs(c), a = Math.Abs(s);
+            double hx = (x1 - x0) / 2.0, hy = (y1 - y0) / 2.0, w2 = w / 2.0, h2 = h / 2.0;
+            double dx = x + w2 - x0 - hx, dy = y + h2 - y0 - hy; const double e = 1e-3;
+            return Math.Abs(dx) < hx + w2 * ac + h2 * a - e && Math.Abs(dy) < hy + w2 * a + h2 * ac - e // 화면 축
+                && Math.Abs(dx * c + dy * s) < w2 + hx * ac + hy * a - e && Math.Abs(dy * c - dx * s) < h2 + hx * a + hy * ac - e; // 요소 축
+        }
+
         IEnumerable<KeyVis> AllFaces()
         {
             foreach (var v in keys) yield return v;

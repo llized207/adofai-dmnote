@@ -4,6 +4,7 @@
 // C#으로 옮기고 고친 부분이 있어요. 수정: 2026-12-19 ~ 2026-12-20, 라이즈 llized. 자세한 건 NOTICE.md
 // SPDX-License-Identifier: GPL-3.0-only
 using System.Collections.Generic;
+using DMNoteKeyViewer.Core;
 using UnityEngine;
 
 namespace DMNoteKeyViewer
@@ -27,9 +28,7 @@ namespace DMNoteKeyViewer
             var pick = new List<int>(marqueeBase);
             foreach (var el in elems)
             {
-                float minX = float.MaxValue, minY = float.MaxValue, maxX = float.MinValue, maxY = float.MinValue;
-                RotBounds(el.X + sc.Layout.OffsetX, el.Y + sc.Layout.OffsetY, el.W, el.H, el.Rotation, ref minX, ref minY, ref maxX, ref maxY);
-                if (maxX < r.xMin || minX > r.xMax || maxY < r.yMin || minY > r.yMax) continue;
+                if (!Scene.BoxTouches(r.xMin, r.yMin, r.xMax, r.yMax, el.X + sc.Layout.OffsetX, el.Y + sc.Layout.OffsetY, el.W, el.H, el.Rotation)) continue;
                 int enc = Enc(el.Kind, el.Index);
                 if (LockedAt(enc)) continue;
                 if (!pick.Contains(enc)) pick.Add(enc);
