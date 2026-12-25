@@ -67,52 +67,59 @@ namespace DMNoteKeyViewer
             return first ? null : v;
         }
 
-        // ── 간격: 큰 쪽 방향(가로/세로)으로 정렬한 순서의 사이 간격 ──
-        bool GapAxisH()
+        // ── 간격: 줄과 칸을 알아보고 가로·세로 다 (GapLayout) ──
+        GapLayout gapLayout; float gapNow;
+        readonly List<Dictionary<string, object>> gapEls = new List<Dictionary<string, object>>();
+        float[] gapX, gapY, gapW, gapH; // 마지막으로 놓은 자리
+        float gapMX, gapMY;             // 그 뒤로 통째로 옮긴 만큼
+
+        /// <summary>고른 것 중 간격을 줄 것들. 같이 고른 키에 붙어 있는 그림은 키를 알아서 따라가니 빼요.</summary>
+        List<Dictionary<string, object>> GapEls()
         {
-            float minX = float.MaxValue, minY = float.MaxValue, maxX = float.MinValue, maxY = float.MinValue;
-            foreach (var el in SelEls())
-            {
-                float cx = J.Num(el, "dx", 0) + J.Num(el, "width", 60) / 2, cy = J.Num(el, "dy", 0) + J.Num(el, "height", 60) / 2;
-                minX = Mathf.Min(minX, cx); maxX = Mathf.Max(maxX, cx); minY = Mathf.Min(minY, cy); maxY = Mathf.Max(maxY, cy);
-            }
-            return maxX - minX >= maxY - minY;
+            var l = SelEls(); var keys = ElemList(0);
+            l.RemoveAll(el => { int h = HostIndex(el); return h >= 0 && l.Contains(keys[h] as Dictionary<string, object>); });
+            return l;
         }
 
-        List<Dictionary<string, object>> SortedAlong(bool hz)
+        /// <summary>고른 것의 배치. 간격을 바꾼 뒤 그대로면(통째로 옮긴 것까지) 처음 모양을 이어서 써요.</summary>
+        GapLayout Gaps()
         {
-            var items = SelEls();
-            items.Sort((a, b) => (hz ? J.Num(a, "dx", 0) : J.Num(a, "dy", 0)).CompareTo(hz ? J.Num(b, "dx", 0) : J.Num(b, "dy", 0)));
-            return items;
+            var els = GapEls(); int n = els.Count;
+            if (n < 2) return null;
+            float[] x = new float[n], y = new float[n], w = new float[n], h = new float[n]; var key = new bool[n];
+            var keys = ElemList(0);
+            for (int i = 0; i < n; i++)
+            {
+                x[i] = J.Num(els[i], "dx", 0); y[i] = J.Num(els[i], "dy", 0); w[i] = J.Num(els[i], "width", 60); h[i] = J.Num(els[i], "height", 60);
+                key[i] = keys != null && keys.Contains(els[i]);
+            }
+            bool same = gapLayout != null && gapEls.Count == n;
+            for (int i = 0; same && i < n; i++)
+                same = ReferenceEquals(gapEls[i], els[i]) && w[i] == gapW[i] && h[i] == gapH[i]
+                    && Mathf.Abs(x[i] - gapX[i] - (x[0] - gapX[0])) < 0.15f && Mathf.Abs(y[i] - gapY[i] - (y[0] - gapY[0])) < 0.15f;
+            if (same) return gapLayout;
+            gapLayout = new GapLayout(x, y, w, h, key); gapNow = gapLayout.Current();
+            gapEls.Clear(); gapEls.AddRange(els);
+            gapX = x; gapY = y; gapW = w; gapH = h; gapMX = gapMY = 0;
+            return gapLayout;
         }
 
-        float CurrentGap()
-        {
-            bool hz = GapAxisH();
-            var items = SortedAlong(hz);
-            if (items.Count < 2) return float.NaN;
-            float g = float.NaN;
-            for (int i = 1; i < items.Count; i++)
-            {
-                var a = items[i - 1]; var b = items[i];
-                float d = hz ? J.Num(b, "dx", 0) - (J.Num(a, "dx", 0) + J.Num(a, "width", 60)) : J.Num(b, "dy", 0) - (J.Num(a, "dy", 0) + J.Num(a, "height", 60));
-                if (i == 1) g = d;
-                else if (Mathf.Abs(d - g) > 0.5f) return float.NaN;
-            }
-            return g;
-        }
+        float CurrentGap() { return Gaps() != null ? gapNow : float.NaN; }
 
         void SetGap(float gap)
         {
-            bool hz = GapAxisH();
-            var items = SortedAlong(hz);
-            if (items.Count < 2) return;
-            float pos = hz ? J.Num(items[0], "dx", 0) : J.Num(items[0], "dy", 0);
-            foreach (var el in items)
+            var g = Gaps();
+            if (g == null) return;
+            int n = gapEls.Count;
+            float[] x = new float[n], y = new float[n];
+            g.Place(gap, x, y);
+            gapMX += J.Num(gapEls[0], "dx", 0) - gapX[0]; gapMY += J.Num(gapEls[0], "dy", 0) - gapY[0];
+            for (int i = 0; i < n; i++)
             {
-                el[hz ? "dx" : "dy"] = Round(pos);
-                pos += (hz ? J.Num(el, "width", 60) : J.Num(el, "height", 60)) + gap;
+                gapEls[i]["dx"] = Round(x[i] + gapMX); gapEls[i]["dy"] = Round(y[i] + gapMY);
+                gapX[i] = J.Num(gapEls[i], "dx", 0); gapY[i] = J.Num(gapEls[i], "dy", 0);
             }
+            gapNow = gap;
             Changed(false);
         }
 
