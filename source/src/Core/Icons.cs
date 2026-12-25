@@ -47,6 +47,25 @@ namespace DMNoteKeyViewer.Core
 
         static readonly Dictionary<string, Shape> Shapes = new Dictionary<string, Shape>
         {
+            // 요소 종류 (추가 메뉴·레이어 목록)
+            { "el-key", (x, y) =>
+                RRLine(x, y, 3, 3, 18, 18, 4, W) || Seg(x, y, 8.4f, 16.6f, 12, 7.4f, 0.95f) || Seg(x, y, 15.6f, 16.6f, 12, 7.4f, 0.95f) || Seg(x, y, 9.8f, 13.6f, 14.2f, 13.6f, 0.85f) },
+            { "el-kps", (x, y) =>
+                Ring(x, y, 12, 14, 9, W) && y < 18.2f || Seg(x, y, 12, 14, 16.2f, 9, 1.1f) || Disc(x, y, 12, 14, 2.1f) },
+            { "el-graph", (x, y) =>
+                Seg(x, y, 3.5f, 3.5f, 3.5f, 20.5f, 1) || Seg(x, y, 3.5f, 20.5f, 21, 20.5f, 1) ||
+                Seg(x, y, 7, 15.5f, 11, 10, 1.1f) || Seg(x, y, 11, 10, 14.5f, 13, 1.1f) || Seg(x, y, 14.5f, 13, 20, 5, 1.1f) },
+            { "el-knob", (x, y) =>
+                Ring(x, y, 12, 12.8f, 6, W) || Seg(x, y, 12, 12.8f, 14.8f, 9.4f, 1) ||
+                Disc(x, y, 4.3f, 18.8f, 1.2f) || Disc(x, y, 2.4f, 12.4f, 1.2f) || Disc(x, y, 5, 6, 1.2f) || Disc(x, y, 12, 2.8f, 1.2f) || Disc(x, y, 19, 6, 1.2f) || Disc(x, y, 21.6f, 12.4f, 1.2f) || Disc(x, y, 19.7f, 18.8f, 1.2f) },
+            { "el-cursor", (x, y) =>
+                Poly(x, y, 5, 2.5f, 5, 19, 9.3f, 15, 12.2f, 21.6f, 15.2f, 20.3f, 12.4f, 13.9f, 18.2f, 13.6f) },
+            { "el-cam", (x, y) =>
+                Ring(x, y, 12, 9.8f, 7.3f, W) || Ring(x, y, 12, 9.8f, 2.9f, 1.8f) || Seg(x, y, 12, 17, 12, 20, 1) || Seg(x, y, 7, 20.8f, 17, 20.8f, 1) },
+            { "el-video", (x, y) =>
+                RRLine(x, y, 2.5f, 4.5f, 19, 15, 3, W) || Poly(x, y, 9.6f, 8, 16, 12, 9.6f, 16) },
+            { "el-monitor", (x, y) =>
+                RRLine(x, y, 2.5f, 3.5f, 19, 13, 2.2f, W) || Seg(x, y, 12, 16.5f, 12, 20.5f, 1) || Seg(x, y, 7.5f, 20.5f, 16.5f, 20.5f, 1) },
             // 그림판 도구
             { "addimage", (x, y) =>
                 RRLine(x, y, 3, 6.5f, 15, 13.5f, 2.2f, W) && !RR(x, y, 13, 1, 11, 10.5f, 0) || Disc(x, y, 7.6f, 11, 1.6f) || Poly(x, y, 4.5f, 18.5f, 9, 13.2f, 11.5f, 16, 13.4f, 14, 16.6f, 18.5f) ||

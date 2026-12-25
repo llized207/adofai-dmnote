@@ -52,6 +52,20 @@ namespace DMNoteKeyViewer
             return list;
         }
 
+        /// <summary>레이어 목록의 그림: 추가 메뉴와 같은 것.</summary>
+        string KindIcon(int kind, int index)
+        {
+            if (kind == 0) return "el-key";
+            if (kind == 1) return "el-kps";
+            if (kind == 4) return "el-graph";
+            if (kind == 5) return "el-knob";
+            if (kind == 6) return "el-cursor";
+            var l = ElemList(kind);
+            var el = l != null && index >= 0 && index < l.Count ? l[index] as Dictionary<string, object> : null;
+            if (kind == 2) return TextStyle(el) != null ? "text" : "image";
+            return CamRef.IsVideo(el) ? "el-video" : CamRef.IsScreen(el) ? "el-monitor" : "el-cam";
+        }
+
         string LayerName(int kind, int i, Dictionary<string, object> el)
         {
             string ln = J.Str(el, "layerName");
@@ -304,7 +318,7 @@ namespace DMNoteKeyViewer
                     bool hov = !layerDragging && inView && r.Contains(m);
                     if (on) Ui.Box(r, Ui.Hex("#3a2f5c"), 6);
                     else if (hov || dragged) Ui.Box(r, Ui.Hex("#28282b"), 6);
-                    string icon = L.Kind == 3 ? "cam" : L.Kind == 2 ? "image" : L.Kind == 1 || L.Kind == 4 || L.Kind == 5 || L.Kind == 6 ? "stat" : "keycap";
+                    string icon = KindIcon(L.Kind, L.Index);
                     var col = L.Hidden ? Ui.Hex("#5a5a5e") : Ui.Icon;
                     float ind = L.Indent ? 14 : 0;
                     Ui.IconAt(Ui.R(686 + DX + ind, y + 7.5f, 13, 13), icon, col);
@@ -471,7 +485,7 @@ namespace DMNoteKeyViewer
                             else if (v == "knob") AddKnob(cx, cy);
                             else if (v == "cursor") AddCursor(cx, cy);
                             else AddSprite(cx, cy);
-                        });
+                        }, true);
                         break;
                     }
             }

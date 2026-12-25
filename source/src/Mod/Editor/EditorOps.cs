@@ -74,13 +74,14 @@ namespace DMNoteKeyViewer
                 opts.Add(new KeyValuePair<string, string>("모니터 화면 추가", "addmonitor"));
                 opts.Add(new KeyValuePair<string, string>("그림 그리기", "adddraw"));
             }
+            bool adding = hit < 0;
             float h = (opts.Count * 28 + 8) * K;
             float w = 150 * K;
-            foreach (var o in opts) w = Mathf.Max(w, (Ui.TextWidth(o.Key, 12, false) + 24) * K);
+            foreach (var o in opts) w = Mathf.Max(w, (Ui.TextWidth(o.Key, 12, false) + (adding ? 24 + IconGap : 24)) * K);
             var r = new Rect(m.x + 2, m.y + 2, w, h);
             if (r.yMax > wy + BarY * K) r.y = Mathf.Max(m.y - h - 2, Mathf.Min(wy + BarY * K - h, wy + 4 * K)); // 메뉴가 길어도 창 위로 안 나가게
             if (r.xMax > Screen.width) r.x = Mathf.Max(0, m.x - w - 2);
-            OpenDropdown(r, opts, v => ContextAction(v, rx, ry));
+            OpenDropdown(r, opts, v => ContextAction(v, rx, ry), adding);
         }
 
         void ContextAction(string v, float rx, float ry)

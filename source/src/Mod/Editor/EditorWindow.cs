@@ -86,6 +86,7 @@ namespace DMNoteKeyViewer
         Pop pop;
         Rect popRect;
         List<KeyValuePair<string, string>> popOptions;
+        bool popIcons; // 이름 왼쪽에 그림 (요소 추가 메뉴)
         Action<string> popPick;
 
         // 키 매핑 입력 대기
@@ -842,11 +843,11 @@ namespace DMNoteKeyViewer
         }
 
         // ── 팝업 ──
-        void OpenDropdown(Rect r, List<KeyValuePair<string, string>> opts, Action<string> pick)
+        void OpenDropdown(Rect r, List<KeyValuePair<string, string>> opts, Action<string> pick, bool icons = false)
         {
-            pop = Pop.Dropdown;
+            pop = Pop.Dropdown; popIcons = icons;
             // 긴 이름이 있으면 그만큼 넓게 (오른쪽 끝은 그대로, 창 안에서만)
-            float need = 0; foreach (var o in opts) need = Mathf.Max(need, (Ui.TextWidth(o.Key, 12, false) + 24) * K);
+            float need = 0; foreach (var o in opts) need = Mathf.Max(need, (Ui.TextWidth(o.Key, 12, false) + (icons ? 24 + IconGap : 24)) * K);
             need = Mathf.Min(need, Mathf.Min(320 * K, r.xMax - wx - 6 * K));
             if (need > r.width) { r.x = r.xMax - need; r.width = need; }
             popRect = r;
@@ -863,6 +864,28 @@ namespace DMNoteKeyViewer
             tabsUnder = false;
         }
 
+        const float IconGap = 25;
+
+        /// <summary>요소 추가 메뉴의 그림 (아래 [+] 메뉴와 빈 곳 오른쪽 클릭 메뉴가 같이 써요).</summary>
+        static string AddIcon(string v)
+        {
+            switch (v)
+            {
+                case "add": case "key": return "el-key";
+                case "addstat": case "stat": return "el-kps";
+                case "addgraph": case "graph": return "el-graph";
+                case "addknob": case "knob": return "el-knob";
+                case "addcursor": case "cursor": return "el-cursor";
+                case "addtext": case "text": return "text";
+                case "addimage": case "sprite": return "image";
+                case "adddraw": case "draw": return "brush";
+                case "addcam": case "cam": return "el-cam";
+                case "addvideo": case "video": return "el-video";
+                case "addmonitor": case "monitor": return "el-monitor";
+                default: return "plus";
+            }
+        }
+
         void DrawPopup(Event e)
         {
             switch (pop)
@@ -876,7 +899,9 @@ namespace DMNoteKeyViewer
                         {
                             var r = new Rect(popRect.x + 4 * K, y, popRect.width - 8 * K, 28 * K);
                             if (Ui.Hover(r)) Ui.Box(r, Ui.Hex("#323236"), 5);
-                            Ui.TextFit(new Rect(r.x + 8 * K, r.y, r.width - 12 * K, r.height), popOptions[i].Key, 12, Ui.Value);
+                            float ix = popIcons ? IconGap * K : 0;
+                            if (popIcons) Ui.IconAt(new Rect(r.x + 9 * K, r.y + 6 * K, 16 * K, 16 * K), AddIcon(popOptions[i].Value), Ui.Hover(r) ? Color.white : Ui.Icon);
+                            Ui.TextFit(new Rect(r.x + 8 * K + ix, r.y, r.width - 12 * K - ix, r.height), popOptions[i].Key, 12, Ui.Value);
                             if (Ui.Click(r)) { var pick = popPick; var v = popOptions[i].Value; ClosePop(); if (pick != null) pick(v); return; }
                             y += 28 * K;
                         }
