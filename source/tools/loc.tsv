@@ -879,3 +879,9 @@ Ctrl+클릭: 모서리 고르기	Ctrl+click: pick corners	Ctrl+点击：选择�
 바로 하기	Actions	直接操作	すぐに実行
 실행	Run	执行	実行
 고른 것 합치기	Merge selected	合并所选	選んだものを結合
+원본 크기로	Actual size	原始大小	原寸サイズにする
+원본 비율로	Original aspect ratio	原始比例	元の比率にする
+원본 비율로 맞췄어요	Matched the original aspect ratio	已匹配原始比例	元の比率に合わせました
+원본 크기로 맞췄어요 ({0}×{1})	Set to actual size ({0}×{1})	已设为原始大小 ({0}×{1})	原寸に合わせました ({0}×{1})
+원본이 게임 화면보다 커서 다 안 보일 수 있어요 ({0}×{1})	The original is bigger than the game screen, so part of it may not show ({0}×{1})	原图比游戏画面大，可能显示不全 ({0}×{1})	元画像がゲーム画面より大きいため、全体が見えないことがあります ({0}×{1})
+이미지를 읽지 못했어요	Couldn't read the image	无法读取图片	画像を読み込めませんでした

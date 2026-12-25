@@ -339,7 +339,7 @@ namespace DMNoteKeyViewer.Core
         void BakeFace(FaceStyle face, KeyElement k, Img img, out Baked baked, out object tex, out Anim anim, int part)
         {
             anim = null;
-            baked = KeyBaker.Bake(face, k.W, k.H, Scale, img, part);
+            baked = KeyBaker.Bake(face, k.W, k.H, FaceScale(face, k, img), img, part);
             tex = baked != null ? Up(baked.Canvas) : null;
             if (baked == null || img == null || !img.Animated) return;
             anim = new Anim { Tex = new object[img.Frames.Length], Delays = img.Delays, Total = img.TotalMs };
@@ -511,7 +511,29 @@ namespace DMNoteKeyViewer.Core
 
         public Scene(Preset preset, string tabId, float scale, IGfx gfx) : this(preset, tabId, scale, gfx, null) { }
 
-        public Scene(Preset preset, string tabId, float scale, IGfx gfx, BakeCache sharedCache)
+        /// <summary>이미지만 이 배율까지 세밀하게 (편집 창에서 확대해 볼 때. 원본보다 크게는 안 만들어요). 평소엔 Scale과 같아요.</summary>
+        public readonly float Detail;
+
+        /// <summary>이미지 텍스처 크기 한도: 한 변 4096, 넓이는 4K 화면 하나쯤.</summary>
+        static float Cap(float w, float h) { float k = Math.Min(1f, Math.Min(4096f / Math.Max(1, w), 4096f / Math.Max(1, h))); return Math.Min(k, (float)Math.Sqrt(9e6 / Math.Max(1.0, (double)w * h))); }
+
+        /// <summary>이미지가 든 면은 세밀함이 다르면 다시 구워요 (없는 면은 그대로 써요).</summary>
+        string PicKey(Dictionary<string, object> raw)
+        {
+            return Detail > Scale && (!string.IsNullOrEmpty(J.Str(raw, "inactiveImage")) || !string.IsNullOrEmpty(J.Str(raw, "activeImage")))
+                ? "d" + Detail.ToString("R", System.Globalization.CultureInfo.InvariantCulture) + "|" : "";
+        }
+
+        /// <summary>키 면을 구울 배율: 이미지가 있으면 원본 픽셀이 다 보이는 데까지 올려요.</summary>
+        float FaceScale(FaceStyle f, KeyElement k, Img img)
+        {
+            if (Detail <= Scale || img == null || img.Animated || f.Invisible) return Scale;
+            float bw = f.Border != null ? f.BorderWidth : 0;
+            float s = Math.Min(Detail, ImagePlacement.Compute(f.ImageFit, f.ImageTf, bw, bw, k.W - bw * 2, k.H - bw * 2, img.W, img.H).FullScale(img));
+            return Math.Max(Scale, s * Cap(k.W * s, k.H * s));
+        }
+
+        public Scene(Preset preset, string tabId, float scale, IGfx gfx, BakeCache sharedCache, float detail = 0)
         {
             this.gfx = gfx;
             cache = sharedCache ?? new BakeCache();
@@ -520,7 +542,7 @@ namespace DMNoteKeyViewer.Core
             var white = new Canvas(4, 4);
             for (int y = 0; y < 4; y++) for (int x = 0; x < 4; x++) white.Set(x, y, new PRGBA(1, 1, 1, 1));
             whiteTex = Up(white);
-            Scale = Math.Max(0.1f, scale);
+            Scale = Math.Max(0.1f, scale); Detail = Math.Max(Scale, detail);
             Layout = preset.BuildTab(tabId);
             NoteCfg = preset.NotesFor(Layout.TabId);
 
@@ -555,7 +577,7 @@ namespace DMNoteKeyViewer.Core
                     Key = k, AnimAmt = Math.Max(-1f, Math.Min(0.95f, J.Num(k.Raw, "pressAnim", 0) / 100f)),
                     AnimSec = Math.Max(20, Math.Min(5000, J.Num(k.Raw, "pressAnimMs", 150))) / 1000f,
                 };
-                string fk = "face|" + StyleKey(k.Raw, false) + "|" + k.W + "x" + k.H;
+                string fk = PicKey(k.Raw) + "face|" + StyleKey(k.Raw, false) + "|" + k.W + "x" + k.H;
                 var kk = k;
                 Later(fk, () =>
                 {
@@ -641,7 +663,7 @@ namespace DMNoteKeyViewer.Core
                     };
                     if (k.W <= 0 || k.H <= 0) continue;
                     var v = new KeyVis { Key = k, IsStat = true, StatType = J.Str(raw, "statType", "kps") };
-                    string fk = "stat|" + StyleKey(raw, false) + "|" + k.W + "x" + k.H;
+                    string fk = PicKey(raw) + "stat|" + StyleKey(raw, false) + "|" + k.W + "x" + k.H;
                     var kk = k;
                     Later(fk, () =>
                     {
@@ -726,7 +748,7 @@ namespace DMNoteKeyViewer.Core
                         Rotation = J.Num(raw, "rotation", 0), Z = J.Num(raw, "zIndex", 0),
                     };
                     var v = new KeyVis { Key = k, IsStat = true, ElemKind = 5, StatType = "knob", Knob = KnobState.Parse(raw0) };
-                    string fk = "knob|" + StyleKey(raw, false) + "|" + k.W + "x" + k.H;
+                    string fk = PicKey(raw) + "knob|" + StyleKey(raw, false) + "|" + k.W + "x" + k.H;
                     var kk = k;
                     Later(fk, () =>
                     {
@@ -832,13 +854,16 @@ namespace DMNoteKeyViewer.Core
                         if (size == null || size[0] <= 0) continue;
                         float rx, ry, rw, rh;
                         def.Place(t, out rx, out ry, out rw, out rh);
-                        int tw = (int)Math.Ceiling(Math.Min(size[0], Math.Min(2048f, rw * Scale * maxScale)));
-                        int th = (int)Math.Ceiling(Math.Min(size[1], Math.Min(2048f, rh * Scale * maxScale)));
+                        bool moves = res.Extension == "gif" || res.Extension == "webp"; // 여러 장짜리는 크게 안 만들어요 (메모리)
+                        float sk = (moves ? Scale : Detail) * maxScale, wantW = rw * sk, wantH = rh * sk;
+                        if (!moves) { float cap = Cap(Math.Min(size[0], wantW), Math.Min(size[1], wantH)); wantW = Math.Min(size[0], wantW) * cap; wantH = Math.Min(size[1], wantH) * cap; }
+                        int tw = (int)Math.Ceiling(Math.Min(size[0], moves ? Math.Min(2048f, wantW) : wantW) - 0.01f);
+                        int th = (int)Math.Ceiling(Math.Min(size[1], moves ? Math.Min(2048f, wantH) : wantH) - 0.01f);
                         if (adj.Radius > 0 || adj.Around)
                         {
                             // 작은 그림도 모서리가 매끈하게: 보이는 크기만큼은 늘려서 구워요
-                            tw = (int)Math.Ceiling(Math.Min(2048f, rw * Scale * maxScale));
-                            th = (int)Math.Ceiling(Math.Min(2048f, rh * Scale * maxScale));
+                            tw = Math.Max(tw, (int)Math.Ceiling(Math.Min(2048f, rw * Scale * maxScale)));
+                            th = Math.Max(th, (int)Math.Ceiling(Math.Min(2048f, rh * Scale * maxScale)));
                         }
                         tw = Math.Max(1, tw); th = Math.Max(1, th);
                         float radTex = rw > 0 ? adj.Radius * tw / rw : 0;
@@ -1115,7 +1140,7 @@ namespace DMNoteKeyViewer.Core
             var face = active ? v.ActiveFace : v.IdleFace;
             if (face == null || face.Shadow == null || face.Invisible) return;
             var k = v.Key;
-            string key = "split|" + v.ElemKind + "|" + StyleKey(k.Raw, false) + "|" + k.W + "x" + k.H + "|" + (active ? 1 : 0);
+            string key = PicKey(k.Raw) + "split|" + v.ElemKind + "|" + StyleKey(k.Raw, false) + "|" + k.W + "x" + k.H + "|" + (active ? 1 : 0);
             var kk = k;
             Later(key, () =>
             {
@@ -1139,13 +1164,13 @@ namespace DMNoteKeyViewer.Core
             if (face == null || face.Invisible) return;
             int part = grouped && face.Shadow != null ? 2 : 0; // 그룹이면 그림자는 따로 그려요
             float op = KeyStyle.JudgeOpacity(k.Raw) / 100f;
-            Later("judge|" + StyleKey(k.Raw, false) + "|" + k.W + "x" + k.H + "|" + part + "|" + op, () =>
+            Later(PicKey(k.Raw) + "judge|" + StyleKey(k.Raw, false) + "|" + k.W + "x" + k.H + "|" + part + "|" + op, () =>
             {
                 var r = new JudgeBake();
                 var img = decode(face.Image);
                 for (int i = 0; i < Judge.Count; i++)
                 {
-                    var b = KeyBaker.Bake(face.Judged(Judge.Colors[i], op), k.W, k.H, Scale, img, part);
+                    var b = KeyBaker.Bake(face.Judged(Judge.Colors[i], op), k.W, k.H, FaceScale(face, k, img), img, part);
                     if (b == null) continue;
                     if (img != null) Tinge(b, k.W, k.H, Judge.Colors[i], op);
                     r.Baked[i] = b; r.Tex[i] = Up(b.Canvas);

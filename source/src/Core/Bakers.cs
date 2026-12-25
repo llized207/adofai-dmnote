@@ -303,6 +303,9 @@ namespace DMNoteKeyViewer.Core
         /// <summary>화면에 보이는 크기로 줄인 이미지 (키보다 훨씬 큰 그림이 자글거리지 않게).</summary>
         public Img Fit(Img im, float pxScale) { float k = Math.Abs(scale) * pxScale; return im.Fit(dw * k, dh * k); }
 
+        /// <summary>이 배율로 구우면 원본 픽셀 하나가 텍스처 픽셀 하나.</summary>
+        public float FullScale(Img im) { float k = Math.Abs(scale); return Math.Max(im.W / Math.Max(1e-3f, dw * k), im.H / Math.Max(1e-3f, dh * k)); }
+
         public bool Map(float x, float y, out float u, out float v)
         {
             float qx = x - cx, qy = y - cy;

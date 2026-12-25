@@ -144,6 +144,7 @@ namespace DMNoteKeyViewer
                 var sc = ov.CurrentScene;
                 if (sc != null) { sc.OffKind = -1; sc.OffMany = null; sc.OffRot = 0; }
                 ov.ApplyToggles();
+                ov.ViewScale(0);
             }
             if (reopenSettings)
                 try { UnityModManagerNet.UnityModManager.UI.Instance.ToggleWindow(true); } catch (Exception) { }
@@ -624,6 +625,7 @@ namespace DMNoteKeyViewer
                     Ui.Fill(new Rect(0, (gy - viewY) * Zz, clip.width, 1), Ui.Grid);
 
                 if (batImg != null) BatchPicture(1);
+                if (interactive && drag == DragMode.None) ov.ViewScale(Zz);
                 bool notes = EditLook(sc);
                 renderer.ScreenOffset = clip.position; renderer.ScreenClip = clip;
                 try { renderer.Draw(sc, InputHook.Now, (sc.Layout.OffsetX - viewX) * Zz, (sc.Layout.OffsetY - viewY) * Zz, Zz, 1f); }

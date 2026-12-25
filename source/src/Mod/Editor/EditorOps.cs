@@ -48,6 +48,40 @@ namespace DMNoteKeyViewer
         }
 
         /// <summary>지금 고른 것에 할 수 있는 동작 (오른쪽 클릭 메뉴와 기능 검색이 같이 써요).</summary>
+        /// <summary>고른 요소에 들어 있는 이미지 (텍스트 요소는 빼고). 없으면 null.</summary>
+        string PictureRef()
+        {
+            var el = Multi ? null : El(); if (el == null || ov.CurrentPreset == null) return null;
+            string r = null;
+            if (selKind == 2) r = TextStyle(el) == null ? J.Str(el, "baseImage") : null;
+            else if (selKind == 0 || selKind == 1) { r = TextAct ? J.Str(el, "activeImage") : null; if (string.IsNullOrEmpty(r)) r = J.Str(el, "inactiveImage"); }
+            return string.IsNullOrEmpty(r) || ov.CurrentPreset.ResolveImage(r) == null ? null : r;
+        }
+
+        /// <summary>잘리거나 찌그러지지 않게 이미지에 요소 크기를 맞춰요. real이면 이미지 1픽셀 = 게임 화면 1픽셀.</summary>
+        void RealSize(bool real)
+        {
+            string rf = PictureRef(); if (rf == null) return;
+            var el = El(); var im = ReadImage(ov.CurrentPreset.ResolveImage(rf).Data);
+            if (im == null || im.W < 1 || im.H < 1) { Toast("이미지를 읽지 못했어요"); return; }
+            float w = J.Num(el, "width", 60), h = J.Num(el, "height", 60), cx = J.Num(el, "dx", 0) + w / 2, cy = J.Num(el, "dy", 0) + h / 2;
+            float edge = 0, grow = 1;
+            if (selKind == 2) grow = Mathf.Max(0.01f, Mathf.Abs(J.Num(J.Obj(el, "idleTransform"), "scale", 1)));
+            else
+            {
+                bool act = TextAct && !string.IsNullOrEmpty(J.Str(el, "activeImage"));
+                var f = KeyStyle.Resolve(new KeyElement { Raw = el, W = w, H = h }, act, ov.CurrentPreset);
+                if (f.Border != null) edge = f.BorderWidth * 2;
+                el.Remove(TfKey(act)); el[act ? "activeImageFit" : "idleImageFit"] = "cover";
+            }
+            float nw = real ? im.W / ov.PixelScale / grow : Mathf.Max(1, w - edge), nh = nw * im.H / im.W;
+            nw += edge; nh += edge;
+            el["width"] = (double)nw; el["height"] = (double)nh; el["dx"] = (double)(cx - nw / 2); el["dy"] = (double)(cy - nh / 2);
+            Changed(false);
+            Toast(!real ? Loc.T("원본 비율로 맞췄어요") : im.W > Screen.width || im.H > Screen.height
+                ? Loc.F("원본이 게임 화면보다 커서 다 안 보일 수 있어요 ({0}×{1})", im.W, im.H) : Loc.F("원본 크기로 맞췄어요 ({0}×{1})", im.W, im.H));
+        }
+
         List<KeyValuePair<string, string>> ElementActions()
         {
             var opts = new List<KeyValuePair<string, string>>();
@@ -70,6 +104,11 @@ namespace DMNoteKeyViewer
                 opts.Add(new KeyValuePair<string, string>("맨 위로", "top"));
                 opts.Add(new KeyValuePair<string, string>("맨 아래로", "bottom"));
                 opts.Add(LockOpt(SelectedEls().TrueForAll(IsLocked)));
+                if (PictureRef() != null)
+                {
+                    opts.Add(new KeyValuePair<string, string>("원본 크기로", "realsize"));
+                    opts.Add(new KeyValuePair<string, string>("원본 비율로", "realratio"));
+                }
                 if (selKind == 0)
                 {
                     opts.Add(new KeyValuePair<string, string>("키 매핑 바꾸기", "map"));
@@ -112,6 +151,8 @@ namespace DMNoteKeyViewer
                         if (name != null) { ov.ResetKeyCount(name); Toast("카운터를 초기화했어요"); }
                         break;
                     }
+                case "realsize": RealSize(true); break;
+                case "realratio": RealSize(false); break;
                 case "setcount": StartCountEdit(); break;
                 case "del": DeleteSelected(); break;
                 case "add": AddKey(rx, ry); break;

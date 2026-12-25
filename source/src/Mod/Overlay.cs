@@ -312,6 +312,26 @@ namespace DMNoteKeyViewer
             editShift = true;
         }
 
+        float detail, detailWant; double detailAt = -1;
+
+        /// <summary>편집 창에서 보는 배율. 게임 화면보다 크게 확대하면 이미지만 원본 화질로 다시 구워요 (0 = 편집 창을 닫음).</summary>
+        public void ViewScale(float z)
+        {
+            float ps = PixelScale, cur = scene != null ? scene.Detail : ps, w = ps;
+            if (z <= 0)
+            {
+                detail = 0; detailAt = -1;
+                if (cur > ps * 1.01f || EditBusy) rebakeAt = InputHook.Now; // 게임 화면 크기에 딱 맞춘 것으로
+                return;
+            }
+            if (z > ps * 1.05f) while (w < z && w < ps * 16) w *= 1.5f;
+            if (w <= cur * 1.01f && w > cur * 0.3f) { detailAt = -1; return; } // 지금 것으로 충분해요
+            if (w != detailWant || detailAt < 0) { detailWant = w; detailAt = InputHook.Now + 0.3; }
+            if (InputHook.Now < detailAt || EditBusy) return;
+            detailAt = -1; detail = w;
+            rebakeAt = InputHook.Now;
+        }
+
         /// <summary>굽는 중이거나 곧 구울 참인지 (끄는 슬라이더가 이 틈을 피해서 값을 넣어요).</summary>
         public bool EditBusy { get { return stage != Stage.Idle || rebakeAt > 0; } }
 
@@ -714,12 +734,12 @@ namespace DMNoteKeyViewer
             stage = Stage.Baking;
             StatusText = "키뷰어 굽는 중…";
             string useTab = workTab;
-            float useScale = workScale;
+            float useScale = workScale, useDetail = EditorWindow.IsOpen ? detail : 0;
             var cache = bakeCache;
             var j = job = new Job();
             new Thread(() =>
             {
-                try { j.Scene = new Scene(preset, useTab, useScale, gfx, cache) { NotesEnabled = notes, BackgroundEnabled = bg }; }
+                try { j.Scene = new Scene(preset, useTab, useScale, gfx, cache, useDetail) { NotesEnabled = notes, BackgroundEnabled = bg }; }
                 catch (Exception e) { j.Error = e; }
                 j.Done = true;
             }) { IsBackground = true }.Start();
