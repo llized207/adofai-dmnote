@@ -887,6 +887,7 @@ namespace DMNoteKeyViewer.Core
             new[] { "맞는 기능이 없어요", "No matching settings", "没有匹配的功能", "該当する機能がありません" },
             new[] { "바로 하기", "Actions", "直接操作", "すぐに実行" },
             new[] { "실행", "Run", "执行", "実行" },
+            new[] { "고른 것 합치기", "Merge selected", "合并所选", "選んだものを結合" },
         };
     }
 }

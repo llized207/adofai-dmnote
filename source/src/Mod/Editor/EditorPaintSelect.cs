@@ -346,6 +346,7 @@ namespace DMNoteKeyViewer
         {
             if (paint.Layers.Count < 2) return;
             string t = Loc.F("지금 레이어: {0}", paint.Cur.Shape != null && paint.Cur.Shape.IsText ? TextTitle(paint.Cur) : paint.Cur.Name);
+            int more = PickedLayers().Count - 1; if (more > 0) t = Loc.F("{0} 외 {1}", t, more);
             float w = Mathf.Min(240, Ui.TextWidth(t, 11, false) + 18) * K;
             var r = new Rect(view.x + 8 * K, view.y + 8 * K, w, 22 * K);
             Ui.Box(r, new Color(0.1f, 0.1f, 0.11f, 0.85f), 6, Ui.Hex("#38383b"), 1);

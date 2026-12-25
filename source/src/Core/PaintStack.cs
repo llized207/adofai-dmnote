@@ -25,7 +25,7 @@ namespace DMNoteKeyViewer.Core
         int active;
         public int Active { get { return active; } set { if (!Busy) active = Math.Max(0, Math.Min(Layers.Count - 1, value)); } }
         public PaintLayer Cur { get { return Layers[active]; } }
-        public bool Busy { get { return Layers.Count > 0 && (stroke != null || Cur.Doc.InStroke || Cur.Doc.Moving || moveFrom != null); } }
+        public bool Busy { get { return Layers.Count > 0 && (stroke != null || Cur.Doc.InStroke || Cur.Doc.Moving || moveFrom != null || mv != null); } }
         public bool Dirty { get; private set; }
 
         /// <summary>보이는 레이어를 다 합친 그림 (Compose 뒤).</summary>
@@ -294,6 +294,46 @@ namespace DMNoteKeyViewer.Core
 
         public int UndoCount { get { return undo.Count; } }
         PaintShape moveFrom;
+        PaintLayer[] mv; PaintShape[] mvFrom; // 여러 레이어를 같이 옮기는 중
+
+        /// <summary>여러 레이어를 같이 옮겨 보여요 (지금 레이어가 들어 있어야 해요). EndMove로 끝내요. 되돌리기는 한 번.</summary>
+        public void MoveTo(int dx, int dy, List<PaintLayer> ls)
+        {
+            if (mv == null)
+            {
+                if (ls == null || ls.Count < 2 || !ls.Contains(Cur)) { MoveTo(dx, dy); return; }
+                if (Busy) return;
+                // 되돌렸을 때 지금 레이어가 그대로 골라져 있게: 그림은 맨 뒤, 도형은 맨 앞이 지금 레이어
+                var o = new List<PaintLayer>(ls); o.Remove(Cur);
+                if (Cur.Shape != null) o.Insert(0, Cur); else o.Add(Cur);
+                mv = o.ToArray(); mvFrom = Array.ConvertAll(mv, l => l.Shape);
+            }
+            for (int i = 0; i < mv.Length; i++)
+                if (mvFrom[i] == null) mv[i].Doc.MoveTo(dx, dy);
+                else SetLive(mv[i], mvFrom[i].Box(mvFrom[i].X + dx, mvFrom[i].Y + dy, mvFrom[i].W, mvFrom[i].H));
+        }
+
+        void EndMany(bool keep)
+        {
+            var ls = mv; var from = mvFrom; mv = null; mvFrom = null;
+            var px = new List<PaintLayer>(); var sh = new List<PaintLayer>(); var was = new List<PaintShape>();
+            for (int i = 0; i < ls.Length; i++) if (from[i] == null) px.Add(ls[i]); else { sh.Add(ls[i]); was.Add(from[i]); }
+            var cur = Cur; Func<Step> last = () => undo.Count > 0 ? undo[undo.Count - 1] : null; var s0 = last();
+            if (px.Count > 0) Pixels(px, d => d.EndMove(keep));
+            var s1 = last();
+            if (sh.Count > 0) { if (keep) CommitShapes(sh.ToArray(), was.ToArray()); else for (int i = 0; i < sh.Count; i++) Set(sh[i], was[i]); }
+            active = Math.Max(0, Layers.IndexOf(cur));
+            if (s1 != s0 && last() != s1) Join(cur); // 그림과 도형이 섞여 두 단계가 됐으면 하나로
+        }
+
+        /// <summary>마지막 두 단계를 하나로.</summary>
+        void Join(PaintLayer cur)
+        {
+            var b = undo[undo.Count - 1]; var a = undo[undo.Count - 2]; undo.RemoveRange(undo.Count - 2, 2);
+            Action pick = () => active = Math.Max(0, Layers.IndexOf(cur));
+            Push(() => { bool x = b.Undo(), y = a.Undo(); pick(); return x || y; }, () => { bool x = a.Redo(), y = b.Redo(); pick(); return x || y; });
+        }
+
         public void MoveTo(int dx, int dy)
         {
             if (Cur.Doc.InStroke) return;
@@ -303,6 +343,7 @@ namespace DMNoteKeyViewer.Core
         }
         public void EndMove(bool keep)
         {
+            if (mv != null) { EndMany(keep); return; }
             if (moveFrom != null)
             {
                 var from = moveFrom; moveFrom = null;
@@ -370,6 +411,74 @@ namespace DMNoteKeyViewer.Core
         {
             if (Busy || from < 0 || to < 0 || from >= Layers.Count || to >= Layers.Count || from == to) return;
             Do(() => Shift(from, to), () => Shift(to, from));
+        }
+
+        // ── 여러 레이어 한꺼번에 ── (모두 한 단계)
+        void Arrange(List<PaintLayer> after, PaintLayer cur)
+        {
+            var a = after.ToArray(); var b = Layers.ToArray(); int was = active, now = Math.Max(0, after.IndexOf(cur));
+            Do(() => { Layers.Clear(); Layers.AddRange(a); active = now; }, () => { Layers.Clear(); Layers.AddRange(b); active = was; });
+        }
+
+        /// <summary>아래부터 차례대로 (지금 있는 것만).</summary>
+        List<PaintLayer> Ordered(ICollection<PaintLayer> ls) { return Layers.FindAll(ls.Contains); }
+
+        public bool Remove(ICollection<PaintLayer> ls)
+        {
+            var o = Ordered(ls);
+            if (Busy || o.Count == 0 || o.Count >= Layers.Count) return false;
+            var after = Layers.FindAll(l => !ls.Contains(l));
+            Arrange(after, after[Math.Max(0, Math.Min(after.Count - 1, Layers.IndexOf(o[0]) - 1))]);
+            return true;
+        }
+
+        /// <summary>고른 것들의 맨 위 바로 위에 복사본을 넣고 돌려줘요. 자리가 없으면 null.</summary>
+        public List<PaintLayer> Duplicate(ICollection<PaintLayer> ls, Func<int, string> name)
+        {
+            var o = Ordered(ls);
+            if (Busy || o.Count == 0 || Layers.Count + o.Count > MaxLayers) return null;
+            var after = new List<PaintLayer>(Layers); var made = new List<PaintLayer>(); PaintLayer cur = null; int n = 1;
+            foreach (var l in o)
+            {
+                while (after.Exists(x => x.Name == name(n)) || made.Exists(x => x.Name == name(n))) n++;
+                var c = new PaintLayer { Doc = new PaintDoc(W, H, l.Doc.Px), Name = name(n), Visible = l.Visible, Opacity = l.Opacity, Shape = l.Shape };
+                made.Add(c); if (l == Cur) cur = c;
+            }
+            after.InsertRange(after.IndexOf(o[o.Count - 1]) + 1, made);
+            Arrange(after, cur ?? made[made.Count - 1]);
+            return made;
+        }
+
+        /// <summary>고른 것들을 순서 그대로 모아서 옮겨요. under: 이 레이어 바로 위로 (null이면 맨 아래로).</summary>
+        public void Move(ICollection<PaintLayer> ls, PaintLayer under)
+        {
+            var o = Ordered(ls);
+            if (Busy || o.Count == 0 || under != null && ls.Contains(under)) return;
+            var after = Layers.FindAll(l => !ls.Contains(l));
+            after.InsertRange(under == null ? 0 : after.IndexOf(under) + 1, o);
+            bool same = true; for (int i = 0; i < after.Count; i++) if (after[i] != Layers[i]) same = false;
+            if (!same) Arrange(after, Cur);
+        }
+
+        /// <summary>고른 것들을 하나로 합쳐요. 맨 위에 있던 자리에 놓여요 (꺼진 레이어의 그림은 안 들어가요).</summary>
+        public bool Merge(ICollection<PaintLayer> ls)
+        {
+            var o = Ordered(ls);
+            if (Busy || o.Count < 2) return false;
+            var px = new byte[W * H * 4];
+            foreach (var l in o) if (l.Visible) for (int i = 0; i < px.Length; i += 4) Mix(px, i, l.Doc.Px, i, l.Opacity);
+            var m = new PaintLayer { Doc = new PaintDoc(W, H, px), Name = o[0].Name };
+            var after = new List<PaintLayer>(Layers); after.Insert(after.IndexOf(o[o.Count - 1]) + 1, m);
+            after.RemoveAll(ls.Contains);
+            Arrange(after, m);
+            return true;
+        }
+
+        public void SetVisible(ICollection<PaintLayer> ls, bool on)
+        {
+            if (Busy) return;
+            var hit = Ordered(ls).FindAll(l => l.Visible != on);
+            if (hit.Count > 0) Do(() => { foreach (var l in hit) l.Visible = on; }, () => { foreach (var l in hit) l.Visible = !on; });
         }
 
         void Shift(int a, int b) { var l = Layers[a]; Layers.RemoveAt(a); Layers.Insert(b, l); active = b; }

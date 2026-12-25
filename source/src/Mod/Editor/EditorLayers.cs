@@ -245,9 +245,14 @@ namespace DMNoteKeyViewer
                 else if (layerPress < list.Count)
                 {
                     var L = list[layerPress];
-                    if (L.El == null) SelectGroup(L.GroupId);
-                    else if ((e.control || e.command) && !L.Locked && !PrimaryLocked) ToggleSelect(L.Kind, L.Index);
-                    else SelectSingle(L.Kind, L.Index);
+                    if (e.shift && selKind >= 0) SelectRows(list, layerPress, e.control || e.command);
+                    else if (L.El == null) { SelectGroup(L.GroupId); layerFrom = El(); }
+                    else
+                    {
+                        if ((e.control || e.command) && !L.Locked && !PrimaryLocked) ToggleSelect(L.Kind, L.Index);
+                        else SelectSingle(L.Kind, L.Index);
+                        layerFrom = L.El;
+                    }
                 }
                 layerPress = -1; layerDragging = false; layerDropAt = -1;
                 if (e.type == EventType.MouseUp) e.Use();

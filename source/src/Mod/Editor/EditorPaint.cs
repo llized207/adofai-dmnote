@@ -227,7 +227,7 @@ namespace DMNoteKeyViewer
             if (pop != Pop.None) ClosePop();
             paint = d; paintEl = el; paintPose = pose; paintNat = nat; paintKey = -1;
             paintRegion = new[] { 0, 0, d.W, d.H };
-            layScroll = 0; layMenu = null;
+            layScroll = 0; layMenu = null; laySel.Clear(); layFrom = null;
             corners.Clear(); cornerOf = null; pickBack = PT.Pen;
             FontLib.SetupText(); textSel.Clear(); charSel.Clear(); charOf = null; paintFonts = false;
             pFit = true; pAsk = false; pDrag = 0; cutPts = null;
@@ -684,14 +684,16 @@ namespace DMNoteKeyViewer
                 layDrop = Mathf.Clamp(Mathf.RoundToInt((e.mousePosition.y - box.y) / (RowH * K)) + layScroll, 0, n);
                 e.Use();
             }
+            var picked = PickedLayers(); bool many = picked.Count > 1;
+            if (many) Ui.Text(Ui.R(x + 2 + Ui.TextWidth(Loc.T("레이어"), 12, true) + 6, 52, 40, 24), "(" + picked.Count + ")", 11, Ui.Dim);
             for (int row = layScroll; row < Mathf.Min(n, layScroll + vis); row++)
             {
                 int i = n - 1 - row;
                 var L = paint.Layers[i];
                 float y = Top + (row - layScroll) * RowH;
                 var r = Ui.R(x, y, w, RowH - 2);
-                bool on = i == paint.Active;
-                Ui.Box(r, on ? Ui.Hex("#3a2f5c") : !Ui.Blocked && Ui.Hover(r) ? Ui.Hex("#28282b") : Ui.Card, 6);
+                bool on = i == paint.Active, also = !on && many && picked.Contains(L);
+                Ui.Box(r, on ? Ui.Hex("#3a2f5c") : also ? Ui.Hex("#2f2849") : !Ui.Blocked && Ui.Hover(r) ? Ui.Hex("#28282b") : Ui.Card, 6);
                 var eye = Ui.R(x + 2, y + 2, 26, RowH - 6);
                 Ui.IconAt(Ui.R(x + 7, y + 6.5f, 15, 15), "eye", L.Visible ? Ui.Icon : Ui.Hex("#5a5a5e"));
                 if (!L.Visible) Ui.Fill(Ui.R(x + 6, y + 13.5f, 17, 1.4f), Ui.Hex("#9a9aa0"));
@@ -699,25 +701,26 @@ namespace DMNoteKeyViewer
                 if (L.Opacity < 1) Ui.Text(Ui.R(x + w - 40, y, 34, RowH - 2), Mathf.RoundToInt(L.Opacity * 100) + "%", 10, Ui.Dim, TextAnchor.MiddleRight);
                 if (!Ui.Blocked && pDrag == 0 && !paint.Busy && e.type == EventType.MouseDown && e.button == 1 && r.Contains(e.mousePosition))
                 {
-                    paint.Active = i;
+                    PickLayers(many && picked.Contains(L) ? picked : new List<PaintLayer>(), L); // 고른 것 안이면 다 같이
                     if (ptool == PT.Restore && !paint.Cur.Doc.HasOriginal) ptool = PT.Pen;
                     layMenu = L; layMenuAt = e.mousePosition;
                     e.Use();
                     return;
                 }
-                if (Ui.Click(eye)) { paint.SetVisible(i, !L.Visible); return; }
-                if (pDrag == 0 && Ui.Click(r)) { paint.Active = i; if (ptool == PT.Restore && !paint.Cur.Doc.HasOriginal) ptool = PT.Pen; pDrag = 6; pStart = e.mousePosition; layPress = row; layDrop = -1; layMoved = false; }
+                if (Ui.Click(eye)) { if (many && picked.Contains(L)) paint.SetVisible(picked, !L.Visible); else paint.SetVisible(i, !L.Visible); return; }
+                if (pDrag == 0 && Ui.Click(r)) { ClickLayer(L, e); pDrag = 6; pStart = e.mousePosition; layPress = row; layDrop = -1; layMoved = false; }
             }
             if (pDrag == 6 && layMoved && layDrop >= 0) Ui.Fill(Ui.R(x, Top + (layDrop - layScroll) * RowH - 2, w, 2), Ui.Accent);
 
             float fy = foot + 4, op = paint.Cur.Opacity;
             PSlide(e, "lo", "불투명도", x + 2, ref fy, w - 4, ref op, 0, 1, false, "%");
-            if (op != paint.Cur.Opacity) paint.SetOpacity(op);
+            if (op != paint.Cur.Opacity) paint.SetOpacity(op, picked.ToArray());
             float hw = (w - 6) / 2;
-            if (PBtn(x, fy, hw, 26, "복제", false, !paint.Busy && n < paint.MaxLayers)) paint.Duplicate(paint.NextName(k => Loc.F("레이어 {0}", k)));
-            if (PBtn(x + hw + 6, fy, hw, 26, "삭제", false, !paint.Busy && n > 1)) paint.Remove();
+            if (PBtn(x, fy, hw, 26, "복제", false, !paint.Busy && n + picked.Count <= paint.MaxLayers)) DuplicateLayers();
+            if (PBtn(x + hw + 6, fy, hw, 26, "삭제", false, !paint.Busy && n > picked.Count)) RemoveLayers();
             fy += 32;
-            if (PBtn(x, fy, w, 26, "아래와 합치기", false, !paint.Busy && paint.Active > 0)) paint.MergeDown();
+            if (many) { if (PBtn(x, fy, w, 26, "고른 것 합치기", false, !paint.Busy)) paint.Merge(picked); }
+            else if (PBtn(x, fy, w, 26, "아래와 합치기", false, !paint.Busy && paint.Active > 0)) paint.MergeDown();
         }
 
         // ── 레이어 오른쪽 클릭 메뉴 ──
@@ -732,7 +735,8 @@ namespace DMNoteKeyViewer
             var box = Ui.R(x, y, MW, RH * 4 + 8);
             Ui.Box(box, Ui.PanelBg, 8, Ui.PopupBorder, 1);
             var names = new[] { "맨 위로", "맨 아래로", "복제", "삭제" };
-            var on = new[] { (at < n - 1), (at > 0), (n < paint.MaxLayers), (n > 1) };
+            var ls = PickedLayers(); bool many = ls.Count > 1;
+            var on = new[] { many || at < n - 1, many || at > 0, n + ls.Count <= paint.MaxLayers, n > ls.Count };
             for (int i = 0; i < 4; i++)
             {
                 var r = Ui.R(x + 4, y + 4 + i * RH, MW - 8, RH);
@@ -740,11 +744,10 @@ namespace DMNoteKeyViewer
                 Ui.Text(Ui.R(x + 14, y + 4 + i * RH, MW - 24, RH), names[i], 12, !on[i] ? new Color(1, 1, 1, 0.25f) : i == 3 ? Ui.Hex("#ff7b7b") : Ui.Value);
                 if (!on[i] || !Ui.Click(r)) continue;
                 layMenu = null;
-                paint.Active = at;
-                if (i == 0) paint.Move(at, n - 1);
-                else if (i == 1) paint.Move(at, 0);
-                else if (i == 2) paint.Duplicate(paint.NextName(k => Loc.F("레이어 {0}", k)));
-                else paint.Remove();
+                if (i == 0) { var rest = paint.Layers.FindAll(l => !ls.Contains(l)); if (rest.Count > 0) paint.Move(ls, rest[rest.Count - 1]); }
+                else if (i == 1) paint.Move(ls, null);
+                else if (i == 2) DuplicateLayers();
+                else RemoveLayers();
                 return;
             }
             if (e.type == EventType.MouseDown && !box.Contains(e.mousePosition)) { layMenu = null; e.Use(); }
@@ -868,11 +871,9 @@ namespace DMNoteKeyViewer
                 else if (pDrag == SelDrag || pDrag == SelMove || pDrag == SelSize) SelUp();
                 else if (pDrag == 6)
                 {
-                    if (layMoved && layDrop >= 0)
-                    {
-                        int n0 = paint.Layers.Count, to = layDrop > layPress ? layDrop - 1 : layDrop;
-                        paint.Move(n0 - 1 - layPress, n0 - 1 - to);
-                    }
+                    if (layMoved && layDrop >= 0) DropLayers(layDrop);
+                    else if (layAlone) PickLayers(new PaintLayer[0], paint.Cur);
+                    layAlone = false;
                     layPress = layDrop = -1; layMoved = false;
                 }
                 else if (pDrag == 7) paint.EndMove(true);
@@ -956,7 +957,7 @@ namespace DMNoteKeyViewer
             else if (pDrag == 7)
             {
                 var s0 = PToImg(pStart);
-                paint.MoveTo(Mathf.RoundToInt(n.x - s0.x), Mathf.RoundToInt(n.y - s0.y));
+                paint.MoveTo(Mathf.RoundToInt(n.x - s0.x), Mathf.RoundToInt(n.y - s0.y), PickedLayers());
             }
             else if (pDrag >= 11) TextDrag(e, m, n);
             else if (pDrag >= 8) ShapeDrag(e, m, n);
