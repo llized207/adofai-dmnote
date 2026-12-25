@@ -70,7 +70,7 @@ namespace DMNoteKeyViewer
             foreach (var el in elems)
             {
                 if (el.Kind != selKind || el.Index != selIndex) continue;
-                sc.OffKind = selKind; sc.OffIndex = selIndex; sc.OffMany = null; sc.OffX = 0; sc.OffY = 0;
+                sc.OffKind = selKind; sc.OffIndex = selIndex; sc.OffMany = null; sc.Stretch = false; sc.OffX = 0; sc.OffY = 0;
                 sc.OffCX = el.X + el.W / 2; sc.OffCY = el.Y + el.H / 2;
                 sc.OffRot = rotNow - rot0;
                 break;

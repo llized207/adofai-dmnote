@@ -44,7 +44,8 @@ namespace DMNoteKeyViewer.Core
             ImagePlacement place = null;
             if (image != null && image.W > 0 && image.H > 0)
                 place = ImagePlacement.Compute(f.ImageFit, f.ImageTf, bw, bw, iw, ih, image.W, image.H);
-            if (place != null) { image = place.Fit(image, scale); cv.Fine = true; }
+            Canvas layer = null; // 안 돌린 이미지는 키 크기 그림으로 한 번에 뽑아 둬요 (픽셀마다 섞는 것보다 훨씬 빨라요)
+            if (place != null) { cv.Fine = true; if (part != 1) layer = place.Layer(image, cw, ch, scale, pad); if (layer == null) image = place.Fit(image, scale); }
 
             // 가장자리·모서리에서 떨어진 안쪽은 덮임이 늘 1이라 거리 계산을 건너뛰어요 (결과는 같아요)
             float one = 1f / scale, corner = Math.Max(r, bw + ir) + one, edge1 = bw + one;
@@ -70,7 +71,7 @@ namespace DMNoteKeyViewer.Core
                             float u, v;
                             if (place.Map(x, y, out u, out v))
                             {
-                                var c = image.At(u, v);
+                                var c = layer != null ? layer.At(px, py) : image.At(u, v);
                                 if (f.ImageBrightness != 1f) c = new PRGBA(c.R * f.ImageBrightness, c.G * f.ImageBrightness, c.B * f.ImageBrightness, c.A);
                                 cv.Over(px, py, c, 1f * place.EdgeCoverage(x, y, scale));
                             }
@@ -104,7 +105,7 @@ namespace DMNoteKeyViewer.Core
                         float u, v;
                         if (place.Map(x, y, out u, out v))
                         {
-                            var c = image.At(u, v);
+                            var c = layer != null ? layer.At(px, py) : image.At(u, v);
                             if (f.ImageBrightness != 1f) c = new PRGBA(c.R * f.ImageBrightness, c.G * f.ImageBrightness, c.B * f.ImageBrightness, c.A);
                             // 이미지 가장자리 안티앨리어싱
                             float edge = place.EdgeCoverage(x, y, scale);
@@ -142,7 +143,8 @@ namespace DMNoteKeyViewer.Core
             ImagePlacement place = null;
             if (image != null && image.W > 0 && image.H > 0 && w - bx * 2 > 0 && h - by * 2 > 0)
                 place = ImagePlacement.Compute(f.ImageFit, f.ImageTf, bx, by, w - bx * 2, h - by * 2, image.W, image.H);
-            if (place != null) { image = place.Fit(image, scale); cv.Fine = true; }
+            Canvas layer = null; // 안 돌린 이미지는 키 크기 그림으로 한 번에 뽑아 둬요 (픽셀마다 섞는 것보다 훨씬 빨라요)
+            if (place != null) { cv.Fine = true; if (part != 1) layer = place.Layer(image, cw, ch, scale, pad); if (layer == null) image = place.Fit(image, scale); }
 
             float r = Math.Min(f.Radius, Math.Min(w, h) / 2f);
             int sx = 0, sy = 0; bool hard = false;
@@ -192,7 +194,7 @@ namespace DMNoteKeyViewer.Core
                     if (place == null || part == 1 || !m.Inner(cx, cy)) continue;
                     float x = (px + 0.5f) / scale - pad, u, v;
                     if (!place.Map(x, y, out u, out v)) continue;
-                    var c = image.At(u, v);
+                    var c = layer != null ? layer.At(px, py) : image.At(u, v);
                     if (f.ImageBrightness != 1f) c = new PRGBA(c.R * f.ImageBrightness, c.G * f.ImageBrightness, c.B * f.ImageBrightness, c.A);
                     cv.Over(px, py, c, place.EdgeCoverage(x, y, scale));
                 }
@@ -305,6 +307,14 @@ namespace DMNoteKeyViewer.Core
 
         /// <summary>이 배율로 구우면 원본 픽셀 하나가 텍스처 픽셀 하나.</summary>
         public float FullScale(Img im) { float k = Math.Abs(scale); return Math.Max(im.W / Math.Max(1e-3f, dw * k), im.H / Math.Max(1e-3f, dh * k)); }
+
+        /// <summary>안 돌리고 안 뒤집은 이미지를 키 텍스처 크기 그림으로. 돌렸으면 null.</summary>
+        public Canvas Layer(Img im, int cw, int ch, float pxScale, float pad)
+        {
+            if (sin != 0 || cos <= 0 || scale <= 0 || dw <= 0 || dh <= 0) return null;
+            float kx = im.W / (dw * scale), ky = im.H / (dh * scale); // 배치 px 하나에 원본 픽셀 몇 개
+            return im.Layer(cw, ch, kx / pxScale, (0.5f / pxScale - pad - cx) * kx + im.W * 0.5f - 0.5f, ky / pxScale, (0.5f / pxScale - pad - cy) * ky + im.H * 0.5f - 0.5f);
+        }
 
         public bool Map(float x, float y, out float u, out float v)
         {

@@ -887,7 +887,7 @@ namespace DMNoteKeyViewer.Core
                             var cv0 = src.Resample(w0, h0);
                             if (adj.Bakes) adj.Apply(cv0, radTex);
                             if (around) cv0 = adj.Surround(cv0, kx, ky);
-                            cv0.Fine = true;
+                            cv0.Fine = !moves; // 여러 장짜리는 단계별 그림까지 만들면 오래 걸려요
                             return cv0;
                         };
                         string image = t.Image;
@@ -1077,16 +1077,67 @@ namespace DMNoteKeyViewer.Core
             }
         }
 
+        /// <summary>편집 창 크기 조절 미리보기: 고른 요소들을 상자 From에서 To로 늘려 그려요 (놓은 뒤 새로 구울 때까지). 장면 좌표.</summary>
+        public bool Stretch; public float FromX, FromY, FromW, FromH, ToX, ToY, ToW, ToH;
+
+        static void BoxOf(Elem el, out float x, out float y, out float w, out float h, out float rot)
+        {
+            if (el.Sprite != null) { var d = el.Sprite.Rt.Def; x = d.X; y = d.Y; w = d.W; h = d.H; rot = d.Rotation; }
+            else if (el.Cam != null) { var c = el.Cam; x = c.X; y = c.Y; w = c.W; h = c.H; rot = c.Rotation; }
+            else BoxOf(el.Key.Key, out x, out y, out w, out h, out rot);
+        }
+
+        static void BoxOf(KeyElement k, out float x, out float y, out float w, out float h, out float rot) { x = k.X; y = k.Y; w = k.W; h = k.H; rot = k.Rotation; }
+
+        void StretchElem(Elem el, KeyElement host, int before, List<DrawCmd> cmds)
+        {
+            if (FromW <= 0.01f || FromH <= 0.01f) return;
+            float x, y, w, h, rot, sx = ToW / FromW, sy = ToH / FromH;
+            BoxOf(el, out x, out y, out w, out h, out rot);
+            float cx = x + w / 2, cy = y + h / 2, nx = ToX + (cx - FromX) * sx, ny = ToY + (cy - FromY) * sy;
+            if (host != null)
+            {
+                // 키에 붙은 그림: 자리는 키를 따라가고 크기는 덜 바뀐 쪽만큼 (편집 창 FollowHosts와 같이)
+                float hr; BoxOf(host, out x, out y, out w, out h, out hr);
+                float hx = x + w / 2, hy = y + h / 2; double a = hr * Math.PI / 180; float cs = (float)Math.Cos(a), sn = (float)Math.Sin(a);
+                float dx = cx - hx, dy = cy - hy, lx = (dx * cs + dy * sn) * sx, ly = (-dx * sn + dy * cs) * sy;
+                nx = ToX + (hx - FromX) * sx + lx * cs - ly * sn; ny = ToY + (hy - FromY) * sy + lx * sn + ly * cs;
+                sx = sy = Math.Abs(sx - 1) < Math.Abs(sy - 1) ? sx : sy;
+            }
+            for (int i = before; i < cmds.Count; i++) { var c = cmds[i]; StretchCmd(ref c, cx, cy, nx, ny, sx, sy, rot); cmds[i] = c; }
+        }
+
+        /// <summary>요소 가운데 (cx, cy) → (nx, ny), 요소의 가로·세로 방향으로 sx·sy배. 글자·그래프 선은 크기 그대로 자리만.</summary>
+        static void StretchCmd(ref DrawCmd c, float cx, float cy, float nx, float ny, float sx, float sy, float rot)
+        {
+            if (c.Affine)
+            {
+                double r = rot * Math.PI / 180; float cs = (float)Math.Cos(r), sn = (float)Math.Sin(r);
+                float a = sx * cs * cs + sy * sn * sn, b = (sx - sy) * cs * sn, d = sx * sn * sn + sy * cs * cs;
+                float A = c.A, B = c.B, C = c.C, D = c.D, ex = c.E - cx, fy = c.F - cy;
+                c.A = a * A + b * C; c.B = a * B + b * D; c.C = b * A + d * C; c.D = b * B + d * D;
+                c.E = nx + a * ex + b * fy; c.F = ny + b * ex + d * fy;
+                return;
+            }
+            float mx = nx + (c.X + c.W / 2 - cx) * sx, my = ny + (c.Y + c.H / 2 - cy) * sy;
+            if (c.Kind != CmdKind.Text && !(c.Extra is TriMesh) && !(c.Extra is QuadMesh)) { c.W *= sx; c.H *= sy; }
+            c.X = mx - c.W / 2; c.Y = my - c.H / 2;
+            c.PivotX = nx + (c.PivotX - cx) * sx; c.PivotY = ny + (c.PivotY - cy) * sy;
+        }
+
         void ApplyOff(Elem el, int before, List<DrawCmd> cmds)
         {
             if (OffKind < 0 && OffMany == null) return;
+            KeyElement by = null;
             int kind, idx; IdOf(el, out kind, out idx);
             if (!((kind == OffKind && idx == OffIndex) || (OffMany != null && OffMany.Contains(kind * 1000000 + idx))))
             {
                 // 키를 끌면 붙은 것도 같이
                 var host = el.Sprite != null ? el.Sprite.Host : null;
                 if (host == null || !(OffKind == 0 && OffIndex == host.Key.Index || OffMany != null && OffMany.Contains(host.Key.Index))) return;
+                by = host.Key;
             }
+            if (Stretch) { StretchElem(el, by, before, cmds); return; }
             for (int i = before; i < cmds.Count; i++)
             {
                 var c = cmds[i];

@@ -94,75 +94,153 @@ namespace DMNoteKeyViewer.Core
                 });
                 return c;
             }
-            // 줄이기: 원본 픽셀을 넓이만큼 고르게 섞는 3차 곡선 (가로 → 세로). 칸 평균보다 또렷하고 자글거리지 않아요
+            return Layer(tw, th, fx, 0.5f * fx - 0.5f, fy, 0.5f * fy - 0.5f);
+        }
+
+        /// <summary>
+        /// 이미지를 cw×ch 캔버스에 놓은 그림. 캔버스 픽셀 (x, y)의 가운데 = 원본 픽셀 자리 (x·ax + bx, y·ay + by).
+        /// 줄이기는 원본 픽셀을 넓이만큼 고르게 섞는 3차 곡선 (칸 평균보다 또렷하고 자글거리지 않아요), 늘리기는 쌍선형.
+        /// 많이 줄일 땐 먼저 정수 칸 평균으로 줄여 놓고 (한 번만) 거기서 뽑아서 빨라요.
+        /// </summary>
+        public unsafe Canvas Layer(int cw, int ch, float ax, float bx, float ay, float by)
+        {
+            int bw = ax >= 3 ? (int)(ax / 1.5f) : 1, bh = ay >= 3 ? (int)(ay / 1.5f) : 1;
+            if (bw > 1 || bh > 1) return Boxed(bw, bh).Layer(cw, ch, ax / bw, (bx + 0.5f) / bw - 0.5f, ay / bh, (by + 0.5f) / bh - 0.5f);
+            var c = new Canvas(cw, ch);
+            // 이미지가 걸치는 캔버스 칸만
+            int x0 = Math.Max(0, (int)Math.Ceiling((-1.5f - bx) / ax)), x1 = Math.Min(cw, (int)Math.Floor((W + 0.5f - bx) / ax) + 1);
+            int y0 = Math.Max(0, (int)Math.Ceiling((-1.5f - by) / ay)), y1 = Math.Min(ch, (int)Math.Floor((H + 0.5f - by) / ay) + 1);
+            int tw = x1 - x0, th = y1 - y0;
+            if (tw <= 0 || th <= 0) return c;
             int nx, ny; int[] sx, sy;
-            var kwx = Kernel(W, tw, out nx, out sx); var kwy = Kernel(H, th, out ny, out sy);
-            Work.Rows(th, (int)Math.Min(1 << 24, (long)tw * nx * Math.Max(1f, fy) * 2 + tw * ny), (r0, r1) =>
+            var kwx = Kernel(W, tw, ax, bx + x0 * ax, 1 / 255f, out nx, out sx); var kwy = Kernel(H, th, ay, by + y0 * ay, 1, out ny, out sy);
+            bool solid = Solid();
+            Work.Rows(th, (int)Math.Min(1 << 24, (long)tw * nx * Math.Max(1f, ay) + tw * ny), (r0, r1) =>
             {
-                var d = Rgba; var t1 = To1; var px = c.Px;
-                var ring = new float[ny][]; var at = new int[ny]; // 가로로 줄여 둔 원본 줄들 (세로로 쓸 만큼만)
-                for (int k = 0; k < ny; k++) { ring[k] = new float[tw * 4]; at[k] = -1; }
-                var sum = new float[tw * 4];
-                for (int y = r0; y < r1; y++)
-                {
-                    Array.Clear(sum, 0, sum.Length);
-                    for (int k = 0; k < ny; k++)
+                int len = tw * 4;
+                var ring = new float[ny * len]; var at = new int[ny]; for (int k = 0; k < ny; k++) at[k] = -1; // 가로로 줄여 둔 원본 줄들 (세로로 쓸 만큼만)
+                var acc = new float[len];
+                fixed (byte* src = Rgba) fixed (float* kx = kwx, ky = kwy, rp = ring, sum = acc, dst = c.Px, t1 = To1) fixed (int* st = sx)
+                    for (int y = r0; y < r1; y++)
                     {
-                        float wy = kwy[y * ny + k];
-                        if (wy == 0) continue;
-                        int yy = sy[y] + k, slot = yy % ny; var row = ring[slot];
-                        if (at[slot] != yy)
+                        for (int o = 0; o < len; o++) sum[o] = 0;
+                        for (int k = 0; k < ny; k++)
                         {
-                            at[slot] = yy; int line = yy * W;
-                            for (int x = 0, o = 0; x < tw; x++, o += 4)
+                            float wy = ky[y * ny + k];
+                            if (wy == 0) continue;
+                            int yy = sy[y] + k, slot = yy % ny; float* row = rp + slot * len;
+                            if (at[slot] != yy)
                             {
-                                float r = 0, g = 0, b = 0, a = 0;
-                                for (int m = 0, q = (line + sx[x]) * 4, w = x * nx; m < nx; m++, q += 4, w++)
+                                at[slot] = yy; byte* line = src + (long)yy * W * 4; float* w = kx; float* o = row;
+                                for (int x = 0; x < tw; x++, o += 4, w += nx)
                                 {
-                                    float kw = kwx[w];
-                                    if (kw == 0) continue;
-                                    byte ab = d[q + 3];
-                                    if (ab == 0) continue;
-                                    if (ab != 255) kw *= t1[ab];
-                                    r += t1[d[q]] * kw; g += t1[d[q + 1]] * kw; b += t1[d[q + 2]] * kw; a += kw;
+                                    float r = 0, g = 0, b = 0, a = 0; byte* q = line + st[x] * 4;
+                                    if (solid)
+                                    {
+                                        for (int m = 0; m < nx; m++, q += 4) { float kw = w[m]; r += q[0] * kw; g += q[1] * kw; b += q[2] * kw; }
+                                        a = 1;
+                                    }
+                                    else
+                                        for (int m = 0; m < nx; m++, q += 4)
+                                        {
+                                            if (q[3] == 0) continue;
+                                            float kw = w[m] * t1[q[3]];
+                                            r += q[0] * kw; g += q[1] * kw; b += q[2] * kw; a += kw * 255f;
+                                        }
+                                    o[0] = r; o[1] = g; o[2] = b; o[3] = a;
                                 }
-                                row[o] = r; row[o + 1] = g; row[o + 2] = b; row[o + 3] = a;
                             }
+                            for (int o = 0; o < len; o++) sum[o] += row[o] * wy;
                         }
-                        for (int o = 0; o < sum.Length; o++) sum[o] += row[o] * wy;
+                        float* p = dst + ((long)(y0 + y) * cw + x0) * 4;
+                        for (int o = 0; o < len; o += 4, p += 4)
+                        {
+                            float a = sum[o + 3];
+                            if (a <= 0.002f) continue;
+                            if (a > 1) a = 1;
+                            p[0] = In(sum[o], a); p[1] = In(sum[o + 1], a); p[2] = In(sum[o + 2], a); p[3] = a;
+                        }
                     }
-                    for (int o = 0, p = y * tw * 4; o < sum.Length; o += 4, p += 4)
-                    {
-                        float a = sum[o + 3];
-                        if (a <= 0.002f) continue;
-                        if (a > 1) a = 1;
-                        px[p] = In(sum[o], a); px[p + 1] = In(sum[o + 1], a); px[p + 2] = In(sum[o + 2], a); px[p + 3] = a;
-                    }
-                }
             });
             return c;
         }
 
+        int solidIs = -1; // 투명한 점이 하나도 없는지 (한 번만 세요)
+        unsafe bool Solid()
+        {
+            if (solidIs < 0)
+            {
+                bool ok = true; int n = W * H;
+                fixed (byte* p = Rgba) for (int i = 0; i < n && ok; i++) ok = p[i * 4 + 3] == 255;
+                solidIs = ok ? 1 : 0;
+            }
+            return solidIs == 1;
+        }
+
+        Img boxed; int boxW, boxH;
+
+        /// <summary>bw×bh 픽셀씩 평균 낸 이미지 (마지막에 만든 것 하나는 들고 있어요: 크기를 조금씩 바꿀 때 다시 안 만들게).</summary>
+        unsafe Img Boxed(int bw, int bh)
+        {
+            lock (this)
+            {
+                if (boxed != null && boxW == bw && boxH == bh) return boxed;
+                int tw = (W + bw - 1) / bw, th = (H + bh - 1) / bh; bool solid = Solid();
+                var r = new Img { W = tw, H = th, Rgba = new byte[tw * th * 4] };
+                Work.Rows(th, W * bh / 2, (r0, r1) =>
+                {
+                    var acc = new int[tw * 5];
+                    fixed (byte* src = Rgba, dst = r.Rgba) fixed (int* sum = acc)
+                        for (int y = r0; y < r1; y++)
+                        {
+                            for (int i = 0; i < tw * 5; i++) sum[i] = 0;
+                            int ye = Math.Min(H, (y + 1) * bh);
+                            for (int yy = y * bh; yy < ye; yy++)
+                            {
+                                byte* q = src + (long)yy * W * 4; int* s = sum;
+                                for (int x = 0; x < W; s += 5)
+                                {
+                                    int xe = Math.Min(W, x + bw), sr = 0, sg = 0, sb = 0, sa = 0; s[4] += xe - x;
+                                    if (solid) for (; x < xe; x++, q += 4) { sr += q[0]; sg += q[1]; sb += q[2]; }
+                                    else for (; x < xe; x++, q += 4) { int a = q[3]; if (a == 0) continue; sr += (q[0] * a + 127) / 255; sg += (q[1] * a + 127) / 255; sb += (q[2] * a + 127) / 255; sa += a; }
+                                    s[0] += sr; s[1] += sg; s[2] += sb; s[3] += sa;
+                                }
+                            }
+                            byte* p = dst + (long)y * tw * 4; int* t = sum;
+                            for (int x = 0; x < tw; x++, p += 4, t += 5)
+                            {
+                                int n = t[4];
+                                if (solid) { p[0] = (byte)((t[0] + n / 2) / n); p[1] = (byte)((t[1] + n / 2) / n); p[2] = (byte)((t[2] + n / 2) / n); p[3] = 255; continue; }
+                                int a = t[3];
+                                if (a == 0) continue;
+                                p[0] = (byte)Math.Min(255, (t[0] * 255L + a / 2) / a); p[1] = (byte)Math.Min(255, (t[1] * 255L + a / 2) / a); p[2] = (byte)Math.Min(255, (t[2] * 255L + a / 2) / a);
+                                p[3] = (byte)((a + n / 2) / n);
+                            }
+                        }
+                });
+                boxed = r; boxW = bw; boxH = bh;
+                return r;
+            }
+        }
+
         static float In(float v, float a) { return v < 0 ? 0 : v > a ? a : v; }
 
-        /// <summary>한 방향으로 n칸을 t칸으로 줄일 때의 섞는 비율 (칸마다 taps개, start부터). 늘리는 방향이면 쌍선형.</summary>
-        static float[] Kernel(int n, int t, out int taps, out int[] start)
+        /// <summary>한 방향의 섞는 비율: t칸, 칸 i의 가운데 = 원본 자리 i·f + b (칸마다 taps개, start부터). 늘리는 방향이면 쌍선형.</summary>
+        static float[] Kernel(int n, int t, float f, float b, float mul, out int taps, out int[] start)
         {
-            float f = (float)n / t; bool up = f <= 1.01f; float sc = up ? 1 : f, sup = up ? 1 : 2 * f;
+            bool up = f <= 1.01f; float sc = up ? 1 : f, sup = up ? 1 : 2 * f;
             taps = Math.Min(n, (int)Math.Ceiling(sup * 2) + 1); start = new int[t];
             var k = new float[t * taps];
             for (int i = 0; i < t; i++)
             {
-                float c = (i + 0.5f) * f - 0.5f; int s = Math.Max(0, Math.Min(n - taps, (int)Math.Ceiling(c - sup))); float sum = 0;
+                float c = i * f + b, sum = 0; c = Math.Max(0, Math.Min(n - 1, c)); int s = Math.Max(0, Math.Min(n - taps, (int)Math.Ceiling(c - sup)));
                 start[i] = s;
                 for (int m = 0; m < taps; m++)
                 {
-                    float x = Math.Abs(s + m - c) / sc, w;
-                    if (up) w = Math.Max(0, 1 - x);
-                    else w = x < 1 ? (1.5f * x - 2.5f) * x * x + 1 : x < 2 ? ((-0.5f * x + 2.5f) * x - 4) * x + 2 : 0;
+                    float x = Math.Abs(s + m - c) / sc, w = up ? Math.Max(0, 1 - x) : Cubic(x);
                     k[i * taps + m] = w; sum += w;
                 }
-                if (Math.Abs(sum) > 1e-6f) for (int m = 0; m < taps; m++) k[i * taps + m] /= sum;
+                if (Math.Abs(sum) > 1e-6f) for (int m = 0; m < taps; m++) k[i * taps + m] *= mul / sum;
             }
             return k;
         }
@@ -186,7 +264,7 @@ namespace DMNoteKeyViewer.Core
             }
         }
 
-        public void Unfit() { lock (this) fits = null; }
+        public void Unfit() { lock (this) { fits = null; boxed = null; } }
 
         /// <summary>(u, v) 자리의 색. 크기에 맞춰 줄인 이미지면 반 픽셀 어긋나도 안 흐려지게 3차 곡선으로.</summary>
         public PRGBA At(float u, float v)
@@ -230,31 +308,43 @@ namespace DMNoteKeyViewer.Core
         public bool Fine;
 
         /// <summary>w×h로 줄인 것 (절반쯤). 넓이만큼 섞어요.</summary>
-        public Canvas Half(int w, int h)
+        public unsafe Canvas Half(int w, int h)
         {
-            var c = new Canvas(w, h); float fx = (float)W / w, fy = (float)H / h;
-            Work.Rows(h, w * 8, (r0, r1) =>
+            var c = new Canvas(w, h); int nx, ny; int[] sx, sy;
+            var kx = Boxes(W, w, out nx, out sx); var ky = Boxes(H, h, out ny, out sy);
+            Work.Rows(h, w * nx * ny, (r0, r1) =>
             {
-                for (int y = r0; y < r1; y++)
-                {
-                    float ya = y * fy, yb = Math.Min(H, ya + fy);
-                    for (int x = 0, o = y * w * 4; x < w; x++, o += 4)
+                fixed (float* src = Px, dst = c.Px, wx = kx)
+                    for (int y = r0; y < r1; y++)
                     {
-                        float xa = x * fx, xb = Math.Min(W, xa + fx), r = 0, g = 0, b = 0, a = 0, n = 0;
-                        for (int yy = (int)ya; yy < yb; yy++)
+                        float* o = dst + (long)y * w * 4;
+                        for (int j = 0; j < ny; j++)
                         {
-                            float wy = Math.Min(yb, yy + 1) - Math.Max(ya, yy);
-                            for (int xx = (int)xa; xx < xb; xx++)
+                            float wy = ky[y * ny + j];
+                            if (wy == 0) continue;
+                            float* row = src + (long)(sy[y] + j) * W * 4; float* p = o; float* k = wx;
+                            for (int x = 0; x < w; x++, p += 4, k += nx)
                             {
-                                float k = wy * (Math.Min(xb, xx + 1) - Math.Max(xa, xx)); int q = (yy * W + xx) * 4;
-                                r += Px[q] * k; g += Px[q + 1] * k; b += Px[q + 2] * k; a += Px[q + 3] * k; n += k;
+                                float* q = row + sx[x] * 4;
+                                for (int i = 0; i < nx; i++, q += 4) { float f = k[i] * wy; p[0] += q[0] * f; p[1] += q[1] * f; p[2] += q[2] * f; p[3] += q[3] * f; }
                             }
                         }
-                        if (a > 0) { c.Px[o] = r / n; c.Px[o + 1] = g / n; c.Px[o + 2] = b / n; c.Px[o + 3] = a / n; }
                     }
-                }
             });
             return c;
+        }
+
+        /// <summary>n칸 → t칸으로 넓이만큼 나눠 갖는 비율.</summary>
+        static float[] Boxes(int n, int t, out int taps, out int[] start)
+        {
+            float f = (float)n / t; taps = Math.Min(n, n % t == 0 ? n / t : (int)Math.Ceiling(f) + 1); start = new int[t]; var k = new float[t * taps];
+            for (int i = 0; i < t; i++)
+            {
+                float a = i * f, b = Math.Min(n, a + f), sum = 0; int s = start[i] = Math.Min(n - taps, (int)(a + 1e-4f));
+                for (int m = 0; m < taps; m++) { float w = Math.Max(0, Math.Min(b, s + m + 1) - Math.Max(a, s + m)); k[i * taps + m] = w; sum += w; }
+                for (int m = 0; m < taps; m++) k[i * taps + m] /= sum;
+            }
+            return k;
         }
 
         /// <summary>텍스처로 바꾼 뒤: 크기만 남기고 픽셀은 놓아줘요.</summary>
@@ -289,6 +379,7 @@ namespace DMNoteKeyViewer.Core
             return c;
         }
 
+        public PRGBA At(int x, int y) { int i = (y * W + x) * 4; return new PRGBA(Px[i], Px[i + 1], Px[i + 2], Px[i + 3]); }
         public void Set(int x, int y, PRGBA c)
         {
             int i = (y * W + x) * 4;

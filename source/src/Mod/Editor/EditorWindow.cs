@@ -142,7 +142,7 @@ namespace DMNoteKeyViewer
             if (ov != null)
             {
                 var sc = ov.CurrentScene;
-                if (sc != null) { sc.OffKind = -1; sc.OffMany = null; sc.OffRot = 0; }
+                if (sc != null) NoOff(sc);
                 ov.ApplyToggles();
                 ov.ViewScale(0);
             }
@@ -181,7 +181,7 @@ namespace DMNoteKeyViewer
             {
                 elems = sc.Elements();
                 elemsVersion = ov.SceneVersion;
-                if (offsetUntilVersion >= 0 && ov.SceneVersion >= offsetUntilVersion) { sc.OffKind = -1; sc.OffMany = null; sc.OffRot = 0; offsetUntilVersion = -1; previewRect = false; }
+                if (offsetUntilVersion >= 0 && ov.SceneVersion >= offsetUntilVersion) { NoOff(sc); offsetUntilVersion = -1; previewRect = false; }
             }
             canvasRect = Ui.R(0, TitleH, WW, WH - TitleH);
             if (!viewInit) { InitialView(); viewInit = true; }
@@ -545,9 +545,9 @@ namespace DMNoteKeyViewer
                     else { sc.OffKind = selKind; sc.OffIndex = selIndex; sc.OffMany = null; }
                     var sd = SnapMove((m - dragStart) / Z, snapStart, e.alt);
                     moveDX = sd.x; moveDY = sd.y;
-                    sc.OffX = moveDX; sc.OffY = moveDY;
+                    sc.OffX = moveDX; sc.OffY = moveDY; sc.Stretch = false;
                 }
-                else if (drag == DragMode.Resize) ResizePreview(m);
+                else if (drag == DragMode.Resize) { ResizePreview(m); StretchPreview(sc); }
                 e.Use();
             }
             else if (e.type == EventType.MouseUp && drag != DragMode.None && drag != DragMode.Mini && drag != DragMode.Picker)
@@ -580,6 +580,7 @@ namespace DMNoteKeyViewer
                 {
                     ApplyGroupResize();
                     previewRect = false;
+                    offsetUntilVersion = ov.SceneVersion + 1; // 새로 구울 때까지 늘려 놓은 모습 그대로
                     Changed(false);
                 }
                 else if (drag == DragMode.Resize && dragMoved)
@@ -599,6 +600,7 @@ namespace DMNoteKeyViewer
                         Changed(false);
                     }
                 }
+                else if (drag == DragMode.Resize && offsetUntilVersion < 0) { NoOff(sc); previewRect = false; }
                 drag = DragMode.None;
                 e.Use();
             }
@@ -663,6 +665,19 @@ namespace DMNoteKeyViewer
         }
 
         static void GameLook(Scene sc, bool notes) { sc.NotesEnabled = notes; sc.PressVisible = true; sc.PreviewPressed = null; sc.PreviewJudge = -1; sc.PreviewNoteKeys = null; }
+
+        static void NoOff(Scene sc) { sc.OffKind = -1; sc.OffMany = null; sc.OffRot = 0; sc.Stretch = false; }
+
+        /// <summary>크기를 끄는 동안 내용도 바로 늘려서 보여줘요 (다시 굽는 건 놓은 뒤에 한 번).</summary>
+        void StretchPreview(Scene sc)
+        {
+            if (cropping) { NoOff(sc); return; } // 캠 자르기는 테두리만
+            if (Multi) { sc.OffKind = -1; if (sc.OffMany == null || !sc.OffMany.SetEquals(sel)) sc.OffMany = new HashSet<int>(sel); }
+            else { sc.OffKind = selKind; sc.OffIndex = selIndex; sc.OffMany = null; }
+            float ox = sc.Layout.OffsetX, oy = sc.Layout.OffsetY;
+            sc.OffX = sc.OffY = sc.OffRot = 0; sc.Stretch = true;
+            sc.FromX = d0x - ox; sc.FromY = d0y - oy; sc.FromW = d0w; sc.FromH = d0h; sc.ToX = prevX - ox; sc.ToY = prevY - oy; sc.ToW = prevW; sc.ToH = prevH;
+        }
 
         void ResizePreview(Vector2 m)
         {
