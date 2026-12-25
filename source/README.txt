@@ -1,4 +1,4 @@
-ADOFAI KeyViewer v3.42.0
+ADOFAI KeyViewer v3.43.0
 제작: 라이즈 llized
 
 ■ 하는 일
@@ -22,7 +22,7 @@ DM Note에서 내보낸 프리셋(.json)을 얼불춤 안에서 읽어, DM Note�
 
 ■ 지금 되는 것
 - 키 기본/눌림 모양: 배경색·그라데이션, 테두리(그라데이션 포함), 둥근 모서리, 그림자, 회전, 숨기기
-- 키 이미지: replace / overlay, 맞춤(cover·contain·fill·none·scale-down), 이미지 변환, 눌림 이미지 없을 때 어둡게
+- 키 이미지: replace / overlay, 맞춤(cover·contain·fill·none·scale-down), 이미지 변환, 눌림 이미지 없을 때 어둡게 (0~100%)
 - 노트: 속도·트랙 높이·위쪽 페이드, 자동 Y 보정(회전 키 포함), 노트 너비·정렬·오프셋,
   색·위아래 불투명도·그라데이션(트랙 고정), 모서리, 테두리, 빛 번짐
 - 입력: 게임 창 포커스와 상관없이 읽어요 (저수준 훅). 넘패드·한/영·한자·마우스 버튼 포함

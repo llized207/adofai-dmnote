@@ -66,7 +66,7 @@ namespace DMNoteKeyViewer
         const float PairH = 44;
 
         /// <summary>이미지 창에서 미리보기를 뺀 높이 / 미리보기 높이 (창이 낮으면 미리보기를 줄여요).</summary>
-        float ImageRest { get { return 10 + 30 + 8 + 8 + 2 * PairH + 4 + (subActive ? 5 : 3) * 32 + 8 + 10; } }
+        float ImageRest { get { return 10 + 30 + 8 + 8 + 2 * PairH + 4 + (subActive ? 4 * RowPlain + RowNum : 3 * RowPlain) + 8 + 10; } }
         float ImagePv { get { return Mathf.Clamp(WH - 12 - ImageRest, 44, 88); } }
 
         float SubHeight()
@@ -565,10 +565,40 @@ namespace DMNoteKeyViewer
         string ImgRefKey(bool act) { return act ? "activeImage" : "inactiveImage"; }
         string TfKey(bool act) { return act ? "activeImageTransform" : "idleImageTransform"; }
 
-        float TfGet(Dictionary<string, object> el, bool act, string f, float def) { return J.Num(J.Obj(el, TfKey(act)), f, def); }
+        float TfGet(Dictionary<string, object> el, bool act, string f, float def) { return J.Num(J.Obj(el, TfKey(act && KeyStyle.OwnImagePlace(el))), f, def); }
+
+        /// <summary>눌림 이미지가 없는 키의 '눌림' 자리를 고치기 시작할 때: 기본 상태 값에서 따로 갈라져요.</summary>
+        void OwnImagePlace(Dictionary<string, object> el)
+        {
+            var els = Multi && selKind == 0 ? SelKeyEls() : new List<Dictionary<string, object>>(); if (!els.Contains(el)) els.Add(el);
+            foreach (var k in els)
+            {
+                if (KeyStyle.OwnImagePlace(k)) continue;
+                var tf = J.Obj(k, "idleImageTransform"); string fit = J.Str(k, "idleImageFit") ?? J.Str(k, "imageFit");
+                if (tf != null) k["activeImageTransform"] = Json.Parse(Json.Write(tf)); else k.Remove("activeImageTransform");
+                if (fit != null) k["activeImageFit"] = fit; else k.Remove("activeImageFit");
+                k["activeImageOwn"] = true;
+            }
+        }
+
+        /// <summary>눌림 이미지를 안 넣은 키: 누르면 기본 이미지를 얼마나 어둡게 할지 (0 = 그대로).</summary>
+        Row DarkRow(Dictionary<string, object> el, string id = "imdk")
+        {
+            return new Row
+            {
+                Kind = RK.Number, Id = id, Label = "누르면 어둡게", Suffix = "%", GetN = () => KeyStyle.ImageDark(el),
+                SetN = v =>
+                {
+                    v = Mathf.Clamp(v, 0, 100); el["activeImageDark"] = Round(v);
+                    if (v > 0) el.Remove("activeImageDim"); else el["activeImageDim"] = false; // DM Note에서도 안 어두워지게
+                    Changed();
+                },
+            };
+        }
 
         void TfSet(Dictionary<string, object> el, bool act, string f, float v)
         {
+            if (act) OwnImagePlace(el);
             var o = J.Obj(el, TfKey(act));
             if (o == null)
             {
@@ -657,7 +687,6 @@ namespace DMNoteKeyViewer
             PillValue(Ui.R(x + 16 + half, ry, half, 26), null, "scale", "ims" + sfx, "zoom", TfGet(el, act, "scale", 1) * 100, "%", v => TfSet(el, act, "scale", Mathf.Clamp(v / 100f, 0.1f, 10f)));
             ry += PairH + 4;
 
-            Ui.Box(Ui.R(x + 10, ry, cw, (act ? 5 : 3) * 32 + 8), Ui.Card, 9);
             string fitKey = act ? "activeImageFit" : "idleImageFit";
             var rows = new List<Row>
             {
@@ -665,7 +694,7 @@ namespace DMNoteKeyViewer
                 new Row
                 {
                     Kind = RK.Dropdown, Label = "표시", Options = Opts("채우기", "cover", "맞춤", "contain", "늘리기", "fill", "원본", "none"),
-                    GetS = () => J.Str(el, fitKey) ?? J.Str(el, "imageFit", "cover"), SetS = v => { el[fitKey] = v; Changed(); },
+                    GetS = () => J.Str(el, act && !KeyStyle.OwnImagePlace(el) ? "idleImageFit" : fitKey) ?? J.Str(el, "imageFit", "cover"), SetS = v => { if (act) OwnImagePlace(el); el[fitKey] = v; Changed(); },
                 },
                 new Row
                 {
@@ -676,11 +705,11 @@ namespace DMNoteKeyViewer
             if (act)
             {
                 rows.Add(new Row { Kind = RK.Toggle, Label = "이미지 숨기기", GetB = () => J.Bool(el, "activeImageHidden", false), SetB = v => { if (v) el["activeImageHidden"] = true; else el.Remove("activeImageHidden"); Changed(); } });
-                // 눌림 이미지를 안 넣으면 기본 이미지를 어둡게 해서 보여줘요 (DM Note와 같음)
-                rows.Add(new Row { Kind = RK.Toggle, Label = "자동으로 어둡게", GetB = () => J.Bool(el, "activeImageDim", true), SetB = v => { if (v) el.Remove("activeImageDim"); else el["activeImageDim"] = false; Changed(); } });
+                rows.Add(DarkRow(el));
             }
+            Ui.Box(Ui.R(x + 10, ry, cw, RowsH(rows)), Ui.Card, 9);
             float cy = ry + 4;
-            foreach (var r in rows) { DrawRow(r, x + 10, cy, cw, el); cy += 32; }
+            foreach (var r in rows) { DrawRow(r, x + 10, cy, cw, el); cy += RowH(r); }
         }
 
         /// <summary>작은 값 칸: 왼쪽에 글자(X/Y) 또는 아이콘, 가운데 값, 밑에 슬라이더.</summary>

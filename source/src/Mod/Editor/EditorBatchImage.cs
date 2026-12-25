@@ -89,7 +89,7 @@ namespace DMNoteKeyViewer
                     if (rf == null) continue;
                     el[ImgRefKey(act)] = rf; el[act ? "activeImageFit" : "idleImageFit"] = "fill";
                     el.Remove(TfKey(act)); el.Remove(KeyLayers(act));
-                    if (act) el.Remove("activeImageHidden");
+                    if (act) el.Remove("activeImageHidden"); else el.Remove("activeImageOwn"); // 눌렀을 때도 같은 자리에
                     if (!had) el[modeKey] = "overlay"; // 글자·테두리는 그대로 보이게
                     n++;
                 }

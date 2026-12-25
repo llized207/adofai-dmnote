@@ -42,7 +42,7 @@ namespace DMNoteKeyViewer.Core
             { "vspd", new float[] { 10, 400 } }, { "vvol", new float[] { 0, 100 } }, { "vbri", new float[] { 0, 200 } }, { "vcon", new float[] { 0, 200 } }, { "vscale", new float[] { 1, 300 } }, { "vst", new float[] { 0, 60 } }, { "ven", new float[] { 0, 60 } },
             // 이미지·스프라이트
             { "tms", new float[] { 0, 1000 } }, { "pms", new float[] { 1, 2000 } }, { "ibri", new float[] { 0, 200 } }, { "icon", new float[] { 0, 200 } }, { "isat", new float[] { 0, 200 } }, { "ihue", new float[] { -180, 180 } }, { "iopa", new float[] { 0, 100 } },
-            { "move", new float[] { -100, 100 } }, { "turn", new float[] { -180, 180 } }, { "zoom", new float[] { 10, 300 } },
+            { "move", new float[] { -100, 100 } }, { "turn", new float[] { -180, 180 } }, { "zoom", new float[] { 10, 300 } }, { "imdk", new float[] { 0, 100 } },
             // 텍스트
             { "tsz", new float[] { 4, 200 } }, { "twt", new float[] { 100, 900 } }, { "tsp", new float[] { -50, 100 } }, { "tlw", new float[] { 0, 30 } },
             // 편집 창

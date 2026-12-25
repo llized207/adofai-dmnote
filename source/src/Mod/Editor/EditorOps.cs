@@ -72,7 +72,7 @@ namespace DMNoteKeyViewer
                 bool act = TextAct && !string.IsNullOrEmpty(J.Str(el, "activeImage"));
                 var f = KeyStyle.Resolve(new KeyElement { Raw = el, W = w, H = h }, act, ov.CurrentPreset);
                 if (f.Border != null) edge = f.BorderWidth * 2;
-                el.Remove(TfKey(act)); el[act ? "activeImageFit" : "idleImageFit"] = "cover";
+                el.Remove(TfKey(act)); el[act ? "activeImageFit" : "idleImageFit"] = "cover"; if (!act) el.Remove("activeImageOwn");
             }
             float nw = real ? im.W / ov.PixelScale / grow : Mathf.Max(1, w - edge), nh = nw * im.H / im.W;
             nw += edge; nh += edge;

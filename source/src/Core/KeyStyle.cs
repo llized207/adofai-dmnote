@@ -143,6 +143,15 @@ namespace DMNoteKeyViewer.Core
             return Math.Max(0, Math.Min(100, J.Num(raw, "judgeOpacity", img ? 55 : 95)));
         }
 
+        /// <summary>눌림 이미지가 없는 키를 눌렀을 때 기본 이미지를 어둡게 하는 정도 % (이 모드 전용: activeImageDark, 처음 값은 DM Note와 같은 38).</summary>
+        public static float ImageDark(object raw)
+        {
+            return J.Bool(raw, "activeImageDim", true) ? Math.Max(0, Math.Min(100, J.Num(raw, "activeImageDark", 38))) : 0;
+        }
+
+        /// <summary>눌렀을 때 이미지 자리·맞춤이 기본 상태와 따로인지.</summary>
+        public static bool OwnImagePlace(object raw) { return !string.IsNullOrEmpty(J.Str(raw, "activeImage")) || J.Bool(raw, "activeImageOwn", false); }
+
         public static FaceStyle Resolve(KeyElement k, bool active, Preset preset)
         {
             var r = k.Raw;
@@ -160,7 +169,7 @@ namespace DMNoteKeyViewer.Core
             {
                 if (J.Bool(r, "activeImageHidden", false)) f.Image = null;
                 else if (activeImg != null) f.Image = activeImg;
-                else if (idleImg != null) { f.Image = idleImg; if (J.Bool(r, "activeImageDim", true)) f.ImageBrightness = 0.62f; }
+                else if (idleImg != null) { f.Image = idleImg; f.ImageBrightness = 1 - ImageDark(r) / 100f; }
             }
             else f.Image = idleImg;
 
@@ -168,9 +177,11 @@ namespace DMNoteKeyViewer.Core
             f.ImageOverlay = mode == "overlay";
             bool replace = f.Image != null && !f.ImageOverlay;
 
-            string fit = active ? (J.Str(r, "activeImageFit") ?? J.Str(r, "imageFit")) : (J.Str(r, "idleImageFit") ?? J.Str(r, "imageFit"));
+            // 눌림 이미지를 따로 안 넣었으면 기본 이미지를 기본 상태와 같은 자리에 (DM Note와 같음. 눌렀을 때 자리만 따로 정한 키는 그 값으로)
+            bool own = active && (activeImg != null || J.Bool(r, "activeImageOwn", false));
+            string fit = own ? (J.Str(r, "activeImageFit") ?? J.Str(r, "imageFit")) : (J.Str(r, "idleImageFit") ?? J.Str(r, "imageFit"));
             f.ImageFit = fit;
-            f.ImageTf = ImageTransform.Parse(J.Raw(r, active ? "activeImageTransform" : "idleImageTransform"));
+            f.ImageTf = ImageTransform.Parse(J.Raw(r, own ? "activeImageTransform" : "idleImageTransform"));
 
             // 배경: 그 상태 값 → 기본 상태 값 → 기본값
             Paint idleBg = Paint.FromFields(r, "backgroundColor", "backgroundGradient");
