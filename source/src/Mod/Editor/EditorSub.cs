@@ -66,7 +66,10 @@ namespace DMNoteKeyViewer
         const float PairH = 44;
 
         /// <summary>이미지 창에서 미리보기를 뺀 높이 / 미리보기 높이 (창이 낮으면 미리보기를 줄여요).</summary>
-        float ImageRest { get { return 10 + 30 + 8 + 8 + 2 * PairH + 4 + (subActive && !NoPress ? 4 * RowPlain + RowNum : 3 * RowPlain) + 8 + 10 - (NoPress ? 38 : 0); } }
+        /// <summary>눌림 이미지를 따로 넣은 키는 색을 안 입혀요.</summary>
+        static bool TintShown(Dictionary<string, object> el) { return string.IsNullOrEmpty(J.Str(el, "activeImage")); }
+
+        float ImageRest { get { return 10 + 30 + 8 + 8 + 2 * PairH + 4 + (subActive && !NoPress ? 4 * RowPlain + (TintShown(El()) ? RowPlain + RowNum : 0) : 3 * RowPlain) + 8 + 10 - (NoPress ? 38 : 0); } }
         bool NoPress { get { return selKind == 1 || selKind == 4; } } // 눌림 상태가 없는 요소 (KPS 칸·그래프)
         float ImagePv { get { return Mathf.Clamp(WH - 12 - ImageRest, 44, 88); } }
 
@@ -582,19 +585,34 @@ namespace DMNoteKeyViewer
             }
         }
 
-        /// <summary>눌림 이미지를 안 넣은 키: 누르면 기본 이미지를 얼마나 어둡게 할지 (0 = 그대로).</summary>
-        Row DarkRow(Dictionary<string, object> el, string id = "imdk")
+        /// <summary>눌림 이미지를 안 넣은 키: 누르면 기본 이미지에 입힐 색 (안 정했으면 검정 = 어두워지기).</summary>
+        Row TintRow(Dictionary<string, object> el)
         {
             return new Row
             {
-                Kind = RK.Number, Id = id, Label = "누르면 어둡게", Suffix = "%", GetN = () => KeyStyle.ImageDark(el),
-                SetN = v =>
-                {
-                    v = Mathf.Clamp(v, 0, 100); el["activeImageDark"] = Round(v);
-                    if (v > 0) el.Remove("activeImageDim"); else el["activeImageDim"] = false; // DM Note에서도 안 어두워지게
-                    Changed();
-                },
+                Kind = RK.ColorRow, Label = "누르면 입힐 색", Overlay = true,
+                Acc = _ => CAcc.CustomG(
+                    () => { var p = KeyStyle.ImageTint(el); return (p != null ? p.Representative() : new RGBA(0, 0, 0, 1)).WithAlpha(KeyStyle.ImageDark(el) / 100f); }, // 투명도 = 진하기
+                    c => { el.Remove("activeImageTintGradient"); el["activeImageTint"] = ColorString(c.WithAlpha(1)); SetTintMix(el, c.A * 100); },
+                    () => DMNoteKeyViewer.Core.Gradient.Parse(J.Raw(el, "activeImageTintGradient")),
+                    g =>
+                    {
+                        if (J.Raw(el, "activeImageTintGradient") == null) SetTintMix(el, 100); // 이제부터 진하기는 점마다의 투명도로
+                        el["activeImageTintGradient"] = GradToJson(g); el["activeImageTint"] = ColorString(g.Stops[0].Color.WithAlpha(1));
+                    }),
             };
+        }
+
+        static void SetTintMix(Dictionary<string, object> el, float v)
+        {
+            v = Mathf.Clamp(v, 0, 100); el["activeImageDark"] = Round(v);
+            if (v > 0) el.Remove("activeImageDim"); else el["activeImageDim"] = false; // DM Note에서도 안 어두워지게
+        }
+
+        /// <summary>그 색을 얼마나 진하게 입힐지 (0 = 이미지 그대로, 100 = 색으로 꽉).</summary>
+        Row DarkRow(Dictionary<string, object> el, string id = "imdk")
+        {
+            return new Row { Kind = RK.Number, Id = id, Label = "색 진하기", Suffix = "%", GetN = () => KeyStyle.ImageDark(el), SetN = v => { SetTintMix(el, v); Changed(); } };
         }
 
         void TfSet(Dictionary<string, object> el, bool act, string f, float v)
@@ -710,7 +728,7 @@ namespace DMNoteKeyViewer
             if (act)
             {
                 rows.Add(new Row { Kind = RK.Toggle, Label = "이미지 숨기기", GetB = () => J.Bool(el, "activeImageHidden", false), SetB = v => { if (v) el["activeImageHidden"] = true; else el.Remove("activeImageHidden"); Changed(); } });
-                rows.Add(DarkRow(el));
+                if (TintShown(el)) { rows.Add(TintRow(el)); rows.Add(DarkRow(el)); }
             }
             Ui.Box(Ui.R(x + 10, ry, cw, RowsH(rows)), Ui.Card, 9);
             float cy = ry + 4;

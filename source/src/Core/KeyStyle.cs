@@ -70,6 +70,16 @@ namespace DMNoteKeyViewer.Core
         public string ImageFit;         // null = "키 너비에 맞추고 위쪽에 붙임"
         public ImageTransform ImageTf;
         public float ImageBrightness = 1f;
+        public Paint ImageTint; public float ImageTintMix; // 눌렀을 때 이미지에 입히는 색과 진하기 (검정이면 ImageBrightness로)
+
+        /// <summary>눌렀을 때 색을 입힌 이미지 픽셀 (x, y는 키 상자 안 자리. 투명한 데는 그대로 투명).</summary>
+        public PRGBA Tinted(PRGBA c, float x, float y, float w, float h)
+        {
+            if (ImageBrightness != 1f) return new PRGBA(c.R * ImageBrightness, c.G * ImageBrightness, c.B * ImageBrightness, c.A);
+            if (ImageTint == null || c.A <= 0) return c;
+            var t = ImageTint.At(x, y, w, h).Scale(ImageTintMix); float k = 1 - t.A;
+            return new PRGBA(c.R * k + t.R * c.A, c.G * k + t.G * c.A, c.B * k + t.B * c.A, c.A);
+        }
         public float Pixel;             // 픽셀 모양: 칸 하나의 크기 (px). 0 = 안 씀 (이 모드 전용: pixelSize)
 
         /// <summary>판정 색: 배경만 c로 바꾼 것 (불투명도 0~1).</summary>
@@ -143,7 +153,10 @@ namespace DMNoteKeyViewer.Core
             return Math.Max(0, Math.Min(100, J.Num(raw, "judgeOpacity", img ? 55 : 95)));
         }
 
-        /// <summary>눌림 이미지가 없는 키를 눌렀을 때 기본 이미지를 어둡게 하는 정도 % (이 모드 전용: activeImageDark, 처음 값은 DM Note와 같은 38).</summary>
+        /// <summary>눌림 이미지가 없는 키를 눌렀을 때 기본 이미지에 입히는 색 (이 모드 전용: activeImageTint / activeImageTintGradient). 안 정했으면 null = 검정.</summary>
+        public static Paint ImageTint(object raw) { return Paint.FromFields(raw, "activeImageTint", "activeImageTintGradient"); }
+
+        /// <summary>그 색을 입히는 진하기 % (이 모드 전용: activeImageDark, 처음 값은 DM Note의 어두워지는 정도와 같은 38).</summary>
         public static float ImageDark(object raw)
         {
             return J.Bool(raw, "activeImageDim", true) ? Math.Max(0, Math.Min(100, J.Num(raw, "activeImageDark", 38))) : 0;
@@ -169,7 +182,10 @@ namespace DMNoteKeyViewer.Core
             {
                 if (J.Bool(r, "activeImageHidden", false)) f.Image = null;
                 else if (activeImg != null) f.Image = activeImg;
-                else if (idleImg != null) { f.Image = idleImg; f.ImageBrightness = 1 - ImageDark(r) / 100f; }
+                else if (idleImg != null) {
+                    f.Image = idleImg; float mix = ImageDark(r) / 100f; var tint = ImageTint(r);
+                    if (tint == null) f.ImageBrightness = 1 - mix; else if (mix > 0) { f.ImageTint = tint; f.ImageTintMix = mix; }
+                }
             }
             else f.Image = idleImg;
 

@@ -44,6 +44,7 @@ namespace DMNoteKeyViewer.Core
             ImagePlacement place = null;
             if (image != null && image.W > 0 && image.H > 0)
                 place = ImagePlacement.Compute(f.ImageFit, f.ImageTf, bw, bw, iw, ih, image.W, image.H);
+            bool tinted = f.ImageBrightness != 1f || f.ImageTint != null;
             Canvas layer = null; // 안 돌린 이미지는 키 크기 그림으로 한 번에 뽑아 둬요 (픽셀마다 섞는 것보다 훨씬 빨라요)
             if (place != null) { cv.Fine = true; if (part != 1) layer = place.Layer(image, cw, ch, scale, pad); if (layer == null) image = place.Fit(image, scale); }
 
@@ -72,7 +73,7 @@ namespace DMNoteKeyViewer.Core
                             if (place.Map(x, y, out u, out v))
                             {
                                 var c = layer != null ? layer.At(px, py) : image.At(u, v);
-                                if (f.ImageBrightness != 1f) c = new PRGBA(c.R * f.ImageBrightness, c.G * f.ImageBrightness, c.B * f.ImageBrightness, c.A);
+                                if (tinted) c = f.Tinted(c, x, y, w, h);
                                 cv.Over(px, py, c, 1f * place.EdgeCoverage(x, y, scale));
                             }
                         }
@@ -106,7 +107,7 @@ namespace DMNoteKeyViewer.Core
                         if (place.Map(x, y, out u, out v))
                         {
                             var c = layer != null ? layer.At(px, py) : image.At(u, v);
-                            if (f.ImageBrightness != 1f) c = new PRGBA(c.R * f.ImageBrightness, c.G * f.ImageBrightness, c.B * f.ImageBrightness, c.A);
+                            if (tinted) c = f.Tinted(c, x, y, w, h);
                             // 이미지 가장자리 안티앨리어싱
                             float edge = place.EdgeCoverage(x, y, scale);
                             cv.Over(px, py, c, covInner * edge);
@@ -144,6 +145,7 @@ namespace DMNoteKeyViewer.Core
             ImagePlacement place = null;
             if (image != null && image.W > 0 && image.H > 0 && w - bx * 2 > 0 && h - by * 2 > 0)
                 place = ImagePlacement.Compute(f.ImageFit, f.ImageTf, bx, by, w - bx * 2, h - by * 2, image.W, image.H);
+            bool tinted = f.ImageBrightness != 1f || f.ImageTint != null;
             Canvas layer = null; // 안 돌린 이미지는 키 크기 그림으로 한 번에 뽑아 둬요 (픽셀마다 섞는 것보다 훨씬 빨라요)
             if (place != null) { cv.Fine = true; if (part != 1) layer = place.Layer(image, cw, ch, scale, pad); if (layer == null) image = place.Fit(image, scale); }
 
@@ -196,7 +198,7 @@ namespace DMNoteKeyViewer.Core
                     float x = (px + 0.5f) / scale - pad, u, v;
                     if (!place.Map(x, y, out u, out v)) continue;
                     var c = layer != null ? layer.At(px, py) : image.At(u, v);
-                    if (f.ImageBrightness != 1f) c = new PRGBA(c.R * f.ImageBrightness, c.G * f.ImageBrightness, c.B * f.ImageBrightness, c.A);
+                    if (tinted) c = f.Tinted(c, x, y, w, h);
                     cv.Over(px, py, c, place.EdgeCoverage(x, y, scale));
                 }
             }
