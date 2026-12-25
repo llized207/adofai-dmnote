@@ -11,8 +11,8 @@ namespace DMNoteKeyViewer.Core
 
         public static readonly RGBA[] Colors =
         {
-            // 얼불춤 판정 막대와 같은 색 (보라만 막대에 없어서 따로)
-            Css.Rgba(95, 255, 78, 1), Css.Rgba(252, 255, 77, 1), Css.Rgba(255, 111, 77, 1), Css.Rgba(255, 0, 0, 1), Css.Rgba(176, 84, 255, 1),
+            // 얼불춤 판정 막대와 같은 색 (보라는 막대에 없어서 따로)
+            Css.Rgba(95, 255, 78, 1), Css.Rgba(252, 255, 77, 1), Css.Rgba(255, 111, 77, 1), Css.Rgba(255, 0, 0, 1), Css.Rgba(218, 89, 255, 1),
         };
 
         /// <summary>게임의 HitMargin 이름 → 색 번호. 번호는 게임 버전마다 달라서 이름으로 봐요. 키와 상관없는 것(자동·미드스핀)은 -1.</summary>
