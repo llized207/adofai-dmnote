@@ -26,6 +26,7 @@ namespace DMNoteKeyViewer
                 opts.Add(new KeyValuePair<string, string>("같은 층으로", "level"));
                 if (PickedSprites().Count > 0) opts.Add(new KeyValuePair<string, string>("키에 붙이기", "attach"));
                 opts.Add(LockOpt(false));
+                if (SelKeyIndices().Count > 0 && ClipMaps() > 0) opts.Add(new KeyValuePair<string, string>("매핑만 붙여넣기", "pastemap"));
                 if (SelectionHasGroup()) opts.Add(new KeyValuePair<string, string>("그룹 풀기", "ungroup"));
                 if (PickedTexts().Count > 1) opts.Add(new KeyValuePair<string, string>("텍스트 연결", "textjoin"));
                 opts.Add(new KeyValuePair<string, string>(Loc.F("{0}개 삭제", sel.Count), "del"));
@@ -40,6 +41,7 @@ namespace DMNoteKeyViewer
                 if (el.Kind == 0)
                 {
                     opts.Add(new KeyValuePair<string, string>("키 매핑 바꾸기", "map"));
+                    if (ClipMaps() > 0) opts.Add(new KeyValuePair<string, string>("매핑만 붙여넣기", "pastemap"));
                     opts.Add(new KeyValuePair<string, string>("키 꾸미기", "deco"));
                     opts.Add(new KeyValuePair<string, string>("키 그림 그리기", "drawidle"));
                     opts.Add(new KeyValuePair<string, string>("눌린 모습 그리기", "drawactive"));
@@ -80,6 +82,7 @@ namespace DMNoteKeyViewer
             {
                 case "map": StartCapture(); propTab = 0; panelOpen = true; break;
                 case "dup": Duplicate(); break;
+                case "pastemap": PasteMaps(); break;
                 case "group": GroupSelected(); break;
                 case "top": MoveToEdge(true); break;
                 case "bottom": MoveToEdge(false); break;
@@ -189,11 +192,11 @@ namespace DMNoteKeyViewer
                 var keys = EnsureArr("keys");
                 var pos = EnsureArr("keyPositions");
                 while (keys.Count < pos.Count) keys.Add("");
-                keys.Add(""); // 같은 키가 두 칸에 묶이지 않게 매핑은 비워요
+                keys.Add(selIndex < keys.Count ? Json.Parse(Json.Write(keys[selIndex])) : ""); // 매핑도 그대로 (둘 다 눌려요)
                 pos.Add(copy);
                 CopyAttached(el, copy, 10);
                 SelectSingle(0, pos.Count - 1);
-                Toast("복제했어요. 키 매핑을 정해 주세요");
+                Toast("복제했어요");
             }
             else
             {

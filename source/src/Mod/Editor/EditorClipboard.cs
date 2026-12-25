@@ -121,15 +121,14 @@ namespace DMNoteKeyViewer
             foreach (var L in Layers()) maxZ = Mathf.Max(maxZ, L.Z);
             foreach (var it in clip) minZ = Mathf.Min(minZ, it.Z);
 
-            // 이미 이 탭에 묶인 키 (같은 키가 두 칸에 묶이지 않게)
+            // 매핑은 그대로 가져와요 (같은 키가 여러 칸에 있으면 다 같이 눌리고 노트도 다 나와요)
             var keysArr = EnsureArr("keys");
             var posArr = EnsureArr("keyPositions");
             while (keysArr.Count < posArr.Count) keysArr.Add("");
-            var bound = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            foreach (var k in keysArr) foreach (var n in MapNames(k)) bound.Add(n);
+            // 키가 있는 탭에 다른 키뷰어를 붙이면 노트 시작선은 키뷰어마다 따로 (안 그러면 가장 위에 있는 키뷰어에 다 맞춰져요)
+            bool ownLine = !same && posArr.Count > 0;
 
             var pasted = new List<int>(); var ids = new Dictionary<string, string>(); var made = new List<Dictionary<string, object>>();
-            int cleared = 0;
             foreach (var it in clip)
             {
                 var el = Json.Parse(it.Json) as Dictionary<string, object>;
@@ -143,12 +142,8 @@ namespace DMNoteKeyViewer
                 el["zIndex"] = (double)(maxZ + 1 + (it.Z - minZ));
                 if (it.Kind == 0)
                 {
-                    object map = it.KeyMap != null ? Json.Parse(it.KeyMap) : "";
-                    bool clash = false;
-                    foreach (var n in MapNames(map)) if (bound.Contains(n)) { clash = true; break; }
-                    if (clash) { map = ""; cleared++; }
-                    else foreach (var n in MapNames(map)) bound.Add(n);
-                    keysArr.Add(map ?? "");
+                    keysArr.Add((it.KeyMap != null ? Json.Parse(it.KeyMap) : null) ?? "");
+                    if (ownLine) el["noteAutoYNear"] = true;
                     posArr.Add(el);
                     pasted.Add(Enc(0, posArr.Count - 1));
                 }
@@ -165,6 +160,12 @@ namespace DMNoteKeyViewer
             {
                 // 붙은 키도 같이 복사했으면 새 키에, 아니면 이 탭에 있는 키에만
                 string at = J.Str(el, "attachKey"), to;
+                // 눌렀을 때 바뀌는 스프라이트: 같이 복사한 키에 반응하게
+                foreach (var pose in J.Arr(el, "poses") ?? new List<object>())
+                {
+                    var trig = J.Arr(pose, "triggers");
+                    if (trig != null) for (int i = 0; i < trig.Count; i++) if (trig[i] is string && ids.TryGetValue((string)trig[i], out to)) trig[i] = to;
+                }
                 if (string.IsNullOrEmpty(at)) continue;
                 if (ids.TryGetValue(at, out to)) el["attachKey"] = to;
                 else if (HostIndex(el) < 0) Detach(el);
@@ -172,7 +173,36 @@ namespace DMNoteKeyViewer
             SelectSingle(KindOf(pasted[0]), IndexOf(pasted[0]));
             foreach (var p in pasted) sel.Add(p);
             Changed();
-            Toast(Loc.F("{0}개를 붙여넣었어요", pasted.Count) + (cleared > 0 ? Loc.F(" (이미 쓰는 키 {0}개는 매핑을 비웠어요)", cleared) : ""));
+            Toast(Loc.F("{0}개를 붙여넣었어요", pasted.Count));
+        }
+
+        /// <summary>복사해 둔 키 중 매핑이 있는 것의 수.</summary>
+        static int ClipMaps() { return clip.FindAll(HasMap).Count; }
+        static bool HasMap(ClipItem c) { if (c.Kind == 0 && c.KeyMap != null) foreach (var n in MapNames(Json.Parse(c.KeyMap))) return true; return false; }
+
+        /// <summary>고른 키들에 복사한 키의 매핑만: 자리 순서대로 (윗줄부터, 왼쪽부터) 짝지어요. 하나만 복사했으면 모두에.</summary>
+        void PasteMaps()
+        {
+            var keys = EnsureArr("keys"); var pos = EnsureArr("keyPositions");
+            while (keys.Count < pos.Count) keys.Add("");
+            var to = new List<KeySpot>(); var from = new List<KeySpot>();
+            foreach (int i in Multi ? SelKeyIndices() : selKind == 0 ? new List<int> { selIndex } : new List<int>()) to.Add(new KeySpot(pos[i], i));
+            for (int i = 0; i < clip.Count; i++) if (clip[i].Kind == 0) from.Add(new KeySpot(Json.Parse(clip[i].Json), i));
+            // 배경으로 쓰는 빈 칸까지 같이 골랐으면 개수가 맞는 쪽으로
+            var mapped = from.FindAll(s => HasMap(clip[s.Index]));
+            if (mapped.Count == 1 || mapped.Count == to.Count) from = mapped;
+            if (from.Count == 0 || to.Count == 0) return;
+            if (from.Count != 1 && from.Count != to.Count) { Toast(Loc.F("복사한 키는 {0}개, 고른 키는 {1}개예요. 개수를 맞춰서 골라 주세요", mapped.Count, to.Count)); return; }
+            KeySpot.Order(from); KeySpot.Order(to);
+            bool other = clipSource != ov.LoadedPath + "|" + Tab;
+            for (int i = 0; i < to.Count; i++)
+            {
+                keys[to[i].Index] = Json.Parse(clip[from[from.Count == 1 ? 0 : i].Index].KeyMap ?? "\"\"");
+                var el = pos[to[i].Index] as Dictionary<string, object>;
+                if (other && el != null && !el.ContainsKey("noteAutoYNear")) el["noteAutoYNear"] = true; // 다른 키뷰어의 키: 노트 시작선도 따로
+            }
+            Changed(false);
+            Toast(Loc.F("키 {0}개에 매핑을 붙여넣었어요", to.Count));
         }
 
         static IEnumerable<string> MapNames(object slot)

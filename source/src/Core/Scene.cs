@@ -1300,6 +1300,7 @@ namespace DMNoteKeyViewer.Core
         void ApplyKeys(InputEvent e, bool vis, bool note)
         {
             touched.Clear();
+            if (note && e.Down) PressSerial++;
             foreach (var raw in e.Labels)
             {
                 string label = raw.ToUpperInvariant();
@@ -1341,6 +1342,8 @@ namespace DMNoteKeyViewer.Core
         }
 
         public event Action<KeyElement> KeyPressed;
+        /// <summary>입력 하나마다 올라가요 (같은 키가 여러 칸에 있어도 소리는 한 번만 내려고).</summary>
+        public int PressSerial;
 
         /// <summary>모든 키를 뗀 상태로 (창 포커스를 잃었을 때 등).</summary>
         public void ReleaseAll(double time)

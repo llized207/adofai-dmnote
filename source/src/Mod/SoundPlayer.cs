@@ -59,11 +59,15 @@ namespace DMNoteKeyViewer
         }
 
         /// <summary>키를 눌렀을 때 (메인 스레드).</summary>
-        public void OnKey(Preset preset, KeyElement k)
+        public void OnKey(Preset preset, KeyElement k, int serial)
         {
             if (k == null || k.Raw == null || !J.Bool(k.Raw, "soundEnabled", false)) return;
-            Play(preset, J.Str(k.Raw, "soundPath"), J.Num(k.Raw, "soundVolume", 100) / 100f);
+            string path = J.Str(k.Raw, "soundPath");
+            if (serial != lastSerial) { lastSerial = serial; played.Clear(); }
+            if (path != null && !played.Add(path)) return; // 한 번 누른 것에 같은 소리가 겹쳐서 커지지 않게
+            Play(preset, path, J.Num(k.Raw, "soundVolume", 100) / 100f);
         }
+        int lastSerial = -1; readonly HashSet<string> played = new HashSet<string>();
 
         public void Play(Preset preset, string reference, float volume)
         {

@@ -168,15 +168,55 @@ namespace DMNoteKeyViewer.Core
 
         static bool AutoY(KeyElement k) { return J.Bool(k.Raw, "noteAutoYCorrection", true); }
 
+        /// <summary>한 탭에 키뷰어가 여러 개일 때: 가까이 붙어 있는 키끼리만 시작선을 맞춰요 (이 모드 전용).</summary>
+        static bool Own(KeyElement k) { return J.Bool(k.Raw, "noteAutoYNear", false); }
+
+        /// <summary>
+        /// 가까이 붙은 키끼리 묶은 번호. 틈이 작은 쪽 키의 절반(10~40px)보다 좁으면 같은 키뷰어로 봐요.
+        /// 따로 맞추는 키가 없으면 null (예전처럼 탭 전체가 한 묶음).
+        /// </summary>
+        static int[] Clusters(List<KeyElement> keys)
+        {
+            if (!keys.Exists(Own)) return null;
+            int n = keys.Count; var id = new int[n];
+            for (int i = 0; i < n; i++) id[i] = i;
+            Func<int, int> root = i => { while (id[i] != i) i = id[i] = id[id[i]]; return i; };
+            for (int i = 0; i < n; i++)
+                for (int j = i + 1; j < n; j++)
+                {
+                    var a = keys[i]; var b = keys[j];
+                    float gap = Math.Max(10, Math.Min(40, Math.Min(Math.Min(a.W, a.H), Math.Min(b.W, b.H)) / 2));
+                    float dx = Math.Max(a.X - (b.X + b.W), b.X - (a.X + a.W)), dy = Math.Max(a.Y - (b.Y + b.H), b.Y - (a.Y + a.H));
+                    if (dx <= gap && dy <= gap) id[root(i)] = root(j);
+                }
+            for (int i = 0; i < n; i++) id[i] = root(i);
+            return id;
+        }
+
+        /// <summary>i번 키의 시작선을 정할 때 o번 키도 볼지. 따로 맞추는 키는 자기 묶음만, 나머지는 따로 맞추는 묶음만 빼고 전부.</summary>
+        static bool SameLine(int[] cl, HashSet<int> apart, List<KeyElement> keys, int i, int o)
+        {
+            return cl == null || cl[i] == cl[o] || !Own(keys[i]) && !apart.Contains(cl[o]);
+        }
+
         /// <summary>DM Note useLayoutComputation + trackGeometry 와 같은 규칙으로 트랙 위치를 계산해요.</summary>
         public static List<TrackGeom> Compute(TabLayout layout, NoteSettings ns)
         {
             var result = new List<TrackGeom>();
             if (layout.Keys.Count == 0) return result;
 
-            // 히트라인 = 보이는 모든 키(이름 없는 패널 키 포함) 중 가장 위 윗변
-            float hitline = float.MaxValue;
-            foreach (var k in layout.Keys) hitline = Math.Min(hitline, k.Y);
+            // 히트라인 = 보이는 모든 키(이름 없는 패널 키 포함) 중 가장 위 윗변. 키뷰어마다 따로 맞추는 키가 있으면 묶음마다
+            var all = layout.Keys; int count = all.Count;
+            var cl = Clusters(all); var apart = new HashSet<int>();
+            if (cl != null) for (int i = 0; i < count; i++) if (Own(all[i])) apart.Add(cl[i]);
+            var hit = new Dictionary<KeyElement, float>();
+            for (int i = 0; i < count; i++)
+            {
+                float y = float.MaxValue;
+                if (cl == null && i > 0) y = hit[all[0]];
+                else for (int o = 0; o < count; o++) if (SameLine(cl, apart, all, i, o)) y = Math.Min(y, all[o].Y);
+                hit[all[i]] = y;
+            }
 
             // 회전된 키: 같은 방향 키들끼리 오프셋 없는 시작선 중 가장 앞선 곳에 맞춤
             var shift = new Dictionary<KeyElement, float>();
@@ -192,7 +232,7 @@ namespace DMNoteKeyViewer.Core
                     var k = cand[i];
                     float cross = CrossSize(k);
                     float lx = k.X + AlignOffset(k, cross);
-                    float ly = (k.Rotation == 0 && AutoY(k)) ? hitline : k.Y;
+                    float ly = (k.Rotation == 0 && AutoY(k)) ? hit[k] : k.Y;
                     float ox, oy;
                     Rotate(lx, ly, k.X + k.W / 2f, k.Y + k.H / 2f, k.Rotation, out ox, out oy);
                     origins[i * 2] = ox; origins[i * 2 + 1] = oy;
@@ -209,7 +249,7 @@ namespace DMNoteKeyViewer.Core
                         float dx = dirs[m * 2], dy = dirs[m * 2 + 1];
                         float own = origins[m * 2] * dx + origins[m * 2 + 1] * dy;
                         float ext = own;
-                        foreach (int o in group) ext = Math.Max(ext, origins[o * 2] * dx + origins[o * 2 + 1] * dy);
+                        foreach (int o in group) if (SameLine(cl, apart, cand, m, o)) ext = Math.Max(ext, origins[o * 2] * dx + origins[o * 2 + 1] * dy);
                         shift[k] = ext - own;
                     }
                 }
@@ -229,7 +269,7 @@ namespace DMNoteKeyViewer.Core
                     Key = k,
                     OriginX = k.X + AlignOffset(k, cross) + offX,
                     // 로컬 프레임에서 진행 방향은 −y 이므로 시작선 보정은 y에서 빼요
-                    OriginY = (useHit ? hitline : k.Y) + offY - sh,
+                    OriginY = (useHit ? hit[k] : k.Y) + offY - sh,
                     Width = cross,
                     Length = ns.TrackHeight,
                     PivotX = k.X + k.W / 2f,

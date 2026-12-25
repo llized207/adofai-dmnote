@@ -247,7 +247,6 @@ namespace DMNoteKeyViewer.Core
             new[] { "캠 삭제", "Delete cam", "删除摄像头", "カメラを削除" },
             new[] { "스프라이트 삭제", "Delete sprite", "删除精灵图", "スプライトを削除" },
             new[] { "매핑할 키를 누르세요 (Esc로 건너뛰기)", "Press a key to map (Esc to skip)", "请按要映射的按键（Esc 跳过）", "割り当てるキーを押してください（Escでスキップ）" },
-            new[] { "복제했어요. 키 매핑을 정해 주세요", "Duplicated. Set the key mapping", "已复制，请设置按键映射", "複製しました。キー割り当てを設定してください" },
             new[] { "{0}개를 삭제했어요", "Deleted {0}", "已删除 {0} 个", "{0}個を削除しました" },
             new[] { "삭제했어요", "Deleted", "已删除", "削除しました" },
             new[] { "내장 폰트", "Built-in fonts", "内置字体", "内蔵フォント" },
@@ -295,7 +294,6 @@ namespace DMNoteKeyViewer.Core
             new[] { "{0}개를 복사했어요", "Copied {0}", "已复制 {0} 个", "{0}個をコピーしました" },
             new[] { "복사한 게 없어요", "Nothing copied", "没有已复制的内容", "コピーしたものがありません" },
             new[] { "{0}개를 붙여넣었어요", "Pasted {0}", "已粘贴 {0} 个", "{0}個を貼り付けました" },
-            new[] { " (이미 쓰는 키 {0}개는 매핑을 비웠어요)", " ({0} keys already in use were unmapped)", "（已使用的 {0} 个按键已清除映射）", "（すでに使用中のキー {0} 個は割り当てを解除しました）" },
             new[] { "다시 실행할 것이 없어요", "Nothing to redo", "没有可重做的内容", "やり直すものがありません" },
             new[] { "되돌릴 것이 없어요", "Nothing to undo", "没有可撤销的内容", "元に戻すものがありません" },
             new[] { "다시 실행했어요", "Redone", "已重做", "やり直しました" },
@@ -839,6 +837,11 @@ namespace DMNoteKeyViewer.Core
             new[] { "노트마다 한 장이 통째로 올라가요", "One whole image per note", "每个音符一张完整图片", "ノートごとに1枚まるごと" },
             new[] { "노트 길이만큼 이미지가 이어져요", "Image repeats along the note", "图片沿音符重复", "ノートの長さだけ画像が続きます" },
             new[] { "노트 길이에 맞춰 늘어나요", "Image stretches to the note", "图片随音符拉伸", "ノートの長さに合わせて伸びます" },
+            new[] { "복제했어요", "Duplicated", "已复制", "複製しました" },
+            new[] { "매핑만 붙여넣기", "Paste mapping only", "仅粘贴映射", "割り当てだけ貼り付け" },
+            new[] { "키뷰어마다 따로 맞추기", "Align per key viewer", "按键盘分别对齐", "キービューアごとに揃える" },
+            new[] { "복사한 키는 {0}개, 고른 키는 {1}개예요. 개수를 맞춰서 골라 주세요", "{0} keys copied, {1} selected. Select the same number", "已复制 {0} 个按键，选中 {1} 个，请选择相同数量", "コピーしたキーは{0}個、選んだキーは{1}個です。同じ数を選んでください" },
+            new[] { "키 {0}개에 매핑을 붙여넣었어요", "Pasted the mapping to {0} keys", "已将映射粘贴到 {0} 个按键", "キー{0}個に割り当てを貼り付けました" },
         };
     }
 }

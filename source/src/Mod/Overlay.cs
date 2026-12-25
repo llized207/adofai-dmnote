@@ -848,7 +848,8 @@ namespace DMNoteKeyViewer
                     workScene = null;
                     {
                         var pr = loadedPreset;
-                        scene.KeyPressed += k => { if (SoundPlayer.Instance != null) SoundPlayer.Instance.OnKey(pr, k); };
+                        var snd = scene;
+                        scene.KeyPressed += k => { if (SoundPlayer.Instance != null) SoundPlayer.Instance.OnKey(pr, k, snd.PressSerial); };
                     }
                     KeepTextures(oldKeys, sceneTag);
                     CamManager.Keep(scene.CamDevices);

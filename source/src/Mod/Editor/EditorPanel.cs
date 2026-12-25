@@ -574,6 +574,7 @@ namespace DMNoteKeyViewer
             var a = new CardDef();
             a.Rows.Add(Tog("노트 효과 표시", "noteEffectEnabled", true, el));
             a.Rows.Add(Tog("Y축 자동 보정", "noteAutoYCorrection", true, el));
+            if (J.Bool(el, "noteAutoYCorrection", true)) a.Rows.Add(Tog("키뷰어마다 따로 맞추기", "noteAutoYNear", false, el));
             cards.Add(a);
 
             var b = new CardDef();
