@@ -1762,19 +1762,27 @@ namespace DMNoteKeyViewer.Core
 
         /// <summary>편집 창 미리보기: 노트를 안 그리는 동안에도 이 키들에서는 견본 노트가 계속 올라와요.</summary>
         public HashSet<int> PreviewNoteKeys;
-        const double DemoCycle = 2.2;
-        static readonly double[] DemoNotes = { 0, 0.06, 0.3, 0.06, 0.8, 0.75 }; // 시작, 길이 (초): 짧게 두 번, 길게 한 번
+        const double DemoCycle = 1.9;
+        static readonly double[] DemoNotes = { 0, 0.06, 0.3, 0.06, 0.6, 0.06, 0.9, 0.75 }; // 시작, 길이 (초): 짧게 세 번, 길게 한 번 (빈틈 없이 되풀이)
 
         NoteLane DemoLane(KeyVis v, double now, float speed)
         {
             var l = v.Demo ?? (v.Demo = new NoteLane());
             l.Clear();
             double span = (v.Track.Length + (v.NoteImg != null ? v.NoteImg.Tail(v.Track.Width) : 0)) / Math.Max(1, speed) + 1;
+            bool even = NoteCfg.DelayedNote && NoteCfg.ShortNoteThresholdMs > 0; // 단노트 길이 맞추기도 보이게
+            if (even) span += NoteCfg.ShortNoteThresholdMs / 1000.0 + NoteSettings.MinLengthMs(NoteCfg.ShortNoteMinLengthPx, NoteCfg.TrackHeight, speed) / 1000.0;
             for (double c = Math.Floor((now - span) / DemoCycle); c * DemoCycle <= now; c++)
                 for (int i = 0; i < DemoNotes.Length; i += 2)
                 {
                     double s = c * DemoCycle + DemoNotes[i], e = s + DemoNotes[i + 1];
                     if (s > now) continue;
+                    if (even)
+                    {
+                        if (DemoNotes[i + 1] < 0.1) e = s + Math.Min(DemoNotes[i + 1], NoteCfg.ShortNoteThresholdMs / 2000.0);
+                        l.Press(s, NoteCfg, speed); if (now >= e) l.Release(e);
+                        continue;
+                    }
                     l.Notes.Add(new NoteLane.Note { Start = s, Down = s, End = now < e ? double.NaN : e });
                 }
             return l;

@@ -22,6 +22,7 @@ namespace DMNoteKeyViewer
         string findMute; // 지운 뒤에도 입력기에 남아 있는 조합 (바뀔 때까지 무시)
         string findDrop; float findDropUntil;               // 지울 때 조합 중이던 글자 (입력기가 뒤늦게 넣어도 버려요)
 
+        bool findNote; // 검색 결과에 노트 설정이 있는지 (견본 노트)
         bool Finding { get { return findQuery.Trim().Length > 0; } }
 
         void FindClear()
@@ -159,7 +160,7 @@ namespace DMNoteKeyViewer
             var words = Finder.Words(findQuery);
             bool wide = string.Concat(words).Length > 1; // 한 글자일 때는 이름만 (너무 많이 나와요)
             var res = new List<CardDef>(); Row state = null;
-            var seen = new HashSet<string>();
+            var seen = new HashSet<string>(); findNote = false;
             var tabs = PanelTabs();
             foreach (var tab in tabs)
             {
@@ -177,7 +178,7 @@ namespace DMNoteKeyViewer
                 card.Best = 9;
                 for (int k = 3; k >= 0; k--) { card.Rows.InsertRange(0, by[k]); if (by[k].Count > 0) card.Best = k; }
                 int at = res.Count; while (at > 0 && res[at - 1].Best > card.Best) at--;
-                if (card.Rows.Count > 0) res.Insert(at, card);
+                if (card.Rows.Count > 0) { res.Insert(at, card); if (tab == "노트") findNote = true; }
             }
             var acts = new CardDef { Title = "바로 하기" };
             foreach (var o in ElementActions())

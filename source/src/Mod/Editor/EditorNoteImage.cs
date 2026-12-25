@@ -14,12 +14,18 @@ namespace DMNoteKeyViewer
     {
         readonly HashSet<int> noteDemoKeys = new HashSet<int>();
 
-        /// <summary>노트 견본을 보여줄 키 (창이 열려 있을 때만).</summary>
-        HashSet<int> NoteDemo()
+        /// <summary>
+        /// 견본 노트가 계속 올라오게 할 키: 노트 탭(이나 노트 이미지 창, 노트가 나온 검색 결과)을 보는 동안 고른 키,
+        /// 아래 막대의 노트 설정을 연 동안은 고른 키 (없으면 전부). 아니면 null.
+        /// </summary>
+        HashSet<int> NoteDemo(Scene sc)
         {
-            if (sub != SubPop.NoteImage || selKind != 0 || !panelOpen) return null;
+            bool all = pop == Pop.NoteSettings, tab = selKind == 0 && panelOpen && !layerPage && !fontPage && (Finding ? findNote : propTab == 1);
+            if (!all && !tab && !(sub == SubPop.NoteImage && selKind == 0 && panelOpen)) return null;
+            if (On3D || sc.OffKind >= 0 || sc.OffMany != null) return null; // 끌어서 옮기는 동안은 노트가 못 따라오니 잠깐 숨겨요
             noteDemoKeys.Clear();
             foreach (var se in Selected()) if (KindOf(se) == 0) noteDemoKeys.Add(IndexOf(se));
+            if (all && noteDemoKeys.Count == 0) foreach (var k in sc.Layout.Keys) noteDemoKeys.Add(k.Index);
             return noteDemoKeys;
         }
 
