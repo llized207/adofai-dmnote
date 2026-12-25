@@ -350,6 +350,7 @@ namespace DMNoteKeyViewer
                     Click = () => { CloseSub(); foreach (var n in LookKeys) el.Remove(n); Changed(); Toast("누르기 전 모양을 그대로 써요 (이미지는 그대로)"); },
                 });
             cards.Add(look);
+            if (!stat) cards.Add(JudgeCard(el));
 
             var sh = new CardDef();
             string shKey = act ? "activeShadow" : "shadow";

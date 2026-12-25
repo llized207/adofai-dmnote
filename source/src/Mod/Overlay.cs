@@ -710,11 +710,10 @@ namespace DMNoteKeyViewer
             string useTab = workTab;
             float useScale = workScale;
             var cache = bakeCache;
-            bool judge = settings.JudgeColors;
             var j = job = new Job();
             new Thread(() =>
             {
-                try { j.Scene = new Scene(preset, useTab, useScale, gfx, cache, judge) { NotesEnabled = notes, BackgroundEnabled = bg }; }
+                try { j.Scene = new Scene(preset, useTab, useScale, gfx, cache) { NotesEnabled = notes, BackgroundEnabled = bg }; }
                 catch (Exception e) { j.Error = e; }
                 j.Done = true;
             }) { IsBackground = true }.Start();
@@ -790,8 +789,9 @@ namespace DMNoteKeyViewer
             if (!string.IsNullOrEmpty(settings.HideKey) && !EditorWindow.IsOpen && !SettingsUI.CapturingKey && Application.isFocused && Hotkey.Parse(settings.HideKey).DownNow())
                 HiddenByKey = !HiddenByKey;
             // 판정 색
-            JudgeHook.Sync(settings.JudgeColors && scene != null);
-            if (settings.JudgeColors && (!ReferenceEquals(scene, judgeScene) || !ReferenceEquals(scene2, judgeScene2)))
+            bool judge = scene != null && scene.HasJudge || scene2 != null && scene2.HasJudge;
+            JudgeHook.Sync(judge);
+            if (judge && (!ReferenceEquals(scene, judgeScene) || !ReferenceEquals(scene2, judgeScene2)))
             {
                 judgeScene = scene; judgeScene2 = scene2;
                 JudgeHook.SetLabels(LimiterLabels());
@@ -1025,11 +1025,11 @@ namespace DMNoteKeyViewer
             var pl = Main.GetPlacement(settings.PresetFile, t2);
             float sc2 = Mathf.Max(0.1f, pl.Size * Screen.height / 1080f);
             var gfx = loadedGfx; var cache = bakeCache;
-            bool notes = settings.ShowNotes, bg = settings.ShowBackground, judge = settings.JudgeColors;
+            bool notes = settings.ShowNotes, bg = settings.ShowBackground;
             var j = job2 = new Job();
             new Thread(() =>
             {
-                try { j.Scene = new Scene(preset, t2, sc2, gfx, cache, judge) { NotesEnabled = notes, BackgroundEnabled = bg }; }
+                try { j.Scene = new Scene(preset, t2, sc2, gfx, cache) { NotesEnabled = notes, BackgroundEnabled = bg }; }
                 catch (Exception e) { j.Error = e; }
                 j.Done = true;
             }) { IsBackground = true }.Start();

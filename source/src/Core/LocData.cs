@@ -868,8 +868,16 @@ namespace DMNoteKeyViewer.Core
             new[] { "숫자만 적어 주세요", "Numbers only", "请只输入数字", "数字だけ入力してください" },
             new[] { "키 매핑을 먼저 정해 주세요", "Map a key first", "请先设置按键映射", "先にキーを割り当ててください" },
             new[] { "판정 색", "Judgement colors", "判定颜色", "判定の色" },
-            new[] { "플레이할 때 눌린 키 색을 판정에 따라 바꿔요. 정확 초록, 빠름·느림 노랑, 빠름!·느림! 주황, 너무 빠름·너무 느림 빨강, 과부하·놓침 보라.", "While playing, pressed keys change color by judgement. Perfect green, EPerfect/LPerfect yellow, Early!/Late! orange, Too Early/Too Late red, overload/miss purple.", "游玩时按判定改变按下的按键颜色。完美为绿，稍早·稍晚为黄，偏早·偏晚为橙，过早·过晚为红，过载·漏击为紫。", "プレイ中、押したキーの色を判定に合わせて変えます。ピッタリは緑、やや早い・やや遅いは黄、早い・遅いはオレンジ、早すぎ・遅すぎは赤、過負荷・ミスは紫。" },
             new[] { "이 얼불춤 버전에선 판정을 못 읽어요", "Judgements can't be read in this game version", "此游戏版本无法读取判定", "このゲームバージョンでは判定を読めません" },
+            new[] { "플레이할 때 눌린 색이 판정에 따라 바뀌어요", "While playing, the pressed color follows the judgement", "游玩时按下的颜色会随判定变化", "プレイ中、押したときの色が判定に合わせて変わります" },
+            new[] { "판정 색 불투명도", "Judgement color opacity", "判定颜色不透明度", "判定の色の不透明度" },
+            new[] { "색 미리보기", "Preview color", "颜色预览", "色のプレビュー" },
+            new[] { "안 함", "Off", "关闭", "なし" },
+            new[] { "정확", "Perfect", "完美", "ピッタリ" },
+            new[] { "빠름 · 느림", "EPerfect · LPerfect", "稍早 · 稍晚", "やや早い・やや遅い" },
+            new[] { "빠름! · 느림!", "Early! · Late!", "偏早 · 偏晚", "早い・遅い" },
+            new[] { "너무 빠름 · 너무 느림", "Too Early · Too Late", "过早 · 过晚", "早すぎ・遅すぎ" },
+            new[] { "과부하 · 놓침", "Overload · Miss", "过载 · 漏击", "過負荷・ミス" },
         };
     }
 }

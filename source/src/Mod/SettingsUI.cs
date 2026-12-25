@@ -376,7 +376,6 @@ namespace DMNoteKeyViewer
             EndRow();
             if (s.PlayOnly && GameState.Status != null && !GameState.Known) GUILayout.Label(Loc.T(GameState.Status), status);
             if (ToggleRow("배경색", "프리셋에 배경색이 있으면 키 뒤에 깔아요.", ref s.ShowBackground)) { Main.SaveSettings(); ov.ApplyToggles(); }
-            if (ToggleRow("판정 색", "플레이할 때 눌린 키 색을 판정에 따라 바꿔요. 정확 초록, 빠름·느림 노랑, 빠름!·느림! 주황, 너무 빠름·너무 느림 빨강, 과부하·놓침 보라." + (s.JudgeColors && JudgeHook.Status.Length > 0 ? " " + Loc.T(JudgeHook.Status) : ""), ref s.JudgeColors)) { Main.SaveSettings(); ov.RequestRebake(); }
             if (ToggleRow("빠른 그리기", "노트·글자를 모아서 한 번에 그려 렉을 줄여요. 키뷰어가 이상하게 보이면 꺼 주세요.", ref s.FastDraw)) Main.SaveSettings();
             GUILayout.Label(Loc.F("이 모드가 쓰는 시간: 프레임당 평균 {0:0.00}ms (최근 최대 {1:0.00}ms) · 그리기 {2}번", Perf.AvgMs, Perf.PeakMs, Perf.DrawCalls), status);
             GUILayout.EndVertical();

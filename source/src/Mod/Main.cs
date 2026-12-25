@@ -16,7 +16,6 @@ namespace DMNoteKeyViewer
     {
         public string PresetFile = "";   // Presets 폴더 안 파일 이름, 또는 다른 곳의 전체 경로
         public string LastDir = "";
-        public bool JudgeColors = false;  // 플레이 중 판정에 따라 눌린 키 색 바꾸기 (JudgeHook)
         public string ScreenSalt = "";   // 모니터 화면을 이 컴퓨터에서 골랐는지 알아보는 데 써요 (MonitorManager)
         public string TabId = "";
         public bool Visible = true;

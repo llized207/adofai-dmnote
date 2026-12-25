@@ -375,7 +375,7 @@ namespace DMNoteKeyViewer.Core
 
         // 모양이 같은 키·트랙은 텍스처를 한 번만 구워요
         static readonly HashSet<string> NotFaceKeys = new HashSet<string> {
-            "dx", "dy", "id", "count", "pressAnim", "pressAnimMs", "zIndex", "displayText", "activeDisplayText", "activeFontSize", "activeFontWeight", "activeFontBold", "activeFontItalic", "activeFontUnderline", "activeFontStrikethrough", "activeFontFamily", "activeTextShadow", "counter", "className", "hidden", "layerLocked", "layerName", "groupId", "rotation",
+            "judgeColor", "judgeOpacity", "dx", "dy", "id", "count", "pressAnim", "pressAnimMs", "zIndex", "displayText", "activeDisplayText", "activeFontSize", "activeFontWeight", "activeFontBold", "activeFontItalic", "activeFontUnderline", "activeFontStrikethrough", "activeFontFamily", "activeTextShadow", "counter", "className", "hidden", "layerLocked", "layerName", "groupId", "rotation",
             "soundEnabled", "soundPath", "soundVolume", "fontSize", "fontColor", "activeFontColor", "fontGradient",
             "activeFontGradient", "fontWeight", "fontBold", "fontItalic", "fontUnderline", "fontStrikethrough", "fontFamily", "textShadow" };
 
@@ -469,6 +469,10 @@ namespace DMNoteKeyViewer.Core
         public bool PressVisible = true;
         /// <summary>편집 화면에서 눌린 모습으로 보여줄 키 번호 ('눌림 상태'를 고치는 중인 키). null = 없음.</summary>
         public HashSet<int> PreviewPressed;
+        /// <summary>편집 화면에서 PreviewPressed의 키를 이 판정 색으로 보여줘요. -1 = 안 함.</summary>
+        public int PreviewJudge = -1;
+        /// <summary>판정 색을 켠 키가 있는지.</summary>
+        public bool HasJudge { get; private set; }
         bool Down(KeyVis v) { return PressVisible ? v.Pressed : PreviewPressed != null && v.ElemKind == 0 && !v.IsStat && PreviewPressed.Contains(v.Key.Index); }
         /// <summary>여러 요소를 같이 끌 때: kind * 1000000 + index.</summary>
         public HashSet<int> OffMany;
@@ -502,8 +506,7 @@ namespace DMNoteKeyViewer.Core
 
         public Scene(Preset preset, string tabId, float scale, IGfx gfx) : this(preset, tabId, scale, gfx, null) { }
 
-        /// <summary>judge: 판정마다 눌린 모양을 색만 바꿔 더 구워 둬요.</summary>
-        public Scene(Preset preset, string tabId, float scale, IGfx gfx, BakeCache sharedCache, bool judge = false)
+        public Scene(Preset preset, string tabId, float scale, IGfx gfx, BakeCache sharedCache)
         {
             this.gfx = gfx;
             cache = sharedCache ?? new BakeCache();
@@ -929,7 +932,8 @@ namespace DMNoteKeyViewer.Core
 
             RunJobs();
             SetupGroupShadows(preset, decode);
-            if (judge) foreach (var el in elems) if (el.Key != null && el.Kind == 0 && el.Key.Key.Names.Count > 0) BakeJudge(el.Key, el.Group != null, decode);
+            // 판정 색을 켠 키: 판정마다 눌린 모양을 색만 바꿔 더 구워 둬요
+            foreach (var el in elems) if (el.Key != null && el.Kind == 0 && KeyStyle.JudgeOn(el.Key.Key.Raw)) { HasJudge = true; BakeJudge(el.Key, el.Group != null, decode); }
             RunJobs();
             ComputeBounds();
         }
@@ -1128,15 +1132,16 @@ namespace DMNoteKeyViewer.Core
             var face = v.ActiveFace; var k = v.Key;
             if (face == null || face.Invisible) return;
             int part = grouped && face.Shadow != null ? 2 : 0; // 그룹이면 그림자는 따로 그려요
-            Later("judge|" + StyleKey(k.Raw, false) + "|" + k.W + "x" + k.H + "|" + part, () =>
+            float op = KeyStyle.JudgeOpacity(k.Raw) / 100f;
+            Later("judge|" + StyleKey(k.Raw, false) + "|" + k.W + "x" + k.H + "|" + part + "|" + op, () =>
             {
                 var r = new JudgeBake();
                 var img = decode(face.Image);
                 for (int i = 0; i < Judge.Count; i++)
                 {
-                    var b = KeyBaker.Bake(face.Judged(Judge.Colors[i]), k.W, k.H, Scale, img, part);
+                    var b = KeyBaker.Bake(face.Judged(Judge.Colors[i], op), k.W, k.H, Scale, img, part);
                     if (b == null) continue;
-                    if (img != null) Tinge(b, k.W, k.H, Judge.Colors[i], 0.55f);
+                    if (img != null) Tinge(b, k.W, k.H, Judge.Colors[i], op);
                     r.Baked[i] = b; r.Tex[i] = Up(b.Canvas);
                 }
                 return r;
@@ -1747,9 +1752,9 @@ namespace DMNoteKeyViewer.Core
                 var an = pr ? v.ActiveAnim : v.IdleAnim;
                 var tex = an != null ? an.At(now) : (pr ? v.ActiveTex : v.IdleTex);
                 var face = pr ? v.ActiveFace : v.IdleFace;
-                if (pr && PressVisible)
+                if (pr && v.JudgeTex != null)
                 {
-                    int jk = JudgeOf(v);
+                    int jk = PressVisible ? JudgeOf(v) : PreviewJudge >= 0 && v.JudgeTex[PreviewJudge] != null ? PreviewJudge : -1;
                     if (jk >= 0) { b = v.JudgeBaked[jk]; tex = v.JudgeTex[jk]; }
                 }
                 float cx = k.X + k.W / 2f, cy = k.Y + k.H / 2f;

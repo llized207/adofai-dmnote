@@ -54,15 +54,11 @@ namespace DMNoteKeyViewer.Core
         public float ImageBrightness = 1f;
         public float Pixel;             // 픽셀 모양: 칸 하나의 크기 (px). 0 = 안 씀 (이 모드 전용: pixelSize)
 
-        /// <summary>판정 색: 배경만 c로 바꾼 것 (옅은 키도 색이 구분되게 진하게).</summary>
-        public FaceStyle Judged(RGBA c)
+        /// <summary>판정 색: 배경만 c로 바꾼 것 (불투명도 0~1).</summary>
+        public FaceStyle Judged(RGBA c, float opacity)
         {
             var f = (FaceStyle)MemberwiseClone();
-            if (Background == null) return f; // 이미지만 있는 키: 구운 뒤에 물들여요
-            float a = 0;
-            if (Background.Grad == null) a = Background.Solid.A;
-            else foreach (var s in Background.Grad.Stops) a = Math.Max(a, s.Color.A);
-            f.Background = Paint.Of(new RGBA(c.R, c.G, c.B, Math.Max(0.95f, a))); // 뒤 그림이 비치면 노랑·주황이 헷갈려서 진하게
+            if (Background != null) f.Background = Paint.Of(c.WithAlpha(opacity)); // 이미지만 있는 키는 구운 뒤에 물들여요
             return f;
         }
     }
@@ -116,6 +112,16 @@ namespace DMNoteKeyViewer.Core
             var g = Gradient.Parse(J.Raw(o, "gradient"));
             if (g != null && g.Stops.Count >= 2) sp.Gradient = g;
             return sp;
+        }
+
+        /// <summary>판정 색을 쓰는 키인지 (이 모드 전용: judgeColor).</summary>
+        public static bool JudgeOn(object raw) { return J.Bool(raw, "judgeColor", false); }
+
+        /// <summary>판정 색 불투명도 % (judgeOpacity). 안 정했으면 색만 있는 키는 진하게, 눌렀을 때 이미지가 있는 키는 이미지가 보이게.</summary>
+        public static float JudgeOpacity(object raw)
+        {
+            bool img = !J.Bool(raw, "activeImageHidden", false) && (!string.IsNullOrEmpty(J.Str(raw, "activeImage")) || !string.IsNullOrEmpty(J.Str(raw, "inactiveImage")));
+            return Math.Max(0, Math.Min(100, J.Num(raw, "judgeOpacity", img ? 55 : 95)));
         }
 
         public static FaceStyle Resolve(KeyElement k, bool active, Preset preset)

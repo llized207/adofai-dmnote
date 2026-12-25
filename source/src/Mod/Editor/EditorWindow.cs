@@ -629,6 +629,10 @@ namespace DMNoteKeyViewer
             // '눌림 상태'를 고치는 중이면 고른 키를 눌린 모습으로
             previewDown.Clear();
             if (activeState && panelOpen && selKind == 0) foreach (var se in Selected()) if (KindOf(se) == 0) previewDown.Add(IndexOf(se));
+            // 판정 색 미리보기: [키] 탭에서 고른 동안만
+            bool jp = judgePreview >= 0 && panelOpen && selKind == 0 && propTab == 0 && KeyStyle.JudgeOn(El());
+            if (jp) foreach (var se in Selected()) if (KindOf(se) == 0) previewDown.Add(IndexOf(se));
+            sc.PreviewJudge = jp ? judgePreview : -1;
             sc.PreviewPressed = previewDown.Count > 0 ? previewDown : null;
             sc.PreviewAnimKeys = pressPlayKeys; sc.PreviewAnimAt = pressPlayAt;
             sc.PressVisible = false;  // 키를 눌러도 눌림 모션 없음 (DM Note 편집 화면과 같음)
@@ -636,7 +640,7 @@ namespace DMNoteKeyViewer
             return notes;
         }
 
-        static void GameLook(Scene sc, bool notes) { sc.NotesEnabled = notes; sc.PressVisible = true; sc.PreviewPressed = null; sc.PreviewNoteKeys = null; }
+        static void GameLook(Scene sc, bool notes) { sc.NotesEnabled = notes; sc.PressVisible = true; sc.PreviewPressed = null; sc.PreviewJudge = -1; sc.PreviewNoteKeys = null; }
 
         void ResizePreview(Vector2 m)
         {
