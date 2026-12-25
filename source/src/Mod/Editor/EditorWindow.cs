@@ -116,7 +116,7 @@ namespace DMNoteKeyViewer
         void CloseNow(bool reopenSettings)
         {
             if (cpPicking) { ScreenPicker.Cancel(); cpPicking = false; }
-            ClosePaint();
+            ClosePaint(); EndBatch();
             Leave3D();
             CancelCapture();
             CancelEdit();
@@ -184,6 +184,13 @@ namespace DMNoteKeyViewer
                 if (!paintPicking) Ui.Fill(new Rect(0, 0, Screen.width, Screen.height), new Color(0, 0, 0, 0.55f)); // 색을 뽑는 동안은 뒤 화면을 원래 색으로
                 Ui.Box(Ui.R(0, 0, WW, WH), Ui.CanvasBg, 10, Ui.Hex("#2a2a2c"), 1);
                 DrawPaint(e);
+                DrawToast();
+                if (e.isMouse || e.type == EventType.ScrollWheel) e.Use();
+                return;
+            }
+            if (batImg != null)
+            {
+                DrawBatch(e);
                 DrawToast();
                 if (e.isMouse || e.type == EventType.ScrollWheel) e.Use();
                 return;
@@ -429,7 +436,7 @@ namespace DMNoteKeyViewer
         {
             var sc = Sc;
             var m = e.mousePosition;
-            bool interactive = !Ui.Blocked && !OverChrome(m) && pop == Pop.None;
+            bool interactive = !Ui.Blocked && !OverChrome(m) && pop == Pop.None && batImg == null; // 일괄 이미지는 BatchInput이 받아요
 
             // 입력
             if (TextPickInput(e, interactive)) { }
@@ -585,15 +592,20 @@ namespace DMNoteKeyViewer
                 for (float gy = gy0; (gy - viewY) * Zz < clip.height; gy += step)
                     Ui.Fill(new Rect(0, (gy - viewY) * Zz, clip.width, 1), Ui.Grid);
 
+                if (batImg != null) BatchPicture(1);
                 bool notes = EditLook(sc);
                 renderer.ScreenOffset = clip.position; renderer.ScreenClip = clip;
                 try { renderer.Draw(sc, InputHook.Now, (sc.Layout.OffsetX - viewX) * Zz, (sc.Layout.OffsetY - viewY) * Zz, Zz, 1f); }
                 finally { GameLook(sc, notes); }
-                if (Multi) DrawGroupSelection();
-                else DrawSelection();
-                DrawGuides();
-                DrawMarquee();
-                DrawRotateHint(e);
+                if (batImg != null) BatchOver();
+                else
+                {
+                    if (Multi) DrawGroupSelection();
+                    else DrawSelection();
+                    DrawGuides();
+                    DrawMarquee();
+                    DrawRotateHint(e);
+                }
             }
             GUI.EndClip();
         }

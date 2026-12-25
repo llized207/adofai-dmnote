@@ -124,6 +124,7 @@ namespace DMNoteKeyViewer
                 var map = new CardDef();
                 map.Rows.Add(new Row { Kind = RK.KeyMap, Label = "키 매핑", Id = "multi" });
                 map.Rows.Add(SubBtn("매핑 상세", SubPop.Mapping));
+                if (SelKeyIndices().Count > 1) map.Rows.Add(new Row { Kind = RK.Button, Label = "일괄 이미지", Suffix = FilePicker.IsOpen ? "고르는 중…" : "추가", Click = () => PickBatchImage(SelKeyEls()) });
                 cards.Add(map);
             }
             var c = new CardDef();

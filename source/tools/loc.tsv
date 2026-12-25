@@ -812,3 +812,13 @@ Ctrl+클릭: 모서리 고르기	Ctrl+click: pick corners	Ctrl+点击：选择�
 검은 종이	Black paper	黑纸	黒い紙
 맨 아래에 검은 종이를 깔았어요. 이제 그어 보세요	Black paper is at the bottom. Try scratching now	已在最底层铺上黑纸，来刮一刮吧	一番下に黒い紙を敷きました。引っかいてみてください
 긋는 자리마다 다른 색이 나와요 · [ ]: 굵기 · 휠: 확대	Colors change with where you draw · [ ]: size · Wheel: zoom	颜色随位置变化 · [ ]：粗细 · 滚轮：缩放	場所ごとに違う色が出ます · [ ]: 太さ · ホイール: 拡大
+일괄 이미지	Image across keys	批量图片	一括画像
+확인	OK	确定	OK
+다른 이미지	Another image	其他图片	別の画像
+키에 맞추기	Fit to keys	适配按键	キーに合わせる
+이미지를 끌어서 키 뒤에 맞춰 주세요	Drag the image into place behind the keys	拖动图片，对准按键后方	画像をドラッグしてキーの後ろに合わせてください
+하얀 점: 크기 (Shift: 비율 자유) · 휠: 확대 · 빈 곳 끌기: 화면 이동	White dots: resize (Shift: free) · Wheel: zoom · Drag empty area: pan	白点：调整大小（Shift：自由比例） · 滚轮：缩放 · 拖动空白处：平移	白い点: サイズ (Shift: 比率自由) · ホイール: 拡大 · 空き部分をドラッグ: 移動
+움직이는 이미지는 첫 장면만 들어가요	Only the first frame of an animated image is used	动图仅使用第一帧	動く画像は最初の場面だけ使われます
+이미지를 넣지 못했어요	Couldn't add the image	无法添加图片	画像を追加できませんでした
+이미지와 겹친 키가 없어요. 이미지를 키 뒤로 옮겨 주세요	No key overlaps the image. Move it behind the keys	没有与图片重叠的按键，请将图片移到按键后方	画像と重なるキーがありません。キーの後ろへ動かしてください
+키 {0}개에 이미지를 넣었어요 (Ctrl+Z로 되돌리기)	Added the image to {0} keys (Ctrl+Z to undo)	已为 {0} 个按键添加图片（Ctrl+Z 撤销）	キー{0}個に画像を入れました（Ctrl+Zで元に戻す）
