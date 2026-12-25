@@ -42,7 +42,7 @@ Ctrl+F10 → [프리셋] → [편집 열기]로 DM Note의 편집 화면을 참�
 - 3D 보기: 요소들이 쌓인 순서를 돌려 보면서 바꿔요 (편집 창에서만)
 
 ### 지원하는 것
-- 키: 기본/눌림 모양, 그라데이션, 테두리, 둥근 모서리, 그림자, 회전, 이미지(replace/overlay, 맞춤, 변환)
+- 키: 기본/눌림 모양, 그라데이션, 테두리, 둥근 모서리, 그림자, 글자 테두리, 회전, 이미지(replace/overlay, 맞춤, 변환)
 - 노트: 속도, 트랙 높이, 위쪽 페이드, 자동 Y 보정, 너비·정렬·오프셋, 색·불투명도·그라데이션, 테두리, 빛 번짐, 이미지(한 장 / 반복 / 늘리기)
 - 스프라이트: 이미지, 회전, 기준점, 포즈, whileHeld / onPress, easing
 - KPS·AVG·MAX·Total 칸: 이름·숫자 배치(안쪽/바깥), 숫자 색, 숫자 튀는 효과. 누른 횟수는 탭마다 저장
@@ -112,7 +112,7 @@ You can also open it with Ctrl+F10 → [Preset] → [Open editor]. It runs insid
 - 3D view: rotate the stacked elements to see their order, and change it (editor only)
 
 ### What it supports
-- Keys: idle/pressed look, gradients, borders, rounded corners, shadows, rotation, images (replace/overlay, fit, transform)
+- Keys: idle/pressed look, gradients, borders, rounded corners, shadows, text outlines, rotation, images (replace/overlay, fit, transform)
 - Notes: speed, track height, top fade, automatic Y correction, width, alignment, offset, color, opacity, gradients, borders, glow, images (single / repeat / stretch)
 - Sprites: images, rotation, pivot, poses, whileHeld / onPress, easing
 - KPS, AVG, MAX and Total boxes: label and number layout (inside/outside), number color, number bounce effect. Press counts are saved per tab

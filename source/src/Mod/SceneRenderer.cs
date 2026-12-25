@@ -70,10 +70,33 @@ namespace DMNoteKeyViewer
         {
             Rect box;
             if (!FileText.Emit(rect, c.Text, outline, textStyle.fontSize, outlineBold, TextAnchor.MiddleCenter, quads, out box)) return;
-            float scale = c.TextScale > 0 && Math.Abs(c.TextScale - 1f) > 1e-3f ? c.TextScale : 1f;
+            GlGlyphs(rect, box, c.TextGrad, c.Tint, c.TextScale, opacity, rot, pv, cs, sn);
+        }
+
+        /// <summary>글자 테두리 (GL): 넓힌 글리프를 글자 밑에.</summary>
+        void GlLine(Rect rect, ref DrawCmd c, float s, float opacity, bool rot, Vector2 pv, float cs, float sn)
+        {
+            Rect box;
+            if (!FileText.Emit(rect, c.Text, outline, textStyle.fontSize, outlineBold, TextAnchor.MiddleCenter, quads, out box, 0, LineQ(ref c, s), SeeThrough(ref c))) return;
+            GlGlyphs(rect, box, c.Line.Gradient, c.Line.Color, c.TextScale, opacity, rot, pv, cs, sn);
+        }
+
+        /// <summary>테두리 두께 (1/4 px 단위). 없으면 0.</summary>
+        static int LineQ(ref DrawCmd c, float s) { return c.Line == null ? 0 : Mathf.Max(1, Mathf.RoundToInt(c.Line.Width * s * 4)); }
+
+        /// <summary>글자가 반투명이면 테두리 속을 비워요 (안 그러면 글자 색에 테두리 색이 섞여 보여요).</summary>
+        static bool SeeThrough(ref DrawCmd c)
+        {
+            if (c.TextGrad == null) return c.Tint.A < 0.995f;
+            foreach (var st in c.TextGrad.Stops) if (st.Color.A < 0.995f) return true;
+            return false;
+        }
+
+        void GlGlyphs(Rect rect, Rect box, DMNoteKeyViewer.Core.Gradient g, RGBA color, float textScale, float opacity, bool rot, Vector2 pv, float cs, float sn)
+        {
+            float scale = textScale > 0 && Math.Abs(textScale - 1f) > 1e-3f ? textScale : 1f;
             var sc = rect.center;
-            var g = c.TextGrad;
-            var tint = new Color(c.Tint.R, c.Tint.G, c.Tint.B, c.Tint.A * opacity);
+            var tint = new Color(color.R, color.G, color.B, color.A * opacity);
             var plain = new Color(1, 1, 1, tint.a);
             foreach (var q in quads)
             {
@@ -102,7 +125,7 @@ namespace DMNoteKeyViewer
             var sh = c.Shadow;
             var r2 = new Rect(rect.x + sh.OffsetX * s, rect.y + sh.OffsetY * s, rect.width, rect.height);
             Rect box;
-            if (!FileText.Emit(r2, c.Text, outline, textStyle.fontSize, outlineBold, TextAnchor.MiddleCenter, quads, out box, Mathf.RoundToInt(sh.Blur * s))) return;
+            if (!FileText.Emit(r2, c.Text, outline, textStyle.fontSize, outlineBold, TextAnchor.MiddleCenter, quads, out box, Mathf.RoundToInt(sh.Blur * s), LineQ(ref c, s))) return;
             float scale = c.TextScale > 0 && Math.Abs(c.TextScale - 1f) > 1e-3f ? c.TextScale : 1f;
             var col = new Color(sh.Color.R, sh.Color.G, sh.Color.B, sh.Color.A * opacity);
             foreach (var q in quads) GlRect(q.Tex, q.Dst, q.Uv, col, rot, pv, cs, sn, scale, rect.center);
@@ -115,7 +138,7 @@ namespace DMNoteKeyViewer
             var r2 = new Rect(rect.x + sh.OffsetX * s, rect.y + sh.OffsetY * s, rect.width, rect.height);
             var col = new Color(sh.Color.R, sh.Color.G, sh.Color.B, sh.Color.A);
             int blur = Mathf.RoundToInt(sh.Blur * s);
-            if (outline != null) { FileText.Draw(r2, c.Text, outline, textStyle.fontSize, outlineBold, col, TextAnchor.MiddleCenter, blur); return; }
+            if (outline != null) { FileText.Draw(r2, c.Text, outline, textStyle.fontSize, outlineBold, col, TextAnchor.MiddleCenter, blur, LineQ(ref c, s)); return; }
             var save = textStyle.normal.textColor;
             if (blur <= 1) { textStyle.normal.textColor = col; GUI.Label(r2, c.Text, textStyle); }
             else
@@ -130,6 +153,29 @@ namespace DMNoteKeyViewer
                 }
             }
             textStyle.normal.textColor = save;
+        }
+
+        /// <summary>글자 테두리 (IMGUI). 직접 그릴 수 없는 글꼴이면 둘레에 여러 번 겹쳐 흉내 내요.</summary>
+        void ImguiLine(Rect rect, ref DrawCmd c, float s)
+        {
+            var l = c.Line; var col = new Color(l.Color.R, l.Color.G, l.Color.B, l.Color.A);
+            if (outline != null) { FileText.Draw(rect, c.Text, outline, textStyle.fontSize, outlineBold, col, TextAnchor.MiddleCenter, 0, LineQ(ref c, s), SeeThrough(ref c)); return; }
+            var save = textStyle.normal.textColor; textStyle.normal.textColor = col;
+            foreach (var o in RingAt(l.Width * s)) GUI.Label(new Rect(rect.x + o.x, rect.y + o.y, rect.width, rect.height), c.Text, textStyle);
+            textStyle.normal.textColor = save;
+        }
+
+        static readonly List<Vector2> ringTmp = new List<Vector2>();
+        /// <summary>반지름 r 안을 빈틈없이 채울 만큼의 자리들.</summary>
+        static List<Vector2> RingAt(float r)
+        {
+            ringTmp.Clear();
+            for (float q = r; q > 0.3f; q -= 2f)
+            {
+                int n = Mathf.Clamp(Mathf.CeilToInt(q * 4), 8, 24);
+                for (int i = 0; i < n; i++) { float a = i * 2 * Mathf.PI / n; ringTmp.Add(new Vector2(Mathf.Cos(a) * q, Mathf.Sin(a) * q)); }
+            }
+            return ringTmp;
         }
 
         static Color GradAt(DMNoteKeyViewer.Core.Gradient g, Rect box, float x, float y, float opacity)
@@ -152,10 +198,15 @@ namespace DMNoteKeyViewer
         }
 
         /// <summary>글꼴·굵기를 글자 스타일에 맞춰요. 굵은 파일을 골랐으면 가짜 굵게를 안 씌워요.</summary>
-        void SetFont(string family, int weight, bool bold, bool italic)
+        void SetFont(string family, int weight, bool bold, bool italic, bool line = false)
         {
             bool realBold;
             var f = FontLib.Get(family, weight > 0 ? weight : (bold ? 700 : 400), out realBold, out outline);
+            if (line && outline == null)
+            {
+                bool rb; var o = FontLib.ForLine(family, weight > 0 ? weight : (bold ? 700 : 400), out rb);
+                if (o != null) { outline = o; realBold = rb; }
+            }
             textStyle.font = f;
             bool b = bold && !realBold;
             outlineBold = b;
@@ -379,7 +430,7 @@ namespace DMNoteKeyViewer
             }
             // 글자: 파일 글꼴이면 GL, 아니면 IMGUI
             textStyle.fontSize = Mathf.Max(1, Mathf.RoundToInt(c.FontSize * s));
-            SetFont(c.Font, c.Weight, c.Bold, c.Italic);
+            SetFont(c.Font, c.Weight, c.Bold, c.Italic, c.Line != null);
             if (outline == null) return false;
             {
                 var rect = new Rect(baseX + c.X * s, baseY + c.Y * s, c.W * s, c.H * s);
@@ -387,6 +438,7 @@ namespace DMNoteKeyViewer
                 float rad = c.Rotation * Mathf.Deg2Rad;
                 var pv = new Vector2(baseX + c.PivotX * s, baseY + c.PivotY * s);
                 if (c.Shadow != null) GlShadow(rect, ref c, s, opacity, rot, pv, Mathf.Cos(rad), Mathf.Sin(rad));
+                if (c.Line != null) GlLine(rect, ref c, s, opacity, rot, pv, Mathf.Cos(rad), Mathf.Sin(rad));
                 GlText(rect, ref c, opacity, rot, pv, Mathf.Cos(rad), Mathf.Sin(rad));
             }
             return true;
@@ -463,6 +515,11 @@ namespace DMNoteKeyViewer
                 var sh = c.Shadow;
                 x.Grad = null; x.Tint = new Color(sh.Color.R, sh.Color.G, sh.Color.B, sh.Color.A * (sh.Blur > 1 ? 0.5f : 1f));
                 GradText.DrawOs(x, f, c.Text, textStyle.fontSize, textStyle.fontStyle, new Rect(rect.x + sh.OffsetX * s, rect.y + sh.OffsetY * s, rect.width, rect.height));
+            }
+            if (c.Line != null)
+            {
+                x.Grad = null; x.Tint = new Color(c.Line.Color.R, c.Line.Color.G, c.Line.Color.B, c.Line.Color.A);
+                foreach (var o in RingAt(c.Line.Width * s)) GradText.DrawOs(x, f, c.Text, textStyle.fontSize, textStyle.fontStyle, new Rect(rect.x + o.x, rect.y + o.y, rect.width, rect.height));
             }
             x.Grad = c.TextGrad; x.Tint = new Color(c.Tint.R, c.Tint.G, c.Tint.B, c.Tint.A);
             GradText.DrawOs(x, f, c.Text, textStyle.fontSize, textStyle.fontStyle, rect);
@@ -576,8 +633,9 @@ namespace DMNoteKeyViewer
                         if (c.TextScale > 0 && Math.Abs(c.TextScale - 1f) > 1e-3f)
                             GUIUtility.ScaleAroundPivot(new Vector2(c.TextScale, c.TextScale), rect.center);
                         textStyle.fontSize = Mathf.Max(1, Mathf.RoundToInt(c.FontSize * s));
-                        SetFont(c.Font, c.Weight, c.Bold, c.Italic);
+                        SetFont(c.Font, c.Weight, c.Bold, c.Italic, c.Line != null);
                         if (c.Shadow != null) ImguiShadow(rect, ref c, s);
+                        if (c.Line != null) ImguiLine(rect, ref c, s);
                         textStyle.normal.textColor = new Color(c.Tint.R, c.Tint.G, c.Tint.B, c.Tint.A);
                         if (c.TextGrad != null && c.Rotation == 0) GradientLabel(rect, ref c);
                         else if (c.TextGrad != null && RotatedGradient(rect, ref c, s, opacity, baseX, baseY, gl)) { }

@@ -18,6 +18,24 @@ namespace DMNoteKeyViewer.Core
         public PRGBA At(float x, float y, float w, float h) { return Gradient != null ? Gradient.At(x, y, w, h) : PRGBA.From(Color); }
     }
 
+    /// <summary>글자 테두리 (이 모드 전용: textOutline). 글자 바깥으로 Width px.</summary>
+    public sealed class LineSpec
+    {
+        public float Width; public RGBA Color; public Gradient Gradient;
+
+        /// <summary>안 쓰면 null.</summary>
+        public static LineSpec Parse(object o)
+        {
+            if (!(o is Dictionary<string, object>) || !J.Bool(o, "enabled", true)) return null;
+            var l = new LineSpec { Width = Math.Max(0, Math.Min(MaxWidth, J.Num(o, "width", 2))), Color = Css.ParseOr(J.Str(o, "color"), new RGBA(0, 0, 0, 1)) };
+            var g = Gradient.Parse(J.Raw(o, "gradient"));
+            if (g != null && g.Stops.Count >= 2) { l.Gradient = g; l.Color = g.Average(); }
+            return l.Width > 0 && (l.Color.A > 0 || l.Gradient != null) ? l : null;
+        }
+
+        public const float MaxWidth = 30;
+    }
+
     public sealed class ImageTransform
     {
         public float OffsetX, OffsetY, Rotation, Scale = 1f;
@@ -71,6 +89,7 @@ namespace DMNoteKeyViewer.Core
         public bool Italic, Underline, Strikethrough;
         public string FontFamily;
         public ShadowSpec Shadow;  // 글자 그림자 (이 모드 전용: textShadow)
+        public LineSpec Line;      // 글자 테두리 (이 모드 전용: textOutline)
     }
 
     public static class KeyStyle
@@ -218,7 +237,7 @@ namespace DMNoteKeyViewer.Core
         public static string ActiveName(string key) { return "active" + char.ToUpperInvariant(key[0]) + key.Substring(1); }
 
         /// <summary>눌렀을 때 따로 정할 수 있는 글자 설정 (없으면 누르기 전 값을 따라가요).</summary>
-        public static readonly string[] TextKeys = { "displayText", "fontFamily", "fontSize", "fontWeight", "fontBold", "fontItalic", "fontUnderline", "fontStrikethrough", "textShadow" };
+        public static readonly string[] TextKeys = { "displayText", "fontFamily", "fontSize", "fontWeight", "fontBold", "fontItalic", "fontUnderline", "fontStrikethrough", "textShadow", "textOutline" };
 
         public static TextStyle ResolveText(KeyElement k) { return ResolveText(k, false); }
 
@@ -250,6 +269,7 @@ namespace DMNoteKeyViewer.Core
             if (string.IsNullOrEmpty(t.FontFamily)) t.FontFamily = null;
             bool sp;
             t.Shadow = ParseShadow(J.Raw(r, at("textShadow")), out sp);
+            t.Line = LineSpec.Parse(J.Raw(r, at("textOutline")));
             return t;
         }
     }

@@ -263,11 +263,11 @@ namespace DMNoteKeyViewer
         {
             bool c;
             lock (gate) { c = clearRequested; clearRequested = false; }
-            if (c) { FileText.Clear(); cache.Clear(); fastN.Clear(); fastB.Clear(); retryAt.Clear(); Version++; }
+            if (c) { FileText.Clear(); lineFonts.Clear(); cache.Clear(); fastN.Clear(); fastB.Clear(); retryAt.Clear(); Version++; }
         }
 
         /// <summary>프리셋을 바꾸거나 글꼴을 추가·삭제했을 때.</summary>
-        public static void Invalidate() { FileText.Clear(); cache.Clear(); fastN.Clear(); fastB.Clear(); retryAt.Clear(); Version++; }
+        public static void Invalidate() { FileText.Clear(); lineFonts.Clear(); cache.Clear(); fastN.Clear(); fastB.Clear(); retryAt.Clear(); Version++; }
 
         // ── 그림판 텍스트: 굵기마다 다른 파일까지 골라서, 직접 그릴 글꼴로 ──
         static List<FontFiles.Face> osFaces;           // 설치된 글꼴 (다른 스레드에서 한 번 읽어요)
@@ -324,6 +324,21 @@ namespace DMNoteKeyViewer
             if (textFonts.Count >= 10) textFonts.Clear(); // 큰 글꼴이 쌓이지 않게
             textFonts[key] = o;
             return o;
+        }
+
+        static readonly Dictionary<string, KeyValuePair<OutlineFont, bool>> lineFonts = new Dictionary<string, KeyValuePair<OutlineFont, bool>>();
+
+        /// <summary>글자 테두리용: 윈도우에 설치된 글꼴도 직접 그릴 글꼴로. 아직 읽는 중이거나 못 찾으면 null.</summary>
+        public static OutlineFont ForLine(string family, int weight, out bool realBold)
+        {
+            realBold = false;
+            KeyValuePair<OutlineFont, bool> r; string key = (weight >= 600 ? "b|" : "n|") + family;
+            if (lineFonts.TryGetValue(key, out r)) { realBold = r.Value; return r.Key; }
+            var f = TextFont(family, weight >= 600 ? 700 : 400);
+            if (f == null || f.Pending) return null;
+            realBold = f.Weight >= 600;
+            lineFonts[key] = new KeyValuePair<OutlineFont, bool>(f.Font, realBold);
+            return f.Font;
         }
 
         static TextFace TextFont(string family, int weight)

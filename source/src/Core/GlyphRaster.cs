@@ -159,6 +159,25 @@ namespace DMNoteKeyViewer.Core
             return g;
         }
 
+        /// <summary>글자 테두리: 모양을 r px 넓혀요. ring: 글자가 있던 곳은 비워요 (반투명한 글자 뒤로 비치지 않게).</summary>
+        public static GlyphBitmap Grow(GlyphBitmap g, float r, bool ring)
+        {
+            if (r <= 0 || g.W == 0 || g.H == 0) return g;
+            int pad = (int)Math.Ceiling(r) + 1, w = g.W + pad * 2, h = g.H + pad * 2;
+            var a = new float[w * h];
+            for (int y = 0; y < g.H; y++)
+                for (int x = 0; x < g.W; x++) a[(y + pad) * w + x + pad] = g.A[y * g.W + x] / 255f;
+            var d = DistanceField.Outside(a, w, h, 1, r + 1);
+            var o = new byte[w * h];
+            for (int i = 0; i < o.Length; i++)
+            {
+                float v = Math.Max(a[i], Math.Max(0, Math.Min(1, r + 0.5f - d[i])));
+                if (ring) v *= 1 - a[i];
+                o[i] = (byte)(v * 255 + 0.5f);
+            }
+            return new GlyphBitmap { W = w, H = h, A = o, Left = g.Left - pad, Top = g.Top + pad, Advance = g.Advance };
+        }
+
         /// <summary>가우스 흐림 (상자 흐림 3번). 가장자리는 넓혀요. sigma: px.</summary>
         public static GlyphBitmap Blur(GlyphBitmap g, float sigma)
         {

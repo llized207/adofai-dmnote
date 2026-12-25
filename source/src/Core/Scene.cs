@@ -97,6 +97,7 @@ namespace DMNoteKeyViewer.Core
         public Gradient TextGrad; // 글자 그라데이션 (글자 모양에만)
         public object Extra;      // 캠: 모양 (Scene.CamVis)
         public ShadowSpec Shadow; // 글자 그림자
+        public LineSpec Line;     // 글자 테두리
         public bool Snap;
         public float TextScale;   // 카운터 튀는 효과: 글자 크기 대신 그림을 키워요 (0 = 1배)         // 노트: 좌우 끝을 화면 픽셀에 맞춰 그려요 (이웃 레인 사이 틈 없게)
         public int Weight;        // 100~1000
@@ -375,7 +376,7 @@ namespace DMNoteKeyViewer.Core
 
         // 모양이 같은 키·트랙은 텍스처를 한 번만 구워요
         static readonly HashSet<string> NotFaceKeys = new HashSet<string> {
-            "judgeColor", "judgeOpacity", "dx", "dy", "id", "count", "pressAnim", "pressAnimMs", "zIndex", "displayText", "activeDisplayText", "activeFontSize", "activeFontWeight", "activeFontBold", "activeFontItalic", "activeFontUnderline", "activeFontStrikethrough", "activeFontFamily", "activeTextShadow", "counter", "className", "hidden", "layerLocked", "layerName", "groupId", "rotation",
+            "judgeColor", "judgeOpacity", "dx", "dy", "id", "count", "pressAnim", "pressAnimMs", "zIndex", "displayText", "activeDisplayText", "activeFontSize", "activeFontWeight", "activeFontBold", "activeFontItalic", "activeFontUnderline", "activeFontStrikethrough", "activeFontFamily", "activeTextShadow", "textOutline", "activeTextOutline", "counter", "className", "hidden", "layerLocked", "layerName", "groupId", "rotation",
             "soundEnabled", "soundPath", "soundVolume", "fontSize", "fontColor", "activeFontColor", "fontGradient",
             "activeFontGradient", "fontWeight", "fontBold", "fontItalic", "fontUnderline", "fontStrikethrough", "fontFamily", "textShadow" };
 
@@ -1879,7 +1880,7 @@ namespace DMNoteKeyViewer.Core
                 {
                     var tc = TextCmd(k, k.X, k.Y, k.W, k.H, label, ts.FontSize, lBold, ts.Italic, face.TextColor, ts.FontFamily, ts.Weight);
                     tc.TextGrad = face.TextGradient;
-                    tc.Shadow = ts.Shadow;
+                    tc.Shadow = ts.Shadow; tc.Line = ts.Line;
                     cmds.Add(tc);
                 }
             }
@@ -1911,13 +1912,13 @@ namespace DMNoteKeyViewer.Core
                 {
                     var tc2 = TextCmd(k, lx, ly, lm[0], lm[1], label, ts.FontSize, lBold, ts.Italic, face.TextColor, ts.FontFamily, ts.Weight);
                     tc2.TextGrad = face.TextGradient;
-                    tc2.Shadow = ts.Shadow;
+                    tc2.Shadow = ts.Shadow; tc2.Line = ts.Line;
                     cmds.Add(tc2);
                 }
                 {
                     var pc = TextCmd(k, cx, cy, cm[0], cm[1], countText, cs.FontSize, cs.Bold, cs.Italic, fill, cs.FontFamily ?? v.Text.FontFamily, cs.Bold ? 700 : 400);
                     pc.TextScale = pop;
-                    pc.Shadow = cs.Shadow;
+                    pc.Shadow = cs.Shadow; pc.Line = cs.Line;
                     cmds.Add(pc);
                 }
             }
@@ -1935,7 +1936,7 @@ namespace DMNoteKeyViewer.Core
                 }
                 var c = TextCmd(k, ax + tx, ay + ty, cm[0], cm[1], countText, cs.FontSize, cs.Bold, cs.Italic, fill, cs.FontFamily ?? v.Text.FontFamily, cs.Bold ? 700 : 400);
                 c.TextScale = pop;
-                c.Shadow = cs.Shadow;
+                c.Shadow = cs.Shadow; c.Line = cs.Line;
                 cmds.Add(c); // 회전은 키 가운데 기준 (기준점을 돌리고 글자도 같이 돌림과 같음)
             }
         }

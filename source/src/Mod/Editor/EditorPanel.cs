@@ -408,6 +408,7 @@ namespace DMNoteKeyViewer
             text.Rows.Add(fwt);
             text.Rows.Add(FaceColor("폰트 색상", el, "fontColor", "fontGradient", "activeFontColor", "activeFontGradient", Css.Rgba(237, 238, 242, 0.78f), Css.Rgba(20, 20, 24, 0.9f), !stat));
             text.Rows.Add(new Row { Kind = RK.FontStyle, Label = "폰트 스타일", Id = "" });
+            AddTextLine(text.Rows, el, false);
             text.Rows.Add(TextShadowToggle(el, false));
             text.Rows.Add(SubBtn("글자 그림자", SubPop.TextShadow));
             if (act && AnyActiveText(el))
@@ -668,6 +669,7 @@ namespace DMNoteKeyViewer
                 SetS = v => { cs()["fontWeight"] = double.Parse(v, CultureInfo.InvariantCulture); if (!J.BoolOpt(cs(), "fontBold").HasValue) cs()["fontBold"] = false; Changed(); },
             });
             d.Rows.Add(new Row { Kind = RK.FontStyle, Label = "폰트 스타일", Id = "counter" });
+            AddTextLine(d.Rows, el, true);
             d.Rows.Add(TextShadowToggle(el, true));
             d.Rows.Add(SubBtn("숫자 그림자", SubPop.CounterShadow));
             cards.Add(d);

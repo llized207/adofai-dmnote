@@ -22,6 +22,7 @@ namespace DMNoteKeyViewer
         sealed class Face
         {
             public OutlineFont F; public int Px; public bool Bold; public int Blur; // 흐림 (px, CSS blur 값)
+            public int Grow; public bool Ring; // 테두리 두께 (1/4 px), 속을 비울지
             public float Asc, Desc; // px (아래는 +)
             public readonly Dictionary<int, G> Glyphs = new Dictionary<int, G>();
         }
@@ -30,19 +31,20 @@ namespace DMNoteKeyViewer
         static readonly List<Texture2D> pages = new List<Texture2D>();
         static readonly List<bool> dirty = new List<bool>();
         static int curX, curY, rowH;
-        static readonly Dictionary<OutlineFont, Dictionary<int, Face>> faces = new Dictionary<OutlineFont, Dictionary<int, Face>>();
+        static readonly Dictionary<OutlineFont, Dictionary<long, Face>> faces = new Dictionary<OutlineFont, Dictionary<long, Face>>();
 
-        static Face GetFace(OutlineFont f, int px, bool bold, int blur = 0)
+        static Face GetFace(OutlineFont f, int px, bool bold, int blur = 0, int grow = 0, bool ring = false)
         {
-            Dictionary<int, Face> m;
-            if (!faces.TryGetValue(f, out m)) { m = new Dictionary<int, Face>(); faces[f] = m; }
+            Dictionary<long, Face> m;
+            if (!faces.TryGetValue(f, out m)) { m = new Dictionary<long, Face>(); faces[f] = m; }
+            grow = Mathf.Clamp(grow, 0, 1000); if (grow == 0) ring = false;
             blur = Mathf.Clamp(blur, 0, 63);
-            int key = (px * 2 + (bold ? 1 : 0)) * 64 + blur;
+            long key = (((long)px * 2 + (bold ? 1 : 0)) * 64 + blur) * 2048 + grow * 2 + (ring ? 1 : 0);
             Face fc;
             if (!m.TryGetValue(key, out fc))
             {
                 float sc = px / (float)f.UnitsPerEm;
-                fc = new Face { F = f, Px = px, Bold = bold, Blur = blur, Asc = f.Ascender * sc, Desc = -f.Descender * sc };
+                fc = new Face { F = f, Px = px, Bold = bold, Blur = blur, Grow = grow, Ring = ring, Asc = f.Ascender * sc, Desc = -f.Descender * sc };
                 m[key] = fc;
             }
             return fc;
@@ -144,11 +146,13 @@ namespace DMNoteKeyViewer
                     colorPx[i] = new Color32(cb.Rgba[i * 4], cb.Rgba[i * 4 + 1], cb.Rgba[i * 4 + 2], cb.Rgba[i * 4 + 3]);
                     bm.A[i] = cb.Rgba[i * 4 + 3];
                 }
+                if (fc.Grow > 0) { bm = GlyphRaster.Grow(bm, fc.Grow / 4f, fc.Ring); colorPx = null; }
                 if (fc.Blur > 0) { bm = GlyphRaster.Blur(bm, fc.Blur / 2f); colorPx = null; } // 그림자는 모양만
             }
             else
             {
                 bm = GlyphRaster.Render(font, gid, fc.Px, fc.Bold);
+                if (fc.Grow > 0) bm = GlyphRaster.Grow(bm, fc.Grow / 4f, fc.Ring);
                 if (fc.Blur > 0) bm = GlyphRaster.Blur(bm, fc.Blur / 2f); // CSS: blur 반지름 = 표준편차 × 2
             }
             g = new G { Adv = bm.Advance, W = bm.W, H = bm.H, Left = bm.Left, Top = bm.Top, Page = -1, Color = colorPx != null };
@@ -189,12 +193,12 @@ namespace DMNoteKeyViewer
         }
 
         /// <summary>글자를 다 준비하고 (필요하면 아틀라스를 비우고 다시) 텍스처를 올려요.</summary>
-        static Face Prepare(OutlineFont f, int px, bool bold, string text, int blur = 0)
+        static Face Prepare(OutlineFont f, int px, bool bold, string text, int blur, int grow, bool ring)
         {
             px = Mathf.Clamp(px, 1, 400);
             for (int attempt = 0; attempt < 2; attempt++)
             {
-                var fc = GetFace(f, px, bold, blur);
+                var fc = GetFace(f, px, bold, blur, grow, ring);
                 bool ok = true;
                 for (int i = 0; i < text.Length && ok;) { G g; ok = Glyph(fc, NextKey(text, ref i), out g); }
                 if (ok)
@@ -232,12 +236,12 @@ namespace DMNoteKeyViewer
         public struct Quad { public Texture2D Tex; public Rect Dst, Uv; public bool Colored; } // Colored: 컬러 이모지 (글자색을 곱하지 않아요)
 
         /// <summary>사각형 안에 정렬한 글리프 사각형들 (한 줄). 글자 상자도 알려줘요.</summary>
-        public static bool Emit(Rect r, string text, OutlineFont f, int px, bool bold, TextAnchor align, List<Quad> outQuads, out Rect box, int blur = 0)
+        public static bool Emit(Rect r, string text, OutlineFont f, int px, bool bold, TextAnchor align, List<Quad> outQuads, out Rect box, int blur = 0, int grow = 0, bool ring = false)
         {
             box = default(Rect);
             outQuads.Clear();
             if (f == null || string.IsNullOrEmpty(text)) return false;
-            var fc = Prepare(f, px, bold, text, blur);
+            var fc = Prepare(f, px, bold, text, blur, grow, ring);
             if (fc == null) return false;
             float w = 0;
             for (int i = 0; i < text.Length;) { G g; fc.Glyphs.TryGetValue(NextKey(text, ref i), out g); w += g.Adv; }
@@ -267,11 +271,11 @@ namespace DMNoteKeyViewer
         static readonly List<Quad> tmpQuads = new List<Quad>();
 
         /// <summary>사각형 안에 정렬해서 그리기 (한 줄). GUI.color에 곱해져요.</summary>
-        public static void Draw(Rect r, string text, OutlineFont f, int px, bool bold, Color color, TextAnchor align, int blur = 0)
+        public static void Draw(Rect r, string text, OutlineFont f, int px, bool bold, Color color, TextAnchor align, int blur = 0, int grow = 0, bool ring = false)
         {
             if (f == null || string.IsNullOrEmpty(text) || Event.current == null || Event.current.type != EventType.Repaint) return;
             Rect box;
-            if (!Emit(r, text, f, px, bold, align, tmpQuads, out box, blur)) return;
+            if (!Emit(r, text, f, px, bold, align, tmpQuads, out box, blur, grow, ring)) return;
             var save = GUI.color;
             var tinted = new Color(save.r * color.r, save.g * color.g, save.b * color.b, save.a * color.a);
             var plain = new Color(save.r, save.g, save.b, save.a * color.a);

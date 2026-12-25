@@ -24,6 +24,7 @@ namespace DMNoteKeyViewer.Core
         public bool Italic;
         public bool AnimEnabled;
         public ShadowSpec Shadow;  // 숫자 그림자 (이 모드 전용: counter.textShadow)
+        public LineSpec Line;      // 숫자 테두리 (이 모드 전용: counter.textOutline)
         public Easing AnimEase = Easing.Parse("cubic-bezier(0.25, 0.46, 0.45, 0.94)");
         public float AnimScale = 1.1f;
         public float AnimMs = 300;
@@ -76,6 +77,7 @@ namespace DMNoteKeyViewer.Core
             c.Italic = J.Bool(o, "fontItalic", false);
             bool sp;
             c.Shadow = KeyStyle.ParseShadow(J.Raw(o, "textShadow"), out sp);
+            c.Line = LineSpec.Parse(J.Raw(o, "textOutline"));
             var an = J.Raw(o, "animation");
             if (an != null)
             {
