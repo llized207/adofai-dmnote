@@ -111,8 +111,7 @@ namespace DMNoteKeyViewer.Core
                         : covOuter;
 
                     // 2. 배경 (테두리 안쪽)
-                    if (f.Background != null && covInner > 0)
-                        cv.Over(px, py, f.Background.At(x, y, w, h), covInner);
+                    var face = f.Background != null && covInner > 0 ? f.Background.At(x, y, w, h) : default(PRGBA);
 
                     // 3. 이미지
                     if (place != null && covInner > 0)
@@ -122,18 +121,18 @@ namespace DMNoteKeyViewer.Core
                         {
                             var c = layer != null ? layer.At(px, py) : image.At(u, v);
                             if (tinted) c = f.Tinted(c, x, y, w, h);
-                            // 이미지 가장자리 안티앨리어싱
-                            float edge = place.EdgeCoverage(x, y, scale);
-                            cv.Over(px, py, c, covInner * edge);
+                            c = c.Scale(place.EdgeCoverage(x, y, scale)); // 이미지 가장자리 안티앨리어싱
+                            float k = 1f - c.A;
+                            face = new PRGBA(c.R + face.R * k, c.G + face.G * k, c.B + face.B * k, c.A + face.A * k);
                         }
                     }
 
-                    // 4. 테두리 띠
-                    if (bw > 0)
-                    {
-                        float band = Math.Max(0, covOuter - covInner);
-                        if (band > 0) cv.Over(px, py, f.Border.At(x, y, w, h), band);
-                    }
+                    // 4. 테두리 띠. 안쪽과 테두리는 한 픽셀을 나눠 갖는 사이라, 겹쳐 칠하지 않고 더해요
+                    //    (겹쳐 칠하면 경계 픽셀이 반투명해져서 같은 색이어도 뒤가 비치는 선이 보여요)
+                    face = face.Scale(covInner);
+                    float band = bw > 0 ? covOuter - covInner : 0;
+                    if (band > 0) { var c = f.Border.At(x, y, w, h).Scale(band); face = new PRGBA(face.R + c.R, face.G + c.G, face.B + c.B, face.A + c.A); }
+                    cv.Over(px, py, face, 1f);
                 }
             }
             });

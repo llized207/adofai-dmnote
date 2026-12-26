@@ -796,6 +796,10 @@ static class T {
       var fnZ = new FaceNet.Face { Yaw = .1f, Pitch = .2f, Roll = .05f, Eye = .3f }; var fnR = FaceNet.Relative(new FaceNet.Face { Yaw = .2f, Pitch = .3f, Roll = .05f, Eye = .1f, Mouth = .14f }, fnZ);
       Eq("face relative", fnR.Yaw.ToString("0.00") + " " + fnR.Pitch.ToString("0.00") + " " + fnR.Roll.ToString("0.00") + " " + fnR.Eye.ToString("0.00") + " " + fnR.Mouth.ToString("0.00"), "-0.45 0.90 0.00 0.00 1.00");
     }
+    { // 테두리와 배경이 같은 색이면 경계가 안 보여요
+      Func<string,string,float,float,string> smF = (bg,bd,wid,scl) => { var sf = KeyBaker.Bake(new FaceStyle { Background = new Paint { Solid = Css.ParseOr(bg, RGBA.White) }, Border = new Paint { Solid = Css.ParseOr(bd, RGBA.White) }, BorderWidth = wid, Radius = 10, ImageBrightness = 1 }, 60, 60, scl, null); var sg = KeyBaker.Bake(new FaceStyle { Background = new Paint { Solid = Css.ParseOr(bg, RGBA.White) }, Radius = 10, ImageBrightness = 1 }, 60, 60, scl, null); float mx = 0; for (int j = 0; j < sf.Canvas.Px.Length; j++) mx = Math.Max(mx, Math.Abs(sf.Canvas.Px[j] - sg.Canvas.Px[j])); return (mx < 0.002f) + ""; };
+      Eq("same color border", smF("#fff","#fff",3,1) + smF("#fff","#fff",2.3f,0.77f) + smF("rgba(255,0,0,0.5)","rgba(255,0,0,0.5)",3.4f,1.3f) + smF("#fff","#f00",3,1), "TrueTrueTrueFalse");
+    }
     Console.WriteLine(fail==0 ? "모두 통과" : fail+"개 실패");
     return fail;
   }
