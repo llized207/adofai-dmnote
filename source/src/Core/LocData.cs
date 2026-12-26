@@ -928,7 +928,7 @@ namespace DMNoteKeyViewer.Core
             new[] { "아래로 10px", "Down 10px", "向下 10px", "下へ10px" },
             new[] { "복사", "Copy", "复制", "コピー" },
             new[] { "붙여넣기", "Paste", "粘贴", "貼り付け" },
-            new[] { "그룹 만들기", "Group", "创建分组", "グループ化" },
+            new[] { "그룹 만들기", "New group", "创建分组", "グループ作成" },
             new[] { "레이어 잠금", "Lock layer", "锁定图层", "レイヤーをロック" },
             new[] { "기능 검색", "Search settings", "搜索功能", "機能を検索" },
             new[] { "붓 가늘게", "Thinner brush", "画笔变细", "ブラシを細く" },
@@ -944,6 +944,9 @@ namespace DMNoteKeyViewer.Core
             new[] { "탭 노트 설정을 써요", "Using the tab's note settings", "使用标签页的音符设置", "タブのノーツ設定を使います" },
             new[] { "탭 설정과 같게", "Same as tab settings", "与标签页设置相同", "タブの設定と同じにする" },
             new[] { "탭 노트 설정 값으로 되돌렸어요", "Reset to the tab's note settings", "已恢复为标签页的音符设置", "タブのノーツ設定の値に戻しました" },
+            new[] { "새 그룹 {0}", "New group {0}", "新分组 {0}", "新しいグループ {0}" },
+            new[] { "여기로 탭을 끌어 넣어요", "Drag tabs here", "将标签页拖到这里", "ここにタブをドラッグ" },
+            new[] { "그룹을 만들었어요. 탭을 끌어서 넣어요", "Group created. Drag tabs into it", "已创建分组，将标签页拖进去即可", "グループを作成しました。タブをドラッグして入れます" },
         };
     }
 }

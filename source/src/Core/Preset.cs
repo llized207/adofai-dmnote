@@ -410,14 +410,9 @@ namespace DMNoteKeyViewer.Core
             return list;
         }
 
-        /// <summary>
-        /// 탭 목록에서 끌어 옮기기. shown: 목록에 보이는 탭들(지금 순서), from번째를 at번째 줄 앞(shown.Count = 맨 끝)으로. 그대로면 false.
-        /// </summary>
-        public bool MoveTab(List<string> shown, int from, int at)
+        /// <summary>탭 순서 적기. next: 목록에 보이는 탭들 (새 순서).</summary>
+        public void SetTabOrder(List<string> next)
         {
-            if (from < 0 || from >= shown.Count || at < 0 || at > shown.Count || at == from || at == from + 1) return false;
-            var next = new List<string>(shown); string id = next[from];
-            next.RemoveAt(from); next.Insert(at > from ? at - 1 : at, id);
             // 기본 탭이 원래 자리(맨 앞, 정해진 순서)면 적지 않아요 (DM Note 파일과 같게)
             int lead = 0, last = -1;
             while (lead < next.Count) { int b = Array.IndexOf(BuiltinTabs, next[lead]); if (b <= last) break; last = b; lead++; }
@@ -428,7 +423,6 @@ namespace DMNoteKeyViewer.Core
             var old = J.Arr(Root, "tabOrder");
             if (old != null) foreach (var o in old) { var s = o as string; if (s != null && !next.Contains(s) && !order.Contains(s)) order.Add(s); }
             Root["tabOrder"] = order;
-            return true;
         }
 
         private static string DefaultTabName(string id)

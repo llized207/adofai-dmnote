@@ -194,7 +194,7 @@ namespace DMNoteKeyViewer
             var o = new Dictionary<string, object>();
             foreach (var kv in root)
             {
-                if (Array.IndexOf(TabMaps, kv.Key) >= 0 || kv.Key.StartsWith("embedded", StringComparison.Ordinal) || kv.Key == "customTabs" || kv.Key == "tabOrder") continue;
+                if (Array.IndexOf(TabMaps, kv.Key) >= 0 || kv.Key.StartsWith("embedded", StringComparison.Ordinal) || kv.Key == "customTabs" || kv.Key == "tabOrder" || kv.Key == "tabTree") continue;
                 o[kv.Key] = kv.Value;
             }
             var part = new Dictionary<string, object>();
