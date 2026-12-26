@@ -144,7 +144,7 @@ namespace DMNoteKeyViewer
         {
             string f = GUI.GetNameOfFocusedControl();
             if (f != TextCtl && f != FontCtl) return false;
-            if (e.type == EventType.KeyDown && e.keyCode == KeyCode.Escape || e.type == EventType.MouseDown && !textRect.Contains(e.mousePosition))
+            if (Shortcuts.Is(e, Act.Close) || e.type == EventType.MouseDown && !textRect.Contains(e.mousePosition))
             {
                 GUI.FocusControl(null);
                 paint.Seal();
@@ -522,14 +522,14 @@ namespace DMNoteKeyViewer
         bool TextKey(Event e)
         {
             if (CurText == null) return false;
-            int dx = e.keyCode == KeyCode.LeftArrow ? -1 : e.keyCode == KeyCode.RightArrow ? 1 : 0, dy = e.keyCode == KeyCode.UpArrow ? -1 : e.keyCode == KeyCode.DownArrow ? 1 : 0;
-            if (dx != 0 || dy != 0)
+            int dx, dy;
+            if (Shortcuts.Nudge(e, out dx, out dy))
             {
-                int k = e.shift ? 10 : 1;
-                EditSh(q => q.Box(q.X + dx * k, q.Y + dy * k, 0, 0), "nudge");
+                int mx = dx, my = dy;
+                EditSh(q => q.Box(q.X + mx, q.Y + my, 0, 0), "nudge");
                 return true;
             }
-            if (e.keyCode != KeyCode.Delete) return false;
+            if (!Shortcuts.Is(e, Act.Delete)) return false;
             if (!paint.Replace(new List<PaintLayer>(SelLayers()), new List<PaintShape>(), new List<string>(), null)) Toast("레이어는 하나는 남아 있어야 해요");
             return true;
         }

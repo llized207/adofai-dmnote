@@ -46,6 +46,9 @@ namespace DMNoteKeyViewer.Core
                 else { tw = Math.Max(1, (int)(w * s)); th = Math.Max(1, (int)(h * s)); }
             }
 
+            /// <summary>n번째 프레임이 담기는지 (프레임이 너무 많으면 건너뛰는 게 있어요).</summary>
+            public bool Keeps(int n) { return n % step == 0; }
+
             public void Add(uint[] argb, int delayMs)
             {
                 pendingDelay += delayMs;
@@ -55,44 +58,83 @@ namespace DMNoteKeyViewer.Core
                 pendingDelay = 0;
             }
 
-            Img ToImg(uint[] argb)
+            int[] colX; // 줄인 칸마다 원본 시작 x
+
+            /// <summary>캔버스 → 보관할 그림 (작으면 칸 평균: 알파 곱해서 평균, 테두리 번짐 방지). 여러 코어로 나눠요.</summary>
+            unsafe Img ToImg(uint[] argb)
             {
                 var img = new Img { W = tw, H = th, Rgba = new byte[tw * th * 4] };
+                var rgba = img.Rgba;
                 if (tw == w && th == h)
                 {
-                    for (int i = 0; i < argb.Length; i++)
+                    Work.Rows(h, w / 4 + 1, (a, b) =>
                     {
-                        uint c = argb[i]; int o = i * 4;
-                        img.Rgba[o] = (byte)(c >> 16); img.Rgba[o + 1] = (byte)(c >> 8); img.Rgba[o + 2] = (byte)c; img.Rgba[o + 3] = (byte)(c >> 24);
-                    }
+                        fixed (uint* sp = argb) fixed (byte* dp = rgba)
+                        {
+                            uint* q = (uint*)dp;
+                            for (int i = a * w, e = b * w; i < e; i++)
+                            {
+                                uint c = sp[i];
+                                q[i] = (c & 0xff00ff00u) | ((c >> 16) & 0xffu) | ((c & 0xffu) << 16);
+                            }
+                        }
+                    });
                     return img;
                 }
-                // 칸 평균 (알파 곱해서 평균, 테두리 번짐 방지)
-                for (int y = 0; y < th; y++)
+                if (colX == null) { var cx = new int[tw + 1]; for (int x = 0; x <= tw; x++) cx[x] = (int)((long)x * w / tw); colX = cx; }
+                Work.Rows(th, (int)Math.Min(int.MaxValue, (long)w * h / th), (a, b) =>
                 {
-                    int y0 = y * h / th, y1 = Math.Max(y0 + 1, (y + 1) * h / th);
-                    for (int x = 0; x < tw; x++)
-                    {
-                        int x0 = x * w / tw, x1 = Math.Max(x0 + 1, (x + 1) * w / tw);
-                        long r = 0, g = 0, b = 0, a = 0; int n = 0;
-                        for (int yy = y0; yy < y1; yy++)
-                            for (int xx = x0; xx < x1; xx++)
+                    fixed (uint* sp = argb) fixed (byte* dp = rgba) fixed (int* cx = colX)
+                        for (int y = a; y < b; y++)
+                        {
+                            int y0 = (int)((long)y * h / th), y1 = Math.Max(y0 + 1, (int)((long)(y + 1) * h / th));
+                            byte* o = dp + y * tw * 4;
+                            for (int x = 0; x < tw; x++, o += 4)
                             {
-                                uint c = argb[yy * w + xx]; int al = (int)(c >> 24);
-                                r += ((c >> 16) & 0xff) * al; g += ((c >> 8) & 0xff) * al; b += (c & 0xff) * al; a += al; n++;
+                                int x0 = cx[x], x1 = Math.Max(x0 + 1, cx[x + 1]), n = (x1 - x0) * (y1 - y0);
+                                if (n <= 257)
+                                {
+                                    // 완전 불투명·완전 투명만 있으면 (GIF는 늘) 색을 둘씩 묶어 더해요
+                                    uint rb = 0, ag = 0, mixed = 0;
+                                    for (int yy = y0; yy < y1; yy++)
+                                        for (uint* q = sp + yy * w + x0, e = sp + yy * w + x1; q < e; q++)
+                                        {
+                                            uint c = *q; mixed |= c + 0x01000000u;
+                                            c &= (uint)((int)c >> 31);
+                                            rb += c & 0xff00ffu; ag += (c >> 8) & 0xff00ffu;
+                                        }
+                                    if ((mixed & 0xfe000000u) == 0)
+                                    {
+                                        uint al = ag >> 16, m = al / 255;
+                                        if (m > 0) { o[0] = (byte)((rb >> 16) / m); o[1] = (byte)((ag & 0xffffu) / m); o[2] = (byte)((rb & 0xffffu) / m); }
+                                        o[3] = (byte)(al / (uint)n);
+                                        continue;
+                                    }
+                                }
+                                long rr = 0, gg = 0, bb = 0, aa = 0;
+                                for (int yy = y0; yy < y1; yy++)
+                                    for (int xx = x0; xx < x1; xx++)
+                                    {
+                                        uint c = sp[yy * w + xx]; int al = (int)(c >> 24);
+                                        rr += ((c >> 16) & 0xff) * al; gg += ((c >> 8) & 0xff) * al; bb += (c & 0xff) * al; aa += al;
+                                    }
+                                if (aa > 0) { o[0] = (byte)(rr / aa); o[1] = (byte)(gg / aa); o[2] = (byte)(bb / aa); }
+                                o[3] = (byte)(aa / n);
                             }
-                        int o = (y * tw + x) * 4;
-                        if (a > 0) { img.Rgba[o] = (byte)(r / a); img.Rgba[o + 1] = (byte)(g / a); img.Rgba[o + 2] = (byte)(b / a); }
-                        img.Rgba[o + 3] = (byte)(a / n);
-                    }
-                }
+                        }
+                });
                 return img;
             }
 
-            static bool Same(byte[] a, byte[] b)
+            static unsafe bool Same(byte[] a, byte[] b)
             {
                 if (a.Length != b.Length) return false;
-                for (int i = 0; i < a.Length; i++) if (a[i] != b[i]) return false;
+                int i = 0, n = a.Length;
+                fixed (byte* p = a, q = b)
+                {
+                    for (; i + 8 <= n; i += 8) if (*(ulong*)(p + i) != *(ulong*)(q + i)) return false;
+                    for (; i < n; i++) if (p[i] != q[i]) return false;
+                }
                 return true;
             }
 
@@ -120,6 +162,8 @@ namespace DMNoteKeyViewer.Core
         // ───────────────────────── GIF ─────────────────────────
         static class Gif
         {
+            sealed class Frame { public int Pos, MinCode, X, Y, W, H, Delay, Disposal, Trans; public bool Interlace, Skip; public uint[] Pal; }
+
             public static Img Decode(byte[] d)
             {
                 int w = d[6] | d[7] << 8, h = d[8] | d[9] << 8;
@@ -128,66 +172,101 @@ namespace DMNoteKeyViewer.Core
                 int pos = 13;
                 uint[] gct = null;
                 if ((flags & 0x80) != 0) { int n = 2 << (flags & 7); gct = Palette(d, pos, n); pos += n * 3; }
-                int count = CountFrames(d, pos);
-                var b = new Builder(w, h, count);
+                var frames = Scan(d, pos, gct);
+                if (frames.Count == 0) return null;
+                var b = new Builder(w, h, frames.Count);
                 var canvas = new uint[w * h];
                 uint[] prev = null;
-                int delay = 100, disposal = 0, trans = -1;
-                while (pos < d.Length)
+                // 압축 풀기는 프레임끼리 상관없어서 코어 수만큼 동시에, 겹쳐 그리기만 차례로 해요
+                int chunk = Math.Max(1, Work.Threads * 2);
+                var idx = new byte[chunk][];
+                for (int i0 = 0; i0 < frames.Count; i0 += chunk)
                 {
-                    int blk = d[pos++];
-                    if (blk == 0x3B) break;
-                    if (blk == 0x21)
+                    int m = Math.Min(chunk, frames.Count - i0);
+                    var jobs = new List<Action>(m);
+                    for (int k = 0; k < m; k++)
                     {
-                        int label = d[pos++];
-                        if (label == 0xF9 && d[pos] >= 4)
+                        int kk = k; var f = frames[i0 + k];
+                        f.Skip = !b.Keeps(i0 + k) && f.Disposal >= 2 && f.Disposal <= 3; // 안 담기고 바로 지워지는 프레임은 풀 필요가 없어요
+                        if (!f.Skip) jobs.Add(() =>
                         {
-                            int pf = d[pos + 1];
-                            disposal = (pf >> 2) & 7;
-                            delay = (d[pos + 2] | d[pos + 3] << 8) * 10;
-                            trans = (pf & 1) != 0 ? d[pos + 4] : -1;
-                        }
-                        pos = SkipSub(d, pos);
-                        continue;
+                            int n = f.W * f.H;
+                            if (idx[kk] == null || idx[kk].Length < n) idx[kk] = new byte[n];
+                            Lzw(d, f.Pos, f.MinCode, idx[kk], n);
+                        });
                     }
-                    if (blk != 0x2C) break;
-                    int fx = d[pos] | d[pos + 1] << 8, fy = d[pos + 2] | d[pos + 3] << 8;
-                    int fw = d[pos + 4] | d[pos + 5] << 8, fh = d[pos + 6] | d[pos + 7] << 8;
-                    int lf = d[pos + 8];
-                    pos += 9;
-                    uint[] pal = gct;
-                    if ((lf & 0x80) != 0) { int n = 2 << (lf & 7); pal = Palette(d, pos, n); pos += n * 3; }
-                    bool interlace = (lf & 0x40) != 0;
-                    int minCode = d[pos++];
-                    var idx = Lzw(d, ref pos, minCode, fw * fh);
-                    if (disposal == 3) prev = (uint[])canvas.Clone();
-                    if (pal != null)
+                    Work.Run(jobs);
+                    for (int k = 0; k < m; k++)
                     {
-                        for (int i = 0; i < fh; i++)
+                        var f = frames[i0 + k];
+                        if (f.Disposal == 3 && !f.Skip) { if (prev == null) prev = new uint[w * h]; Buffer.BlockCopy(canvas, 0, prev, 0, canvas.Length * 4); }
+                        if (f.Pal != null && !f.Skip) Put(f, idx[k], canvas, w, h);
+                        b.Add(canvas, f.Delay);
+                        if (f.Disposal == 2)
                         {
-                            int y = interlace ? InterlaceRow(i, fh) : i;
-                            int cy = fy + y;
-                            if (cy < 0 || cy >= h) continue;
-                            for (int x = 0; x < fw; x++)
-                            {
-                                int cx = fx + x;
-                                if (cx >= w) break;
-                                int ci = idx[i * fw + x];
-                                if (ci == trans || ci >= pal.Length) continue;
-                                canvas[cy * w + cx] = pal[ci];
-                            }
+                            int n = Math.Min(w, f.X + f.W) - f.X;
+                            if (n > 0) for (int y = f.Y; y < Math.Min(h, f.Y + f.H); y++) Array.Clear(canvas, y * w + f.X, n);
                         }
+                        else if (f.Disposal == 3 && !f.Skip) { var t = canvas; canvas = prev; prev = t; }
                     }
-                    b.Add(canvas, delay);
-                    if (disposal == 2)
-                    {
-                        for (int y = fy; y < Math.Min(h, fy + fh); y++)
-                            for (int x = fx; x < Math.Min(w, fx + fw); x++) canvas[y * w + x] = 0;
-                    }
-                    else if (disposal == 3 && prev != null) canvas = prev;
-                    delay = 100; disposal = 0; trans = -1;
                 }
                 return b.Build();
+            }
+
+            /// <summary>프레임들의 자리만 먼저 훑어요. 파일이 중간에 끊겼으면 거기까지.</summary>
+            static List<Frame> Scan(byte[] d, int pos, uint[] gct)
+            {
+                var res = new List<Frame>();
+                int delay = 100, disposal = 0, trans = -1;
+                try
+                {
+                    while (pos < d.Length)
+                    {
+                        int blk = d[pos++];
+                        if (blk == 0x3B) break;
+                        if (blk == 0x21)
+                        {
+                            int label = d[pos++];
+                            if (label == 0xF9 && d[pos] >= 4)
+                            {
+                                int pf = d[pos + 1];
+                                disposal = (pf >> 2) & 7;
+                                delay = (d[pos + 2] | d[pos + 3] << 8) * 10;
+                                trans = (pf & 1) != 0 ? d[pos + 4] : -1;
+                            }
+                            pos = SkipSub(d, pos);
+                            continue;
+                        }
+                        if (blk != 0x2C) break;
+                        var f = new Frame { X = d[pos] | d[pos + 1] << 8, Y = d[pos + 2] | d[pos + 3] << 8, W = d[pos + 4] | d[pos + 5] << 8, H = d[pos + 6] | d[pos + 7] << 8, Delay = delay, Disposal = disposal, Trans = trans, Pal = gct };
+                        int lf = d[pos + 8];
+                        pos += 9;
+                        if ((lf & 0x80) != 0) { int n = 2 << (lf & 7); f.Pal = Palette(d, pos, n); pos += n * 3; }
+                        f.Interlace = (lf & 0x40) != 0;
+                        f.MinCode = d[pos++]; f.Pos = pos;
+                        pos = SkipSub(d, pos);
+                        res.Add(f);
+                        delay = 100; disposal = 0; trans = -1;
+                    }
+                }
+                catch (IndexOutOfRangeException) { }
+                return res;
+            }
+
+            /// <summary>색 번호 → 캔버스 (투명색·팔레트 밖 번호는 그대로 둬요).</summary>
+            static unsafe void Put(Frame f, byte[] idx, uint[] canvas, int w, int h)
+            {
+                int n = Math.Min(f.W, w - f.X), fw = f.W, fh = f.H, trans = f.Trans, np = f.Pal.Length;
+                if (n <= 0) return;
+                fixed (byte* ip = idx) fixed (uint* cp = canvas) fixed (uint* pal = f.Pal)
+                    for (int i = 0; i < fh; i++)
+                    {
+                        int cy = f.Y + (f.Interlace ? InterlaceRow(i, fh) : i);
+                        if (cy >= h) continue;
+                        byte* s = ip + i * fw; uint* o = cp + cy * w + f.X;
+                        if (np >= 256 && trans < 0) for (int x = 0; x < n; x++) o[x] = pal[s[x]];
+                        else for (int x = 0; x < n; x++) { int ci = s[x]; if (ci != trans && ci < np) o[x] = pal[ci]; }
+                    }
             }
 
             static int InterlaceRow(int i, int h)
@@ -197,26 +276,6 @@ namespace DMNoteKeyViewer.Core
                 i -= p1; if (i < p2) return 4 + i * 8;
                 i -= p2; if (i < p3) return 2 + i * 4;
                 i -= p3; return 1 + i * 2;
-            }
-
-            static int CountFrames(byte[] d, int pos)
-            {
-                int n = 0;
-                try
-                {
-                    while (pos < d.Length)
-                    {
-                        int blk = d[pos++];
-                        if (blk == 0x3B) break;
-                        if (blk == 0x21) { pos++; pos = SkipSub(d, pos); continue; }
-                        if (blk != 0x2C) break;
-                        int lf = d[pos + 8]; pos += 9;
-                        if ((lf & 0x80) != 0) pos += (2 << (lf & 7)) * 3;
-                        pos++; pos = SkipSub(d, pos); n++;
-                    }
-                }
-                catch (IndexOutOfRangeException) { }
-                return n;
             }
 
             static int SkipSub(byte[] d, int pos)
@@ -233,58 +292,64 @@ namespace DMNoteKeyViewer.Core
                 return p;
             }
 
-            static byte[] Lzw(byte[] d, ref int pos, int minCode, int npix)
+            /// <summary>LZW 풀기. 나온 줄은 늘 앞에서 이미 쓴 글자들의 복사라, 자리와 길이만 적어 두고 거기서 베껴요.</summary>
+            static unsafe void Lzw(byte[] d, int pos, int minCode, byte[] outp, int npix)
             {
-                var outp = new byte[npix];
                 int clear = 1 << minCode, eoi = clear + 1;
-                var prefix = new short[4096]; var suffix = new byte[4096]; var first = new byte[4096];
-                var stack = new byte[4097];
-                for (int i = 0; i < clear; i++) { prefix[i] = -1; suffix[i] = (byte)i; first[i] = (byte)i; }
-                int codeSize = minCode + 1, next = eoi + 1, old = -1;
-                int bits = 0, buf = 0, op = 0;
-                bool done = false;
-                while (pos < d.Length)
+                int codeSize = minCode + 1, next = eoi + 1, op = 0;
+                if (minCode <= 11 && npix > 0)
                 {
-                    int blen = d[pos++];
-                    if (blen == 0) break;
-                    int end = pos + blen;
-                    while (pos < end && !done)
-                    {
-                        buf |= d[pos++] << bits; bits += 8;
-                        while (bits >= codeSize && !done)
+                    int* at = stackalloc int[4097]; int* len = stackalloc int[4097]; // 코드 → 나온 자리·길이
+                    int old = -1, oldAt = 0, oldLen = 0, bits = 0, dl = d.Length;
+                    uint buf = 0;
+                    fixed (byte* sp = d) fixed (byte* o = outp)
+                        while (pos < dl)
                         {
-                            int code = buf & ((1 << codeSize) - 1);
-                            buf >>= codeSize; bits -= codeSize;
-                            if (code == clear) { codeSize = minCode + 1; next = eoi + 1; old = -1; continue; }
-                            if (code == eoi) { done = true; break; }
-                            int c = code, sp = 0;
-                            if (old < 0)
+                            int blen = sp[pos++];
+                            if (blen == 0) break;
+                            int end = Math.Min(dl, pos + blen);
+                            while (pos < end)
                             {
-                                if (code >= next) { done = true; break; }
-                                if (op < npix) outp[op++] = suffix[code];
-                                old = code;
-                                continue;
+                                buf |= (uint)sp[pos++] << bits; bits += 8;
+                                while (bits >= codeSize)
+                                {
+                                    int code = (int)(buf & ((1u << codeSize) - 1));
+                                    buf >>= codeSize; bits -= codeSize;
+                                    if (code == clear) { codeSize = minCode + 1; next = eoi + 1; old = -1; continue; }
+                                    if (code == eoi) goto done;
+                                    int start = op, n;
+                                    if (old < 0)
+                                    {
+                                        if (code >= next) goto done;
+                                        o[op++] = (byte)code; n = 1;
+                                    }
+                                    else
+                                    {
+                                        if (code < clear) { o[op++] = (byte)code; n = 1; }
+                                        else
+                                        {
+                                            int from;
+                                            if (code < next) { from = at[code]; n = len[code]; } else { from = oldAt; n = oldLen + 1; }
+                                            int e = Math.Min(npix, op + n);
+                                            byte* s = o + from;
+                                            for (byte* q = o + op, qe = o + e; q < qe; ) *q++ = *s++;
+                                            op = e;
+                                        }
+                                        if (next < 4096)
+                                        {
+                                            at[next] = oldAt; len[next] = oldLen + 1;
+                                            next++;
+                                            if (next == (1 << codeSize) && codeSize < 12) codeSize++;
+                                        }
+                                    }
+                                    if (op >= npix) goto done;
+                                    old = code; oldAt = start; oldLen = n;
+                                }
                             }
-                            if (code >= next) { stack[sp++] = first[old]; c = old; }
-                            while (c >= clear && sp < 4096) { stack[sp++] = suffix[c]; c = prefix[c]; }
-                            stack[sp++] = suffix[c];
-                            byte fc = suffix[c];
-                            while (sp > 0) { if (op < npix) outp[op++] = stack[--sp]; else sp--; }
-                            if (next < 4096)
-                            {
-                                prefix[next] = (short)old; suffix[next] = fc; first[next] = first[old];
-                                next++;
-                                if (next == (1 << codeSize) && codeSize < 12) codeSize++;
-                            }
-                            old = code;
                         }
-                    }
-                    pos = end;
-                    if (done) break;
+                done:;
                 }
-                // 남은 하위 블록 건너뛰기
-                while (pos < d.Length) { int n = d[pos++]; if (n == 0) break; pos += n; }
-                return outp;
+                if (op < npix) Array.Clear(outp, op, npix - op);
             }
         }
 
@@ -365,12 +430,14 @@ namespace DMNoteKeyViewer.Core
                                 for (int y = 0; y < ih; y++)
                                 {
                                     int cy = f[3] + y; if (cy >= canvasH) break;
-                                    for (int x = 0; x < iw; x++)
+                                    int n = Math.Min(iw, canvasW - f[2]), si = y * iw, ci = cy * canvasW + f[2];
+                                    if (n <= 0) break;
+                                    if (!blend) { Array.Copy(px, si, canvas, ci, n); continue; }
+                                    for (int e = si + n; si < e; si++, ci++)
                                     {
-                                        int cx = f[2] + x; if (cx >= canvasW) break;
-                                        uint s = px[y * iw + x];
-                                        int ci = cy * canvasW + cx;
-                                        canvas[ci] = blend ? Over(s, canvas[ci]) : s;
+                                        uint s = px[si];
+                                        if (s >= 0xff000000u) canvas[ci] = s;
+                                        else if (s > 0x00ffffffu) canvas[ci] = Over(s, canvas[ci]);
                                     }
                                 }
                             }
@@ -471,9 +538,10 @@ namespace DMNoteKeyViewer.Core
                 readonly byte[] d; int pos; readonly int end;
                 ulong buf; int n;
                 public Bits(byte[] d, int start, int len) { this.d = d; pos = start; end = Math.Min(d.Length, start + len); }
-                void Fill() { while (n <= 56) { ulong b = pos < end ? d[pos] : 0UL; pos++; buf |= b << n; n += 8; } }
+                void Fill() { if (n < 24 && pos + 4 <= end) { buf |= (ulong)(uint)(d[pos] | d[pos + 1] << 8 | d[pos + 2] << 16 | d[pos + 3] << 24) << n; n += 32; pos += 4; return; } while (n <= 56) { ulong b = pos < end ? d[pos] : 0UL; pos++; buf |= b << n; n += 8; } }
                 public uint Read(int k) { if (k == 0) return 0; if (n < k) Fill(); uint v = (uint)(buf & ((1UL << k) - 1)); buf >>= k; n -= k; return v; }
                 public uint Peek(int k) { if (n < k) Fill(); return (uint)(buf & ((1UL << k) - 1)); }
+                public uint Peek8() { if (n < 8) Fill(); return (uint)buf & 0xffu; }
                 public void Skip(int k) { buf >>= k; n -= k; }
                 public bool Over { get { return pos > end + 8; } }
             }
@@ -482,7 +550,7 @@ namespace DMNoteKeyViewer.Core
             {
                 const int TB = 8;
                 int single = -1;
-                short[] tSym; byte[] tLen;            // 8비트 표
+                int[] tab;                            // 8비트 표: 기호 << 4 | 길이 (0이면 긴 코드)
                 int[] lens; int[] codes; int maxLen;  // 긴 코드 (느린 길)
                 public static Huff Build(int[] len)
                 {
@@ -498,7 +566,7 @@ namespace DMNoteKeyViewer.Core
                     int code = 0;
                     for (int b = 1; b <= max; b++) { code = (code + count[b - 1]) << 1; nextCode[b] = code; }
                     h.lens = len; h.codes = new int[len.Length]; h.maxLen = max;
-                    h.tSym = new short[1 << TB]; h.tLen = new byte[1 << TB];
+                    h.tab = new int[1 << TB];
                     for (int s = 0; s < len.Length; s++)
                     {
                         int l = len[s]; if (l == 0) continue;
@@ -506,7 +574,7 @@ namespace DMNoteKeyViewer.Core
                         int rev = 0; for (int i = 0; i < l; i++) rev |= ((c >> i) & 1) << (l - 1 - i);
                         h.codes[s] = rev;
                         if (l <= TB)
-                            for (int r = rev; r < (1 << TB); r += 1 << l) { h.tSym[r] = (short)s; h.tLen[r] = (byte)l; }
+                            for (int r = rev; r < (1 << TB); r += 1 << l) h.tab[r] = s << 4 | l;
                     }
                     // 긴 코드 빠른 찾기용: 접두사(8비트)별 후보
                     h.longBy = new List<int>[1 << TB];
@@ -523,9 +591,9 @@ namespace DMNoteKeyViewer.Core
                 public int Read(Bits br)
                 {
                     if (single >= 0) return single;
-                    int idx = (int)(br.Peek(TB) & ((1 << TB) - 1));
-                    int l = tLen[idx];
-                    if (l > 0) { br.Skip(l); return tSym[idx]; }
+                    int idx = (int)br.Peek8();
+                    int t = tab[idx];
+                    if (t != 0) { br.Skip(t & 15); return t >> 4; }
                     var cand = longBy[idx];
                     if (cand != null)
                     {
@@ -609,22 +677,27 @@ namespace DMNoteKeyViewer.Core
                 int shift = 32 - cacheBits;
                 var px = new uint[xs * ys];
                 int total = xs * ys, pos = 0, metaW = metaBits > 0 ? Div(xs, metaBits) : 0;
-                int lastCached = 0;
+                int lastCached = 0, px0 = 0, py0 = 0, mmask = metaBits > 0 ? (1 << metaBits) - 1 : 0;
+                Huff tg = trees[0], tr = trees[1], tb = trees[2], ta = trees[3], td = trees[4];
+                bool look = meta != null; // 지금 자리의 코드 묶음을 다시 찾아야 하는지
                 while (pos < total)
                 {
-                    int x = pos % xs, y = pos / xs;
-                    int gb = 0;
-                    if (meta != null) gb = (int)((meta[(y >> metaBits) * metaW + (x >> metaBits)] >> 8) & 0xffff) * 5;
-                    int s = trees[gb].Read(br);
+                    if (look || (meta != null && (px0 & mmask) == 0))
+                    {
+                        int gb = (int)((meta[(py0 >> metaBits) * metaW + (px0 >> metaBits)] >> 8) & 0xffff) * 5;
+                        tg = trees[gb]; tr = trees[gb + 1]; tb = trees[gb + 2]; ta = trees[gb + 3]; td = trees[gb + 4]; look = false;
+                    }
+                    int s = tg.Read(br);
                     if (s < 256)
                     {
-                        uint r = (uint)trees[gb + 1].Read(br), b = (uint)trees[gb + 2].Read(br), a = (uint)trees[gb + 3].Read(br);
+                        uint r = (uint)tr.Read(br), b = (uint)tb.Read(br), a = (uint)ta.Read(br);
                         px[pos++] = a << 24 | r << 16 | (uint)s << 8 | b;
+                        if (++px0 == xs) { px0 = 0; py0++; }
                     }
                     else if (s < 280)
                     {
                         int length = Prefix(br, s - 256);
-                        int ds = trees[gb + 4].Read(br);
+                        int ds = td.Read(br);
                         int dcode = Prefix(br, ds);
                         int dist;
                         if (dcode > 120) dist = dcode - 120;
@@ -634,16 +707,20 @@ namespace DMNoteKeyViewer.Core
                             dist = dy * xs + dx; if (dist < 1) dist = 1;
                         }
                         if (dist > pos) throw new FormatException("거리 오류");
-                        for (int i = 0; i < length && pos < total; i++, pos++) px[pos] = px[pos - dist];
+                        length = Math.Min(length, total - pos);
+                        if (dist >= length && length > 16) Array.Copy(px, pos - dist, px, pos, length);
+                        else for (int i = pos, e = pos + length; i < e; i++) px[i] = px[i - dist];
+                        pos += length; px0 += length;
+                        if (px0 >= xs) { py0 += px0 / xs; px0 %= xs; }
+                        look = meta != null;
                     }
                     else
                     {
                         if (cache == null) throw new FormatException("캐시 없음");
                         while (lastCached < pos) { uint c = px[lastCached++]; cache[(0x1e35a7bd * c) >> shift] = c; }
                         px[pos++] = cache[s - 280];
+                        if (++px0 == xs) { px0 = 0; py0++; }
                     }
-                    if (cache != null)
-                        while (lastCached < pos) { uint c = px[lastCached++]; cache[(0x1e35a7bd * c) >> shift] = c; }
                     if (br.Over) throw new FormatException("데이터가 짧아요");
                 }
                 return px;
@@ -707,8 +784,7 @@ namespace DMNoteKeyViewer.Core
 
             static uint AddPx(uint a, uint b)
             {
-                return (((a >> 24) + (b >> 24)) & 0xff) << 24 | ((((a >> 16) & 0xff) + ((b >> 16) & 0xff)) & 0xff) << 16
-                     | ((((a >> 8) & 0xff) + ((b >> 8) & 0xff)) & 0xff) << 8 | (((a & 0xff) + (b & 0xff)) & 0xff);
+                return ((a & 0xff00ff00u) + (b & 0xff00ff00u)) & 0xff00ff00u | ((a & 0x00ff00ffu) + (b & 0x00ff00ffu)) & 0x00ff00ffu;
             }
 
             static uint Avg(uint a, uint b)
@@ -748,78 +824,83 @@ namespace DMNoteKeyViewer.Core
                 return r;
             }
 
-            static uint Predict(int mode, uint L, uint T, uint TR, uint TL)
-            {
-                switch (mode)
-                {
-                    case 0: return 0xff000000u;
-                    case 1: return L;
-                    case 2: return T;
-                    case 3: return TR;
-                    case 4: return TL;
-                    case 5: return Avg(Avg(L, TR), T);
-                    case 6: return Avg(L, TL);
-                    case 7: return Avg(L, T);
-                    case 8: return Avg(TL, T);
-                    case 9: return Avg(T, TR);
-                    case 10: return Avg(Avg(L, TL), Avg(T, TR));
-                    case 11: return Select(L, T, TL);
-                    case 12: return ClampFull(L, T, TL);
-                    case 13: return ClampHalf(Avg(L, T), TL);
-                }
-                return 0xff000000u;
-            }
-
             static int Delta(int t, int c) { return ((sbyte)t * (sbyte)c) >> 5; }
 
-            static uint[] Inverse(Transform t, uint[] px, int h)
+            static unsafe uint[] Inverse(Transform t, uint[] px, int h)
             {
                 int w = t.XSize;
                 switch (t.Type)
                 {
                     case 0:
                         {
-                            int bw = Div(w, t.Bits);
-                            for (int y = 0; y < h; y++)
-                                for (int x = 0; x < w; x++)
+                            int bw = Div(w, t.Bits), tile = 1 << t.Bits;
+                            fixed (uint* p0 = px)
+                                for (int y = 0; y < h; y++)
                                 {
-                                    int i = y * w + x;
-                                    uint pred;
-                                    if (y == 0) pred = x == 0 ? 0xff000000u : px[i - 1];
-                                    else if (x == 0) pred = px[i - w];
-                                    else
+                                    uint* p = p0 + y * w;
+                                    if (y == 0) { p[0] = AddPx(p[0], 0xff000000u); for (int x = 1; x < w; x++) p[x] = AddPx(p[x], p[x - 1]); continue; }
+                                    uint* up = p - w;
+                                    p[0] = AddPx(p[0], up[0]);
+                                    for (int x = 1; x < w; )
                                     {
-                                        int mode = (int)((t.Data[(y >> t.Bits) * bw + (x >> t.Bits)] >> 8) & 0xf);
-                                        uint TR = x == w - 1 ? px[y * w] : px[i - w + 1]; // 맨 오른쪽: 이번 줄 맨 왼쪽
-                                        pred = Predict(mode, px[i - 1], px[i - w], TR, px[i - w - 1]);
+                                        // 칸(타일) 하나씩: 방식이 같아서 고르는 걸 한 번만 해요. (맨 오른쪽 픽셀의 오른쪽 위 = 이번 줄 맨 왼쪽 = up[w])
+                                        int mode = (int)((t.Data[(y >> t.Bits) * bw + (x >> t.Bits)] >> 8) & 0xf), e = Math.Min(w, (x | (tile - 1)) + 1);
+                                        uint L = p[x - 1];
+                                        switch (mode)
+                                        {
+                                            case 1: for (; x < e; x++) p[x] = L = AddPx(p[x], L); break;
+                                            case 2: for (; x < e; x++) p[x] = AddPx(p[x], up[x]); break;
+                                            case 3: for (; x < e; x++) p[x] = AddPx(p[x], up[x + 1]); break;
+                                            case 4: for (; x < e; x++) p[x] = AddPx(p[x], up[x - 1]); break;
+                                            case 5: for (; x < e; x++) p[x] = L = AddPx(p[x], Avg(Avg(L, up[x + 1]), up[x])); break;
+                                            case 6: for (; x < e; x++) p[x] = L = AddPx(p[x], Avg(L, up[x - 1])); break;
+                                            case 7: for (; x < e; x++) p[x] = L = AddPx(p[x], Avg(L, up[x])); break;
+                                            case 8: for (; x < e; x++) p[x] = AddPx(p[x], Avg(up[x - 1], up[x])); break;
+                                            case 9: for (; x < e; x++) p[x] = AddPx(p[x], Avg(up[x], up[x + 1])); break;
+                                            case 10: for (; x < e; x++) p[x] = L = AddPx(p[x], Avg(Avg(L, up[x - 1]), Avg(up[x], up[x + 1]))); break;
+                                            case 11: for (; x < e; x++) p[x] = L = AddPx(p[x], Select(L, up[x], up[x - 1])); break;
+                                            case 12: for (; x < e; x++) p[x] = L = AddPx(p[x], ClampFull(L, up[x], up[x - 1])); break;
+                                            case 13: for (; x < e; x++) p[x] = L = AddPx(p[x], ClampHalf(Avg(L, up[x]), up[x - 1])); break;
+                                            default: for (; x < e; x++) p[x] = AddPx(p[x], 0xff000000u); break;
+                                        }
                                     }
-                                    px[i] = AddPx(px[i], pred);
                                 }
                             return px;
                         }
                     case 1:
                         {
                             int bw = Div(w, t.Bits);
-                            for (int y = 0; y < h; y++)
-                                for (int x = 0; x < w; x++)
-                                {
-                                    uint m = t.Data[(y >> t.Bits) * bw + (x >> t.Bits)];
-                                    int g2r = (int)(m & 0xff), g2b = (int)((m >> 8) & 0xff), r2b = (int)((m >> 16) & 0xff);
-                                    int i = y * w + x; uint c = px[i];
-                                    int g = (int)((c >> 8) & 0xff), r = (int)((c >> 16) & 0xff), b = (int)(c & 0xff);
-                                    r = (r + Delta(g2r, g)) & 0xff;
-                                    b = (b + Delta(g2b, g)) & 0xff;
-                                    b = (b + Delta(r2b, r)) & 0xff;
-                                    px[i] = (c & 0xff00ff00u) | (uint)r << 16 | (uint)b;
-                                }
+                            Work.Rows(h, w, (ya, yb) =>
+                            {
+                                for (int y = ya; y < yb; y++)
+                                    for (int x = 0; x < w; x++)
+                                    {
+                                        uint m = t.Data[(y >> t.Bits) * bw + (x >> t.Bits)];
+                                        int g2r = (int)(m & 0xff), g2b = (int)((m >> 8) & 0xff), r2b = (int)((m >> 16) & 0xff);
+                                        for (int i = y * w + x, e = Math.Min((y + 1) * w, i + (1 << t.Bits)); i < e; i++, x++)
+                                        {
+                                            uint c = px[i];
+                                            int g = (int)((c >> 8) & 0xff), r = (int)((c >> 16) & 0xff), b = (int)(c & 0xff);
+                                            r = (r + Delta(g2r, g)) & 0xff;
+                                            b = (b + Delta(g2b, g)) & 0xff;
+                                            b = (b + Delta(r2b, r)) & 0xff;
+                                            px[i] = (c & 0xff00ff00u) | (uint)r << 16 | (uint)b;
+                                        }
+                                        x--;
+                                    }
+                            });
                             return px;
                         }
                     case 2:
-                        for (int i = 0; i < px.Length; i++)
+                        Work.Rows(h, w, (ya, yb) =>
                         {
-                            uint c = px[i]; uint g = (c >> 8) & 0xff;
-                            px[i] = (c & 0xff00ff00u) | ((((c >> 16) & 0xff) + g) & 0xff) << 16 | (((c & 0xff) + g) & 0xff);
-                        }
+                            fixed (uint* p = px)
+                                for (int i = ya * w, e = yb * w; i < e; i++)
+                                {
+                                    uint c = p[i], g = (c >> 8) & 0xff;
+                                    p[i] = (c & 0xff00ff00u) | ((c & 0x00ff00ffu) + (g << 16 | g)) & 0x00ff00ffu;
+                                }
+                        });
                         return px;
                     case 3:
                         {

@@ -393,8 +393,8 @@ namespace DMNoteKeyViewer.Core
             var keys = new List<string>();
             foreach (var kv in raw)
             {
-                bool isNote = kv.Key.StartsWith("note");
-                if (notes ? !isNote || kv.Key.StartsWith("noteImage") : (isNote || NotFaceKeys.Contains(kv.Key))) continue; // 노트 이미지는 따로 구워요
+                bool isNote = kv.Key.StartsWith("note", StringComparison.Ordinal);
+                if (notes ? !isNote || kv.Key.StartsWith("noteImage", StringComparison.Ordinal) : (isNote || NotFaceKeys.Contains(kv.Key))) continue; // 노트 이미지는 따로 구워요
                 keys.Add(kv.Key);
             }
             keys.Sort(StringComparer.Ordinal);

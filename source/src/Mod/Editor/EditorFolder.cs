@@ -143,7 +143,7 @@ namespace DMNoteKeyViewer
         string TabName(string id)
         {
             foreach (var t in CustomTabs()) if (t.Value == id) return t.Key;
-            if (id != null && id.Length > 3 && id.EndsWith("key") && (id == "4key" || id == "5key" || id == "6key" || id == "8key")) return Loc.F("{0}버튼", id.Substring(0, id.Length - 3));
+            if (id != null && id.Length > 3 && id.EndsWith("key", StringComparison.Ordinal) && (id == "4key" || id == "5key" || id == "6key" || id == "8key")) return Loc.F("{0}버튼", id.Substring(0, id.Length - 3));
             return id;
         }
 

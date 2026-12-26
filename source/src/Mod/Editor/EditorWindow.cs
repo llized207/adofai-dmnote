@@ -164,6 +164,7 @@ namespace DMNoteKeyViewer
             if (sc == null) { CloseNow(false); return; }
             GUI.depth = -3000;
             var e = Event.current;
+            if (e.type != EventType.Repaint && e.type != EventType.MouseMove) { cardsStale = true; tabNameAt = -1; } // 뭔가 눌렀으면 기억해 둔 건 다시
 
             // 창 크기: 화면 가로 약 66%, 세로 약 60% (DM Note 창 비율 그대로)
             K = Mathf.Min(Screen.width * 0.66f / BaseW, Screen.height * 0.60f / BaseH) * Mathf.Clamp(settings.EditorScale, 0.5f, 1.5f);
@@ -290,7 +291,7 @@ namespace DMNoteKeyViewer
         void HandleKeys(Event e)
         {
             if (e.type != EventType.KeyDown) return;
-            if (pop != Pop.CloseConfirm && !capturing && Hotkey.Parse(settings.EditorKey).Matches(e)) { CommitEditIfAny(); RequestClose(false); e.Use(); return; } // 단축키 = 편집 창 닫기
+            if (pop != Pop.CloseConfirm && !capturing && Shortcuts.Is(e, Act.Editor)) { CommitEditIfAny(); RequestClose(false); e.Use(); return; } // 단축키 = 편집 창 닫기
             if (editId != null) return;
             if (GUI.GetNameOfFocusedControl() == SearchCtl)
             {
@@ -303,20 +304,22 @@ namespace DMNoteKeyViewer
                 if (e.keyCode == KeyCode.Escape || e.keyCode == KeyCode.Return || e.keyCode == KeyCode.KeypadEnter) { FindLeave(); e.Use(); }
                 return;
             }
-            if ((e.control || e.command) && e.keyCode == KeyCode.F && selKind >= 0 && !capturing && pop == Pop.None)
+            if (Shortcuts.Is(e, Act.Find) && selKind >= 0 && !capturing && pop == Pop.None)
             {
                 panelOpen = true; layerPage = fontPage = false; findFocus = true;
                 e.Use(); return;
             }
-            if (pickEl != null && (e.keyCode == KeyCode.Return || e.keyCode == KeyCode.KeypadEnter)) { SplitPicked(Vector2.zero); e.Use(); return; }
-            if ((e.control || e.command) && e.keyCode == KeyCode.S) { Save(); e.Use(); return; }
-            if ((e.control || e.command) && e.keyCode == KeyCode.Z) { Undo(e.shift); e.Use(); return; }
-            if ((e.control || e.command) && e.keyCode == KeyCode.C) { CopySelected(); e.Use(); return; }
-            if ((e.control || e.command) && e.keyCode == KeyCode.G && selKind >= 0) { if (e.shift) UngroupSelected(); else GroupSelected(); e.Use(); return; }
-            if ((e.control || e.command) && e.keyCode == KeyCode.L && selKind >= 0) { ToggleLockSelected(); e.Use(); return; }
-            if ((e.control || e.command) && e.keyCode == KeyCode.V) { PasteClipboard(); e.Use(); return; }
-            if ((e.control || e.command) && e.keyCode == KeyCode.Y) { Undo(true); e.Use(); return; }
-            if (e.keyCode == KeyCode.Escape)
+            if (pickEl != null && Shortcuts.Is(e, Act.Confirm)) { SplitPicked(Vector2.zero); e.Use(); return; }
+            if (Shortcuts.Is(e, Act.Save)) { Save(); e.Use(); return; }
+            if (Shortcuts.Is(e, Act.Undo)) { Undo(false); e.Use(); return; }
+            if (Shortcuts.Is(e, Act.Copy)) { CopySelected(); e.Use(); return; }
+            if (selKind >= 0 && Shortcuts.Is(e, Act.Group)) { GroupSelected(); e.Use(); return; }
+            if (selKind >= 0 && Shortcuts.Is(e, Act.Ungroup)) { UngroupSelected(); e.Use(); return; }
+            if (selKind >= 0 && Shortcuts.Is(e, Act.Lock)) { ToggleLockSelected(); e.Use(); return; }
+            if (Shortcuts.Is(e, Act.Paste)) { PasteClipboard(); e.Use(); return; }
+            if (!capturing && pop == Pop.None && Shortcuts.Is(e, Act.View3D)) { Toggle3D(); e.Use(); return; }
+            if (Shortcuts.Is(e, Act.Redo)) { Undo(true); e.Use(); return; }
+            if (capturing ? e.keyCode == KeyCode.Escape : Shortcuts.Is(e, Act.Close))
             {
                 if (pickEl != null) { if (pickChars.Count > 0) pickChars.Clear(); else pickEl = null; pickDrag = 0; }
                 else if (capturing) CancelCapture();
@@ -330,7 +333,7 @@ namespace DMNoteKeyViewer
                 e.Use();
                 return;
             }
-            if (selKind >= 0 && pop == Pop.None && sub == SubPop.None && !capturing && e.keyCode == KeyCode.Delete)
+            if (selKind >= 0 && pop == Pop.None && sub == SubPop.None && !capturing && Shortcuts.Is(e, Act.Delete))
             {
                 DeleteSelected();
                 e.Use();
@@ -338,12 +341,8 @@ namespace DMNoteKeyViewer
             }
             if (selKind >= 0 && pop == Pop.None && !capturing)
             {
-                float step = e.shift ? 10 : 1;
-                float dx = 0, dy = 0;
-                if (e.keyCode == KeyCode.LeftArrow) dx = -step;
-                else if (e.keyCode == KeyCode.RightArrow) dx = step;
-                else if (e.keyCode == KeyCode.UpArrow) dy = -step;
-                else if (e.keyCode == KeyCode.DownArrow) dy = step;
+                int dx, dy;
+                Shortcuts.Nudge(e, out dx, out dy);
                 if ((dx != 0 || dy != 0) && PrimaryLocked) { Toast("잠긴 레이어예요"); e.Use(); }
                 else if (dx != 0 || dy != 0)
                 {
@@ -356,9 +355,12 @@ namespace DMNoteKeyViewer
 
         void Save()
         {
-            string err;
-            if (ov.SavePreset(out err)) Toast(ov.ConvertedTo != null ? Loc.F("새 형식으로 저장했어요: {0} (원래 .json은 그대로 있어요)", ov.ConvertedTo) : "저장했어요");
+            Toast("저장하는 중…");
+            ov.SavePresetLater(err =>
+            {
+            if (err == null) Toast(ov.ConvertedTo != null ? Loc.F("새 형식으로 저장했어요: {0} (원래 .json은 그대로 있어요)", ov.ConvertedTo) : "저장했어요");
             else Toast(Loc.F("저장하지 못했어요: {0}", err));
+            });
         }
 
         // ── 캔버스 ──
@@ -632,10 +634,12 @@ namespace DMNoteKeyViewer
                 float step = settings.GridSnap >= 2 ? settings.GridSnap : 10f;
                 while (step * Zz < 5f) step *= 2f;
                 float gx0 = Mathf.Floor(viewX / step) * step, gy0 = Mathf.Floor(viewY / step) * step;
+                Ui.BeginFills(clip.position, clip, settings.FastDraw);
                 for (float gx = gx0; (gx - viewX) * Zz < clip.width; gx += step)
-                    Ui.Fill(new Rect((gx - viewX) * Zz, 0, 1, clip.height), Ui.Grid);
+                    Ui.F(new Rect((gx - viewX) * Zz, 0, 1, clip.height), Ui.Grid);
                 for (float gy = gy0; (gy - viewY) * Zz < clip.height; gy += step)
-                    Ui.Fill(new Rect(0, (gy - viewY) * Zz, clip.width, 1), Ui.Grid);
+                    Ui.F(new Rect(0, (gy - viewY) * Zz, clip.width, 1), Ui.Grid);
+                Ui.EndFills();
 
                 DrawStageEdge(Zz);
                 if (batImg != null) BatchPicture(1);
@@ -788,11 +792,13 @@ namespace DMNoteKeyViewer
             var vr = new Rect(ox + (vx0 - ax0) * ms, oy + (vy0 - ay0) * ms, (vx1 - vx0) * ms, (vy1 - vy0) * ms);
             if (staged) Ui.Box(new Rect(ox + (stage.x - ax0) * ms, oy + (stage.y - ay0) * ms, stage.width * ms, stage.height * ms), Color.black, 1, Ui.Hex("#55555b"), 1);
             Ui.Box(vr, Ui.MiniView, 2, Ui.MiniViewBorder, 1);
-            foreach (var el in elems)
+            Ui.BeginFills(Vector2.zero, new Rect(0, 0, Screen.width, Screen.height), settings.FastDraw);
+            if (e.type == EventType.Repaint) foreach (var el in elems)
             {
                 float x = el.X + sc.Layout.OffsetX, y = el.Y + sc.Layout.OffsetY;
-                Ui.Fill(new Rect(ox + (x - ax0) * ms, oy + (y - ay0) * ms, Mathf.Max(1, el.W * ms), Mathf.Max(1, el.H * ms)), new Color(0.78f, 0.74f, 0.9f, 0.55f));
+                Ui.F(new Rect(ox + (x - ax0) * ms, oy + (y - ay0) * ms, Mathf.Max(1, el.W * ms), Mathf.Max(1, el.H * ms)), new Color(0.78f, 0.74f, 0.9f, 0.55f));
             }
+            Ui.EndFills();
             // 미니맵을 누르거나 끌면 그곳으로 이동
             bool inBody = body.Contains(e.mousePosition);
             if ((e.type == EventType.MouseDown && e.button == 0 && inBody && !Ui.Blocked) || (e.type == EventType.MouseDrag && drag == DragMode.Mini))
@@ -809,6 +815,8 @@ namespace DMNoteKeyViewer
         static readonly string[] BuiltinTabs = { "4key", "5key", "6key", "8key" };
         static readonly string[] Tools = { "move", "eraser", "layers", "palette", "brush" };
 
+        string tabNameHeld, tabNameId; double tabNameAt = -1;
+
         void DrawBottomBar(Event e)
         {
             // 창 끝까지 꽉 채워요 (아래 모서리는 창처럼 둥글게)
@@ -818,7 +826,8 @@ namespace DMNoteKeyViewer
             string cur = Sc.Layout.TabId;
 
             // 탭 고르기: 격자 버튼 + 지금 탭 이름 (4/5/6/8버튼은 없앴어요)
-            string curName = TabName(cur);
+            if (tabNameAt < 0 || tabNameId != cur || InputHook.Now < tabNameAt || InputHook.Now - tabNameAt > 0.2) { tabNameHeld = TabName(cur); tabNameId = cur; tabNameAt = InputHook.Now; }
+            string curName = tabNameHeld;
             float nameW = Mathf.Min(170, Ui.TextWidth(curName, 12, true) + 16);
             var gr = Ui.R(14, 441 + DY, 39 + nameW, 38);
             Ui.Box(gr, Ui.Group, 8);
@@ -925,7 +934,7 @@ namespace DMNoteKeyViewer
 
         void ClosePop()
         {
-            if (editId != null && editId.StartsWith("tabname:")) CommitEditIfAny();
+            if (editId != null && editId.StartsWith("tabname:", StringComparison.Ordinal)) CommitEditIfAny();
             if (pop == Pop.Color) { EndColorEdit(); if (cpPicking) { ScreenPicker.Cancel(); cpPicking = false; } }
             pop = Pop.None;
             popPick = null;

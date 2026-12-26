@@ -35,9 +35,18 @@ namespace DMNoteKeyViewer.Core
             map = m;
         }
 
+        /// <summary>글 속의 단축키 이름을 사용자가 바꾼 것으로 (안 바꿨으면 null).</summary>
+        public static System.Func<string, string> Keys;
+
         public static string T(string ko)
         {
-            if (lang == 0 || string.IsNullOrEmpty(ko)) return ko;
+            if (string.IsNullOrEmpty(ko)) return ko;
+            string s = lang == 0 ? ko : Find(ko);
+            return Keys == null ? s : Keys(s);
+        }
+
+        static string Find(string ko)
+        {
             if (map == null) Load();
             string[] r;
             return map.TryGetValue(ko, out r) ? r[lang] : ko;

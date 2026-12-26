@@ -200,7 +200,7 @@ namespace DMNoteKeyViewer
                     StartParse(loadedPath);
                 }
             }
-            if (stage != Stage.Idle || loadedPath == null || InputHook.Now < nextWatch || HasUnsavedEdits || watchBusy) return;
+            if (saving != null || stage != Stage.Idle || loadedPath == null || InputHook.Now < nextWatch || HasUnsavedEdits || watchBusy) return;
             nextWatch = InputHook.Now + (GameState.IsPlaying() ? 3.0 : 1.0);
             string path = loadedPath; DateTime known = loadedMtime;
             watchBusy = true;
@@ -444,7 +444,29 @@ namespace DMNoteKeyViewer
         public bool SavePreset(out string error)
         {
             error = null;
+            FinishSave(true);
             if (loadedPreset == null || loadedPath == null) { error = "불러온 프리셋이 없어요"; return false; }
+            string got = null;
+            StartSave(e => got = e, false);
+            error = got;
+            return got == null;
+        }
+
+        // ── 저장: 담는 것만 지금, 디스크에 쓰는 건 다른 스레드에서 (큰 프리셋도 화면이 안 멈추게) ──
+        sealed class SaveJob { public string From, Target, Tmp; public bool Convert; public PresetFile.Packed Pack; public Thread Th; public volatile string Err; public volatile bool Ready; public Action<string> Done; }
+        SaveJob saving;
+
+        /// <summary>뒤에서 저장해요. 끝나면 done(잘못된 점, 잘 됐으면 null).</summary>
+        public void SavePresetLater(Action<string> done)
+        {
+            FinishSave(true);
+            if (loadedPreset == null || loadedPath == null) { done("불러온 프리셋이 없어요"); return; }
+            StartSave(done, true);
+        }
+
+        void StartSave(Action<string> done, bool later)
+        {
+            var job = new SaveJob { Done = done };
             try
             {
                 // DM Note .json이면 옆에 이 모드 형식(.adkv)으로 새로 저장하고 그걸 써요 (.json은 그대로 둬요)
@@ -455,17 +477,47 @@ namespace DMNoteKeyViewer
                 Preset.MarkCurrent(loadedPreset.Root, CurrentTab);
                 CursorTree.Export(loadedPreset.Root); // 커서 트래커는 DM Note 트리에도 써요
                 EmbedLooseVideos();
-                PresetFile.Pack(loadedPreset.Root).WriteTo(tmp);
-                SwapIn(tmp, target, backupMade != target);
-                backupMade = target;
-                if (convert) SwitchTo(target);
-                loadedMtime = File.GetLastWriteTimeUtc(loadedPath); // 내 저장으로 다시 읽지 않게
+                job.Pack = PresetFile.Pack(loadedPreset.Root); // 이다음에 고친 건 다음 저장 몫
+                job.From = loadedPath; job.Target = target; job.Tmp = tmp; job.Convert = convert;
                 HasUnsavedEdits = false;
-                if (placeBase.Count > 0) { placeBase.Clear(); Main.SaveSettings(); } // 맞춰 둔 화면 자리도 같이 저장
-                Main.Log("Saved preset: " + loadedPath);
-                return true;
             }
-            catch (Exception e) { error = e.Message; return false; }
+            catch (Exception e) { done(e.Message); return; }
+            saving = job;
+            if (!later) { WriteJob(job); FinishSave(true); return; }
+            job.Th = new Thread(() => WriteJob(job)) { IsBackground = false, Name = "DMNoteKeyViewer.Save" };
+            job.Th.Start();
+        }
+
+        static void WriteJob(SaveJob job)
+        {
+            try { job.Pack.WriteTo(job.Tmp); } catch (Exception e) { job.Err = e.Message; }
+            job.Pack = null; job.Ready = true;
+        }
+
+        /// <summary>다 썼으면 제자리로 옮기고 알려요. wait: 다 쓸 때까지 기다려요 (다른 파일을 열거나 게임을 끄기 전).</summary>
+        void FinishSave(bool wait)
+        {
+            var job = saving;
+            if (job == null || !job.Ready && !wait) return;
+            if (job.Th != null) job.Th.Join();
+            saving = null;
+            string err = job.Err;
+            if (err == null)
+                try
+                {
+                    SwapIn(job.Tmp, job.Target, backupMade != job.Target);
+                    backupMade = job.Target;
+                    if (loadedPath == job.From)
+                    {
+                        if (job.Convert) SwitchTo(job.Target);
+                        loadedMtime = File.GetLastWriteTimeUtc(loadedPath); // 내 저장으로 다시 읽지 않게
+                    }
+                    if (placeBase.Count > 0) { placeBase.Clear(); Main.SaveSettings(); } // 맞춰 둔 화면 자리도 같이 저장
+                    Main.Log("Saved preset: " + job.Target);
+                }
+                catch (Exception e) { err = e.Message; }
+            if (err != null) HasUnsavedEdits = true;
+            job.Done(err);
         }
 
         /// <summary>아직 없는 이름 (있으면 " (2)", " (3)"… 을 붙여요. 예전에 바꿔 둔 파일을 덮지 않게).</summary>
@@ -606,6 +658,7 @@ namespace DMNoteKeyViewer
 
         void StartParse(string path)
         {
+            FinishSave(true); // 저장하던 게 있으면 그것부터
             AbandonWork();
             ++generation;
             stage = Stage.Parsing;
@@ -763,7 +816,7 @@ namespace DMNoteKeyViewer
             CamManager.TickVideos();
             CamManager.TickMonitors();
             // F9 = 편집 창 열기 (닫기는 편집 창이 받아요)
-            if (!EditorWindow.IsOpen && !SettingsUI.CapturingKey && Time.frameCount - EditorWindow.ClosedFrame > 5 && Application.isFocused && Hotkey.Parse(settings.EditorKey).DownNow())
+            if (!EditorWindow.IsOpen && !SettingsUI.CapturingKey && Time.frameCount - EditorWindow.ClosedFrame > 5 && Application.isFocused && Shortcuts.Down(Act.Editor))
             {
                 RequestEditor();
             }
@@ -779,6 +832,7 @@ namespace DMNoteKeyViewer
                 SelectPreset(string.Equals(dir, inDir, StringComparison.OrdinalIgnoreCase) ? Path.GetFileName(picked) : picked);
             }
             PumpLoading();
+            FinishSave(false);
             WatchFile();
             if (InputHook.Now >= nextCounterSave)
             {
@@ -809,7 +863,7 @@ namespace DMNoteKeyViewer
             }
             wasEditorOpen = EditorWindow.IsOpen;
             // 숨기기 단축키
-            if (!string.IsNullOrEmpty(settings.HideKey) && !EditorWindow.IsOpen && !SettingsUI.CapturingKey && Application.isFocused && Hotkey.Parse(settings.HideKey).DownNow())
+            if (!EditorWindow.IsOpen && !SettingsUI.CapturingKey && Application.isFocused && Shortcuts.Down(Act.Hide))
                 HiddenByKey = !HiddenByKey;
             // 판정 색
             bool judge = scene != null && scene.HasJudge || scene2 != null && scene2.HasJudge;
@@ -1222,14 +1276,15 @@ namespace DMNoteKeyViewer
         void OnApplicationFocus(bool focus)
         {
             // 훅은 포커스와 상관없이 받지만, 폴링 모드에서 떼는 입력을 놓칠 수 있어 정리
-            if (!focus && scene != null && input != null && input.Status.StartsWith("폴링")) scene.ReleaseAll(InputHook.Now);
+            if (!focus && scene != null && input != null && input.Status.StartsWith("폴링", StringComparison.Ordinal)) scene.ReleaseAll(InputHook.Now);
         }
 
-        void OnApplicationQuit() { SaveCounts(false); EditorWindow.SaveView(); }
-        public void FlushCounts() { SaveCounts(true); EditorWindow.SaveView(); }
+        void OnApplicationQuit() { FinishSave(true); SaveCounts(false); EditorWindow.SaveView(); }
+        public void FlushCounts() { FinishSave(true); SaveCounts(true); EditorWindow.SaveView(); }
 
         void OnDestroy()
         {
+            FinishSave(true);
             CamManager.StopAll();
             VideoShrink.Cancel();
             MacPicker.Running = false;

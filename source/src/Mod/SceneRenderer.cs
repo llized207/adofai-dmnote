@@ -622,6 +622,7 @@ namespace DMNoteKeyViewer
                 for (int ci = 0; ci < cmds.Count; ci++)
                 {
                     var c = cmds[ci]; // (큰 구조체라 아래로는 ref로 넘겨요)
+                    if ((gl || canvas) && !GlBatch.Sorting) GlBatch.Sort(); // 같은 텍스처끼리 모아서
                     if (gl && GlDraw(ref c, baseX, baseY, s, opacity)) continue;
                     // GL로 모아 그리는 동안에는 GUI.matrix를 건드리면 안 돼요: 캔버스 위치가 한 번 더 더해져서 그림이 통째로 밀리고 잘려요
                     if (canvas) { if (CanvasDraw(ref c, baseX, baseY, s, opacity)) continue; GlBatch.Break(); }

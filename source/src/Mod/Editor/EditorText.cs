@@ -253,7 +253,7 @@ namespace DMNoteKeyViewer
         void DropImage(string rf)
         {
             var p = ov.CurrentPreset;
-            if (rf == null || !rf.StartsWith(Preset.ImagePrefix)) return;
+            if (rf == null || !rf.StartsWith(Preset.ImagePrefix, StringComparison.Ordinal)) return;
             var tabs = J.Obj(p.Root, "spritePositions");
             if (Uses(tabs, rf)) return;
             string id = rf.Substring(Preset.ImagePrefix.Length);

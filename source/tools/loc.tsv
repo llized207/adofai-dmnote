@@ -256,6 +256,7 @@ _내보내기	_export	_导出	_書き出し
 폰트를 삭제했어요. 쓰던 요소는 기본 폰트로 보여요	Font deleted. Elements using it show the default font	已删除字体，使用它的元素将显示默认字体	フォントを削除しました。使っていた要素は標準フォントで表示されます
 클릭하여 설정	Click to set	点击设置	クリックして設定
 저장했어요	Saved	已保存	保存しました
+저장하는 중…	Saving…	正在保存…	保存中…
 저장하지 못했어요: {0}	Couldn't save: {0}	保存失败：{0}	保存できませんでした: {0}
 게임 화면 키뷰어: 보이기	Game key viewer: shown	游戏画面按键显示器：显示	ゲーム画面のキービューアー: 表示
 게임 화면 키뷰어: 숨기기	Game key viewer: hidden	游戏画面按键显示器：隐藏	ゲーム画面のキービューアー: 非表示
@@ -897,3 +898,34 @@ Ctrl+클릭: 모서리 고르기	Ctrl+click: pick corners	Ctrl+点击：选择�
 설치된 폰트 보기	Browse installed fonts	查看已安装字体	インストール済みのフォントを見る
 게임 화면 {0} × {1}	Game screen {0} × {1}	游戏画面 {0} × {1}	ゲーム画面 {0} × {1}
 게임 화면 표시	Show game screen	显示游戏画面	ゲーム画面を表示
+단축키	Shortcuts	快捷键	ショートカット
+모든 단축키	All shortcuts	所有快捷键	すべてのショートカット
+모두 처음 값으로	Reset all	全部恢复默认	すべて初期値に戻す
+처음 값	Default	默认	初期値
+단추를 누르고 원하는 키를 누르면 바뀌어요. Ctrl·Shift·Alt를 같이 눌러도 돼요.	Click a button, then press the key you want. Ctrl, Shift and Alt can be combined.	点击按钮后按下想要的键即可更改。可以同时按 Ctrl、Shift、Alt。	ボタンを押してから好きなキーを押すと変わります。Ctrl・Shift・Altも組み合わせられます。
+편집 창 열기에 쓰는 키라 넣지 않았어요	That key opens the editor, so it was not assigned	该键用于打开编辑窗口，因此未设置	編集ウィンドウを開くキーなので設定しませんでした
+같은 키를 쓰던 단축키에서는 뺐어요: {0}	Removed from shortcuts using the same key: {0}	已从使用相同按键的快捷键中移除：{0}	同じキーを使っていたショートカットから外しました: {0}
+어디서나	Anywhere	任何地方	どこでも
+편집 창과 그림판	Editor and paint window	编辑窗口和画板	編集ウィンドウとペイント
+편집 창	Editor	编辑窗口	編集ウィンドウ
+그림판	Paint window	画板	ペイント
+편집 창 열기·닫기	Open / close the editor	打开·关闭编辑窗口	編集ウィンドウを開く・閉じる
+키뷰어 숨기기·보이기	Hide / show the key viewer	隐藏·显示按键显示器	キービューアーを隠す・表示
+취소·닫기	Cancel / close	取消·关闭	キャンセル・閉じる
+왼쪽으로 1px	Left 1px	向左 1px	左へ1px
+오른쪽으로 1px	Right 1px	向右 1px	右へ1px
+위로 1px	Up 1px	向上 1px	上へ1px
+아래로 1px	Down 1px	向下 1px	下へ1px
+왼쪽으로 10px	Left 10px	向左 10px	左へ10px
+오른쪽으로 10px	Right 10px	向右 10px	右へ10px
+위로 10px	Up 10px	向上 10px	上へ10px
+아래로 10px	Down 10px	向下 10px	下へ10px
+복사	Copy	复制	コピー
+붙여넣기	Paste	粘贴	貼り付け
+그룹 만들기	Group	创建分组	グループ化
+레이어 잠금	Lock layer	锁定图层	レイヤーをロック
+기능 검색	Search settings	搜索功能	機能を検索
+붓 가늘게	Thinner brush	画笔变细	ブラシを細く
+붓 굵게	Thicker brush	画笔变粗	ブラシを太く
+그림 전부 선택	Select whole drawing	选择整幅图画	絵をすべて選択
+선택 풀기	Clear selection	取消选择	選択を解除

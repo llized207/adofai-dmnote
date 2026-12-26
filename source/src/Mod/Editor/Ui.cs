@@ -114,7 +114,6 @@ namespace DMNoteKeyViewer
             if (Event.current.type != EventType.Repaint) return;
             int rad = Math.Max(0, Mathf.RoundToInt(radius * K));
             int bw = borderW > 0 ? Math.Max(1, Mathf.RoundToInt(borderW * K)) : 0;
-            var st = BoxStyle(fill, rad, border ?? Color.clear, bw);
             if (rad == 0 && bw == 0)
             {
                 var c = GUI.color;
@@ -123,8 +122,28 @@ namespace DMNoteKeyViewer
                 GUI.color = c;
                 return;
             }
-            st.Draw(r, false, false, false, false);
+            BoxStyle(fill, rad, border ?? Color.clear, bw).Draw(r, false, false, false, false);
         }
+
+        // ── 네모 여러 개를 한 번에 (격자·미니맵처럼 수백 개일 때. IMGUI는 하나하나 따로 그려서 무거워요) ──
+        static bool fillGl; static Vector2 fillAt; static Rect fillClip; static Texture2D fillTex;
+
+        /// <summary>origin: 지금 클립의 왼쪽 위 (화면 좌표), clip: 이 안쪽만 (화면 좌표). EndFills까지 F로 그려요.</summary>
+        public static void BeginFills(Vector2 origin, Rect clip, bool gl)
+        {
+            fillGl = gl && Event.current.type == EventType.Repaint && GlBatch.Begin();
+            fillAt = origin; fillClip = clip; fillTex = White;
+        }
+
+        public static void F(Rect r, Color c)
+        {
+            if (!fillGl) { Fill(r, c); return; }
+            float x0 = Math.Max(r.x + fillAt.x, fillClip.x), y0 = Math.Max(r.y + fillAt.y, fillClip.y), x1 = Math.Min(r.xMax + fillAt.x, fillClip.xMax), y1 = Math.Min(r.yMax + fillAt.y, fillClip.yMax);
+            if (x1 <= x0 || y1 <= y0) return;
+            GlBatch.Quad(fillTex, new Vector2(x0, y0), new Vector2(x1, y0), new Vector2(x1, y1), new Vector2(x0, y1), new Rect(0, 0, 1, 1), c, c, c, c);
+        }
+
+        public static void EndFills() { if (fillGl) GlBatch.End(); fillGl = false; }
 
         static Texture2D white;
         public static Texture2D White
@@ -341,11 +360,19 @@ namespace DMNoteKeyViewer
             FileText.Draw(r, text, font, Math.Max(1, Mathf.RoundToInt(size * K)), false, color, align);
         }
 
+        static readonly Dictionary<FitKey, float> widths = new Dictionary<FitKey, float>(); static int widthLang = -1;
+
         public static float TextWidth(string text, float size, bool bold)
         {
+            if (string.IsNullOrEmpty(text)) return 0;
             text = Loc.T(text);
             var st = TextStyle(size, bold && IsLatin(text), TextAnchor.MiddleLeft);
-            return st.CalcSize(new GUIContent(text)).x / K;
+            // 글자 너비 재기는 비싸서 한 번 잰 건 기억해요
+            if (widthLang != Loc.Lang || widths.Count > 3000) { widths.Clear(); widthLang = Loc.Lang; }
+            var key = new FitKey { Text = text, Px = st.fontSize, Width = -1, Bold = st.fontStyle == FontStyle.Bold };
+            float w;
+            if (!widths.TryGetValue(key, out w)) widths[key] = w = st.CalcSize(new GUIContent(text)).x;
+            return w / K;
         }
 
         // ── 입력 ──

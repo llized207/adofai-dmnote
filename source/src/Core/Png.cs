@@ -85,7 +85,7 @@ namespace DMNoteKeyViewer.Core
             return img;
         }
 
-        static int Pass(byte[] raw, int rp, Img img, int x0, int y0, int dx, int dy, int pw, int ph, int ch, int depth, int bpp, int ctype, byte[] pal, byte[] trns)
+        static unsafe int Pass(byte[] raw, int rp, Img img, int x0, int y0, int dx, int dy, int pw, int ph, int ch, int depth, int bpp, int ctype, byte[] pal, byte[] trns)
         {
             int stride = (pw * ch * depth + 7) / 8;
             var prev = new byte[stride];
@@ -97,28 +97,46 @@ namespace DMNoteKeyViewer.Core
                 int n = Math.Min(stride, raw.Length - rp);
                 Buffer.BlockCopy(raw, rp, cur, 0, n);
                 rp += stride;
-                switch (f)
+                if (stride > 0) fixed (byte* c0 = cur) fixed (byte* u0 = prev)
                 {
-                    case 1:
-                        for (int i = bpp; i < stride; i++) cur[i] = (byte)(cur[i] + cur[i - bpp]);
-                        break;
-                    case 2:
-                        for (int i = 0; i < stride; i++) cur[i] = (byte)(cur[i] + prev[i]);
-                        break;
-                    case 3:
-                        for (int i = 0; i < stride && i < bpp; i++) cur[i] = (byte)(cur[i] + (prev[i] >> 1));
-                        for (int i = bpp; i < stride; i++) cur[i] = (byte)(cur[i] + ((cur[i - bpp] + prev[i]) >> 1));
-                        break;
-                    case 4:
-                        for (int i = 0; i < stride && i < bpp; i++) cur[i] = (byte)(cur[i] + prev[i]); // a = c = 0 이면 b
-                        for (int i = bpp; i < stride; i++)
-                        {
-                            int a = cur[i - bpp], b = prev[i], c = prev[i - bpp];
-                            int pa = b - c, pb = a - c, pc = pa + pb;
-                            if (pa < 0) pa = -pa; if (pb < 0) pb = -pb; if (pc < 0) pc = -pc;
-                            cur[i] = (byte)(cur[i] + (pa <= pb && pa <= pc ? a : pb <= pc ? b : c));
-                        }
-                        break;
+                    // 왼쪽(l)·위(u)·왼쪽 위(ul)를 가리키며 한 줄씩
+                    int head = Math.Min(bpp, stride);
+                    byte* c = c0, u = u0, end = c0 + stride;
+                    switch (f)
+                    {
+                        case 1:
+                            for (c += head; c < end; c++) *c += c[-bpp];
+                            break;
+                        case 2:
+                            for (; c + 8 <= end; c += 8, u += 8)
+                            {
+                                ulong a = *(ulong*)c, b = *(ulong*)u; // 8바이트씩 (자리 올림이 옆으로 안 넘어가게)
+                                *(ulong*)c = ((a & 0x7f7f7f7f7f7f7f7fUL) + (b & 0x7f7f7f7f7f7f7f7fUL)) ^ ((a ^ b) & 0x8080808080808080UL);
+                            }
+                            for (; c < end; c++, u++) *c += *u;
+                            break;
+                        case 3:
+                            for (int i = 0; i < head; i++, c++, u++) *c += (byte)(*u >> 1);
+                            for (; c < end; c++, u++) *c += (byte)((c[-bpp] + *u) >> 1);
+                            break;
+                        case 4:
+                            for (int i = 0; i < head; i++, c++, u++) *c += *u; // a = c = 0 이면 b
+                            for (int k = 0; k < bpp; k++)
+                            {
+                                // 채널마다 따로 돌면 왼쪽·왼쪽 위 값을 다시 안 읽어도 돼요
+                                byte* q = c0 + head + k, v = u0 + head + k;
+                                if (q >= end) break;
+                                int a = q[-bpp], ul = v[-bpp];
+                                for (; q < end; q += bpp, v += bpp)
+                                {
+                                    int b = *v, pa = b - ul, pb = a - ul, pc = pa + pb;
+                                    if (pa < 0) pa = -pa; if (pb < 0) pb = -pb; if (pc < 0) pc = -pc;
+                                    a = (*q + (pa <= pb && pa <= pc ? a : pb <= pc ? b : ul)) & 0xff;
+                                    *q = (byte)a; ul = b;
+                                }
+                            }
+                            break;
+                    }
                 }
                 int oy = y0 + y * dy;
                 // 흔한 형식 (8비트 RGBA·RGB, 인터레이스 없음)은 줄째로

@@ -119,7 +119,7 @@ namespace DMNoteKeyViewer
             if (Named.TryGetValue(label, out k)) return true;
             if (label.Length == 1 && label[0] >= 'A' && label[0] <= 'Z') { k = (KeyCode)((int)KeyCode.A + (label[0] - 'A')); return true; }
             if (label.Length == 1 && label[0] >= '0' && label[0] <= '9') { k = (KeyCode)((int)KeyCode.Alpha0 + (label[0] - '0')); return true; }
-            if (label.StartsWith("NUMPAD ") && label.Length == 8 && char.IsDigit(label[7])) { k = (KeyCode)((int)KeyCode.Keypad0 + (label[7] - '0')); return true; }
+            if (label.StartsWith("NUMPAD ", StringComparison.Ordinal) && label.Length == 8 && char.IsDigit(label[7])) { k = (KeyCode)((int)KeyCode.Keypad0 + (label[7] - '0')); return true; }
             int f;
             if (label.Length >= 2 && label[0] == 'F' && int.TryParse(label.Substring(1), out f) && f >= 1 && f <= 15) { k = (KeyCode)((int)KeyCode.F1 + f - 1); return true; }
             return false;

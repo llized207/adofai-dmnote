@@ -17,10 +17,10 @@ namespace DMNoteKeyViewer
 
         static float RowH(Row row) { return row.Kind == RK.Number ? RowNum : row.Kind == RK.XY ? RowXY : RowPlain; }
 
-        static float RowsH(IEnumerable<Row> rows)
+        static float RowsH(IList<Row> rows)
         {
             float h = 8;
-            foreach (var r in rows) h += RowH(r);
+            for (int i = 0; i < rows.Count; i++) h += RowH(rows[i]);
             return h;
         }
 

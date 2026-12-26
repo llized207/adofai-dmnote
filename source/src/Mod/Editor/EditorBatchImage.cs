@@ -141,17 +141,14 @@ namespace DMNoteKeyViewer
         void BatchKeys(Event e)
         {
             if (e.type != EventType.KeyDown) return;
-            float st = e.shift ? 10 : 1;
-            if (e.keyCode == KeyCode.Escape || Hotkey.Parse(settings.EditorKey).Matches(e))
+            int dx, dy;
+            if (Shortcuts.Is(e, Act.Close) || Shortcuts.Is(e, Act.Editor))
             {
                 if (batDrag > 0 && batDrag != 2) { batX = batFrom.x; batY = batFrom.y; batW = batFrom.width; batH = batFrom.height; batDrag = 0; }
                 else EndBatch();
             }
-            else if (e.keyCode == KeyCode.Return || e.keyCode == KeyCode.KeypadEnter) ApplyBatch();
-            else if (e.keyCode == KeyCode.LeftArrow) batX -= st;
-            else if (e.keyCode == KeyCode.RightArrow) batX += st;
-            else if (e.keyCode == KeyCode.UpArrow) batY -= st;
-            else if (e.keyCode == KeyCode.DownArrow) batY += st;
+            else if (Shortcuts.Is(e, Act.Confirm)) ApplyBatch();
+            else if (Shortcuts.Nudge(e, out dx, out dy)) { batX += dx; batY += dy; }
             e.Use();
         }
 
@@ -204,6 +201,12 @@ namespace DMNoteKeyViewer
         {
             Ui.Fill(new Rect(r.x, r.y, r.width, t), c); Ui.Fill(new Rect(r.x, r.yMax - t, r.width, t), c);
             Ui.Fill(new Rect(r.x, r.y, t, r.height), c); Ui.Fill(new Rect(r.xMax - t, r.y, t, r.height), c);
+        }
+
+        static void FrameF(Rect r, float t, Color c)
+        {
+            Ui.F(new Rect(r.x, r.y, r.width, t), c); Ui.F(new Rect(r.x, r.yMax - t, r.width, t), c);
+            Ui.F(new Rect(r.x, r.y, t, r.height), c); Ui.F(new Rect(r.xMax - t, r.y, t, r.height), c);
         }
 
         void BatchOver()

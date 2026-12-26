@@ -132,6 +132,8 @@ namespace DMNoteKeyViewer
             var ac = Ui.Accent;
             float lw = Mathf.Max(1f, 1.2f * K);
             // 각 요소 얇은 테두리
+            float tw = Mathf.Max(1f, 0.8f * K); var tc = new Color(ac.r, ac.g, ac.b, 0.55f);
+            Ui.BeginFills(renderer.ScreenOffset, renderer.ScreenClip, settings.FastDraw);
             foreach (var e in sel)
             {
                 var el = ElAt(e);
@@ -146,8 +148,11 @@ namespace DMNoteKeyViewer
                     ex = prevX + (cx - d0x) * sx - ew / 2; ey = prevY + (cy - d0y) * sy - eh / 2;
                 }
                 var r0 = new Rect((ex - viewX) * Zz, (ey - viewY) * Zz, ew * Zz, eh * Zz);
-                TurnFrame(r0, er, Mathf.Max(1f, 0.8f * K), new Color(ac.r, ac.g, ac.b, 0.55f));
+                if (er == 0) { FrameF(r0, tw, tc); continue; }
+                Ui.EndFills(); TurnFrame(r0, er, tw, tc);
+                Ui.BeginFills(renderer.ScreenOffset, renderer.ScreenClip, settings.FastDraw);
             }
+            Ui.EndFills();
             // 묶음 상자 + 손잡이 (모서리 동그라미, 변 알약)
             var r = new Rect((x - viewX) * Zz, (y - viewY) * Zz, w * Zz, h * Zz);
             Ui.Fill(new Rect(r.x, r.y, r.width, lw), ac);

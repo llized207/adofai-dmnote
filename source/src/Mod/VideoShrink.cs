@@ -153,7 +153,7 @@ try {
                 string l = raw.Trim();
                 if (l.Length == 0) continue;
                 sb.Append(l);
-                sb.Append(l.EndsWith("{") ? " " : "; ");
+                sb.Append(l.EndsWith("{", StringComparison.Ordinal) ? " " : "; ");
             }
             return sb.ToString().Trim();
         }

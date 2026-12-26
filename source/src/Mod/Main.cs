@@ -33,6 +33,7 @@ namespace DMNoteKeyViewer
         public float EditorScale = 0.85f; // 편집 창 글자·버튼 배율
         public string EditorKey = "F9";     // 편집 창 열고 닫는 단축키
         public string HideKey = "";         // 키뷰어 숨기기/보이기 단축키 ("" = 안 씀)
+        public List<string> Keys = new List<string>(); // 나머지 단축키 중 바꾼 것만 ("Undo=Ctrl+Q", Shortcuts)
         public bool RecordMode = false;     // 녹화 모드: 모드 알림·불러오는 화면을 게임 화면에 안 띄워요
         public bool KeyLimiter = false;     // 키뷰어에 있는 키만 얼불춤 판정에 넣어요
         public string SecondTab = "";       // 같이 보여줄 두 번째 탭 (손·발 등, "" = 없음)
@@ -175,6 +176,7 @@ namespace DMNoteKeyViewer
             Settings = UnityModManager.ModSettings.Load<Settings>(modEntry);
             // 언어: 처음이면 컴퓨터 언어로, 예전부터 쓰던 사람은 한국어 그대로 (설정 화면의 Language 버튼으로 바꿔요)
             if (Settings.Lang < 0 || Settings.Lang > 3) Settings.Lang = hadSettings ? Loc.Ko : Loc.FromSystem(Application.systemLanguage.ToString());
+            Shortcuts.Refresh();
             Loc.Lang = Settings.Lang;
             if (!Settings.GridSnapV2) { if (Settings.GridSnap == 5f) Settings.GridSnap = 1f; Settings.GridSnapV2 = true; }
             // 설정 화면에서 뺀 항목은 고정값 (키뷰어 보이기, 노트 켜기, 불투명도 100%, 녹화 모드 끔, 같이 보기 없음). 크기·위치는 저장된 값 그대로

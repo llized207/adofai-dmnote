@@ -60,7 +60,7 @@ namespace DMNoteKeyViewer
         void Changed(bool propagate = true)
         {
             if (propagate) Propagate(); else SnapshotPrimary();
-            FollowHosts();
+            FollowHosts(); cardsStale = true;
             Preset.KeepBuiltin(ov.CurrentPreset.Root, Tab);
             bool fresh = Sc != null && Sc.Relink();
             MarkUndo();
@@ -286,6 +286,23 @@ namespace DMNoteKeyViewer
             }
             cards.AddRange(built);
             return cards;
+        }
+
+        // 패널 줄 목록은 그릴 때마다 새로 안 만들고 잠깐 기억해요 (값은 늘 그 자리에서 읽어요).
+        // 누르기·글쇠 같은 일이 있었거나, 고른 것·탭이 바뀌었거나, 0.2초가 지났으면 새로.
+        List<CardDef> cardsHeld; object cardsEl; string cardsTab, cardsFind; double cardsAt; int cardsSel, cardsLang; bool cardsState, cardsStale = true;
+
+        List<CardDef> PanelCards(Event e, Dictionary<string, object> el, bool finding, string tab)
+        {
+            bool still = e.type == EventType.Repaint || e.type == EventType.MouseMove;
+            string find = finding ? findQuery : "";
+            int picked = sel.Count * 64 + selKind;
+            double now = InputHook.Now;
+            if (still && !cardsStale && cardsHeld != null && ReferenceEquals(cardsEl, el) && cardsTab == tab && cardsFind == find && cardsSel == picked && cardsState == activeState && cardsLang == Loc.Version && now >= cardsAt && now - cardsAt < 0.2) return cardsHeld;
+            var made = finding ? FindCards() : BuildCards(tab);
+            cardsHeld = made; cardsEl = el; cardsTab = tab; cardsFind = find; cardsSel = picked; cardsState = activeState; cardsLang = Loc.Version; cardsAt = now;
+            cardsStale = !still; // 누른 일로 무엇이 바뀌었을지 모르니 다음 그리기에서 한 번 더
+            return made;
         }
 
         void BuildTransformCard(List<CardDef> cards, Dictionary<string, object> el)
@@ -886,7 +903,7 @@ namespace DMNoteKeyViewer
                 panelScroll = Mathf.Clamp(panelScroll + e.delta.y * 18f, 0, Mathf.Max(0, panelContentH - (BarY - 114) + 10));
                 e.Use();
             }
-            var cards = finding ? FindCards() : BuildCards(tabs[propTab]);
+            var cards = PanelCards(e, el, finding, tabs[propTab]);
             GUI.BeginClip(clip);
             float saveOx = Ui.Ox, saveOy = Ui.Oy;
             Ui.Ox = wx - clip.x;
@@ -1072,14 +1089,21 @@ namespace DMNoteKeyViewer
         }
 
         static Texture2D checker;
-        readonly Dictionary<string, Texture2D> swatchCache = new Dictionary<string, Texture2D>();
+        struct SwatchKey : IEquatable<SwatchKey>
+        {
+            public int Size; public float R, G, B, A; public string Grad;
+            public bool Equals(SwatchKey o) { return Size == o.Size && R == o.R && G == o.G && B == o.B && A == o.A && Grad == o.Grad; }
+            public override bool Equals(object o) { return o is SwatchKey && Equals((SwatchKey)o); }
+            public override int GetHashCode() { unchecked { return (((R.GetHashCode() * 31 + G.GetHashCode()) * 31 + B.GetHashCode()) * 31 + A.GetHashCode()) * 31 + Size + (Grad != null ? Grad.GetHashCode() : 0); } }
+        }
+        readonly Dictionary<SwatchKey, Texture2D> swatchCache = new Dictionary<SwatchKey, Texture2D>();
 
         /// <summary>DM Note 색 칸: 잔 체크무늬 위에 색(그라데이션은 각도대로), 둥근 모서리 + 옅은 테두리.</summary>
         void DrawSwatch(Rect r, RGBA c, Gradient g)
         {
             if (Event.current.type != EventType.Repaint) return;
             int size = Mathf.Max(8, Mathf.RoundToInt(r.width));
-            string key = size + "|" + (g != null ? GradKey(g) : c.ToString());
+            var key = g != null ? new SwatchKey { Size = size, Grad = GradKey(g) } : new SwatchKey { Size = size, R = c.R, G = c.G, B = c.B, A = c.A };
             Texture2D tex;
             if (!swatchCache.TryGetValue(key, out tex))
             {

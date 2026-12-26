@@ -403,7 +403,7 @@ namespace DMNoteKeyViewer
                 string b64 = J.Str(o, "dataBase64");
                 if (b64 == null) return null;
                 int comma = b64.IndexOf(',');
-                if (b64.StartsWith("data:") && comma > 0) b64 = b64.Substring(comma + 1);
+                if (b64.StartsWith("data:", StringComparison.Ordinal) && comma > 0) b64 = b64.Substring(comma + 1);
                 try { return new EmbeddedResource { Id = id, Extension = (J.Str(o, "extension") ?? "ttf").TrimStart('.').ToLowerInvariant(), Data = Convert.FromBase64String(b64) }; }
                 catch (FormatException) { return null; }
             }

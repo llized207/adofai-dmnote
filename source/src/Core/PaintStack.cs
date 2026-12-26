@@ -565,8 +565,18 @@ namespace DMNoteKeyViewer.Core
             d[i + 3] = (byte)(Math.Min(1, o) * 255f + 0.5f);
         }
 
+        int nx0 = int.MaxValue, ny0 = int.MaxValue, nx1, ny1; // 합쳤지만 화면에는 아직 안 올린 자리
+
+        /// <summary>마지막으로 물어본 뒤에 새로 합쳐진 네모 (x1·y1은 바깥). 없으면 false.</summary>
+        public bool TakeFresh(out int x0, out int y0, out int x1, out int y1)
+        {
+            x0 = nx0; y0 = ny0; x1 = nx1; y1 = ny1;
+            nx0 = ny0 = int.MaxValue; nx1 = ny1 = 0;
+            return x1 > x0 && y1 > y0;
+        }
+
         /// <summary>바뀐 곳만 다시 합쳐요. 바뀐 게 있으면 true.</summary>
-        public bool Compose()
+        public unsafe bool Compose()
         {
             int x0 = W, y0 = H, x1 = 0, y1 = 0;
             foreach (var l in Layers)
@@ -578,10 +588,12 @@ namespace DMNoteKeyViewer.Core
             }
             if (all) { x0 = y0 = 0; x1 = W; y1 = H; all = false; }
             if (x1 <= x0 || y1 <= y0) return false;
+            nx0 = Math.Min(nx0, x0); ny0 = Math.Min(ny0, y0); nx1 = Math.Max(nx1, x1); ny1 = Math.Max(ny1, y1);
             int cx = x0, cw = x1 - x0, cy = y0;
             var show = Layers.FindAll(l => l.Visible && l.Opacity > 0);
             Work.Rows(y1 - y0, cw * (show.Count + 1), (r0, r1) =>
             {
+                fixed (byte* fl = Flat)
                 for (int y = cy + r0; y < cy + r1; y++)
                 {
                     int a = (y * W + cx) * 4, e = a + cw * 4;
@@ -593,7 +605,15 @@ namespace DMNoteKeyViewer.Core
                         else
                         {
                             if (first) Array.Clear(Flat, a, e - a);
-                            for (int i = a; i < e; i += 4) if (p[i + 3] != 0) Mix(Flat, i, p, i, l.Opacity);
+                            bool whole = l.Opacity >= 1;
+                            fixed (byte* pp = p)
+                                for (uint* q = (uint*)(pp + a), qe = (uint*)(pp + e), d = (uint*)(fl + a); q < qe; q++, d++)
+                                {
+                                    uint c = *q;
+                                    if (c < 0x01000000u) continue;                                   // 투명
+                                    if (whole && (c >= 0xff000000u || *d < 0x01000000u)) { *d = c; continue; } // 불투명하거나 밑이 비었으면 그대로
+                                    int k = (int)((byte*)q - pp); Mix(Flat, k, p, k, l.Opacity);
+                                }
                         }
                         first = false;
                     }

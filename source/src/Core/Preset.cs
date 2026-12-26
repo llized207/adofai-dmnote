@@ -465,7 +465,7 @@ namespace DMNoteKeyViewer.Core
                 if (id != null && rawb != null) { into[id] = new EmbeddedResource { Id = id, Extension = (J.Str(o, "extension") ?? "").TrimStart('.').ToLowerInvariant(), Data = rawb }; continue; }
                 if (id == null || b64 == null) continue;
                 int comma = b64.IndexOf(',');
-                if (b64.StartsWith("data:") && comma > 0) b64 = b64.Substring(comma + 1);
+                if (b64.StartsWith("data:", StringComparison.Ordinal) && comma > 0) b64 = b64.Substring(comma + 1);
                 into[id] = EmbeddedResource.Lazy(id, (J.Str(o, "extension") ?? "").TrimStart('.').ToLowerInvariant(), b64);
             }
         }
@@ -473,7 +473,7 @@ namespace DMNoteKeyViewer.Core
         /// <summary>"dmnote-local-image://id" → 리소스. 다른 형식(만든 사람 PC 경로)은 null.</summary>
         public EmbeddedResource ResolveImage(string reference)
         {
-            if (string.IsNullOrEmpty(reference) || !reference.StartsWith(ImagePrefix)) return null;
+            if (string.IsNullOrEmpty(reference) || !reference.StartsWith(ImagePrefix, StringComparison.Ordinal)) return null;
             EmbeddedResource r;
             return Images.TryGetValue(reference.Substring(ImagePrefix.Length), out r) ? r : null;
         }
@@ -577,7 +577,7 @@ namespace DMNoteKeyViewer.Core
 
         public EmbeddedResource ResolveSound(string reference)
         {
-            if (string.IsNullOrEmpty(reference) || !reference.StartsWith(SoundPrefix)) return null;
+            if (string.IsNullOrEmpty(reference) || !reference.StartsWith(SoundPrefix, StringComparison.Ordinal)) return null;
             EmbeddedResource r;
             return Sounds.TryGetValue(reference.Substring(SoundPrefix.Length), out r) ? r : null;
         }

@@ -664,7 +664,7 @@ namespace DMNoteKeyViewer
                 e.Use();
             }
             if (e.type == EventType.MouseUp && cpDrag > 0) { cpDrag = 0; drag = DragMode.None; e.Use(); }
-            if (e.type == EventType.KeyDown && (e.keyCode == KeyCode.Delete) && cpGrad && cpG.Stops.Count > 2 && editId == null)
+            if (Shortcuts.Is(e, Act.Delete) && cpGrad && cpG.Stops.Count > 2 && editId == null)
             {
                 cpG.Stops.RemoveAt(cpSel);
                 cpSel = Mathf.Clamp(cpSel, 0, cpG.Stops.Count - 1);

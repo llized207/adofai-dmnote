@@ -39,7 +39,8 @@ namespace DMNoteKeyViewer
                     string full = t.FullName ?? "";
                     if (full.IndexOf("EditorWindow", StringComparison.Ordinal) < 0 && full.IndexOf("Ui", StringComparison.Ordinal) < 0
                         && full.IndexOf("FileText", StringComparison.Ordinal) < 0 && full.IndexOf("ScreenPicker", StringComparison.Ordinal) < 0
-                        && full.IndexOf("FontLib", StringComparison.Ordinal) < 0 && full.IndexOf("InputBlock", StringComparison.Ordinal) < 0) continue;
+                        && full.IndexOf("FontLib", StringComparison.Ordinal) < 0 && full.IndexOf("InputBlock", StringComparison.Ordinal) < 0
+                        && full.IndexOf("Paint", StringComparison.Ordinal) < 0 && full.IndexOf("Bucket", StringComparison.Ordinal) < 0 && full.IndexOf("Shortcuts", StringComparison.Ordinal) < 0) continue; // 그림판도
                     foreach (var m in t.GetMethods(BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly))
                     {
                         if (m.IsAbstract || m.ContainsGenericParameters || (m.GetMethodBody() == null)) continue;

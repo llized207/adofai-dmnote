@@ -21,7 +21,7 @@ namespace DMNoteKeyViewer
     {
         static int tab;
         static bool langOpen;
-        static readonly string[] TabNames = { "프리셋", "표시", "정보" };
+        static readonly string[] TabNames = { "프리셋", "표시", "단축키", "정보" };
         static string accentEdit;
 
         // 스타일
@@ -138,31 +138,81 @@ namespace DMNoteKeyViewer
         }
 
         static int capturing;
-        // 0 없음, 1 편집 단축키, 2 숨기기 단축키
+        // 0 없음, 나머지는 바꾸는 중인 단축키 (Act + 1)
         /// <summary>단축키 바꾸는 중 (그동안 단축키가 안 먹어요).</summary>
         public static bool CapturingKey { get { return capturing != 0; } set { capturing = value ? 1 : 0; } }
 
-        /// <summary>단축키 고르는 버튼. 바뀌면 새 문자열, 지우면 "" (Backspace), 그대로면 null.</summary>
-        static string HotkeyButton(int which, string cur, bool clearable)
+        static Action later; // 줄 수가 바뀌는 일은 다음 Layout 때 (그리는 도중에 바뀌면 GUILayout이 오류를 내요)
+        static string keyNote = ""; // 방금 바꾼 뒤 알려 줄 것 (겹쳐서 뺀 단축키 등)
+
+        /// <summary>단축키 고르는 버튼: 누르고 원하는 키를 누르면 바뀌어요. Esc = 취소 (취소·닫기를 고를 땐 Esc도 넣을 수 있어요), Backspace = 안 씀.</summary>
+        static void HotkeyButton(Act a, float width = 0)
         {
-            string shown = string.IsNullOrEmpty(cur) ? Loc.T("없음") : Hotkey.Parse(cur).ToString();
-            string res = null;
+            int which = (int)a + 1;
             var ev = Event.current;
             if (capturing == which && ev.type == EventType.KeyDown && !Hotkey.IsModifier(ev.keyCode))
             {
-                if (ev.keyCode == KeyCode.Backspace && clearable) res = "";
-                else if (ev.keyCode != KeyCode.Escape)
+                bool plain = !ev.control && !ev.command && !ev.shift && !ev.alt; string res = null;
+                if (plain && ev.keyCode == KeyCode.Backspace) res = a == Act.Editor ? null : "";
+                else if (!plain || ev.keyCode != KeyCode.Escape || a == Act.Close)
                     res = new Hotkey { Key = ev.keyCode, Ctrl = ev.control || ev.command, Shift = ev.shift, Alt = ev.alt }.ToString();
                 capturing = 0;
                 ev.Use();
+                if (res != null) later = () => SetKey(a, res);
             }
-            if (GUILayout.Button(capturing == which ? Loc.T("키를 누르세요…") : shown, capturing == which ? pillOn : button)) capturing = capturing == which ? 0 : which;
-            return res;
+            string shown = Shortcuts.Show(a);
+            if (shown.Length == 0) shown = Loc.T("없음");
+            var st = capturing == which ? pillOn : button; string text = capturing == which ? Loc.T("키를 누르세요…") : shown;
+            if (width > 0 ? GUILayout.Button(text, st, GUILayout.Width(width)) : GUILayout.Button(text, st)) capturing = capturing == which ? 0 : which;
+        }
+
+        static void SetKey(Act a, string text)
+        {
+            var lost = Shortcuts.Set(a, text);
+            keyNote = "";
+            if (lost.Count == 1 && lost[0].Id == Act.Editor) keyNote = Loc.T("편집 창 열기에 쓰는 키라 넣지 않았어요");
+            else if (lost.Count > 0)
+            {
+                string names = "";
+                foreach (var o in lost) names += (names.Length > 0 ? ", " : "") + Loc.T(o.Name);
+                keyNote = Loc.F("같은 키를 쓰던 단축키에서는 뺐어요: {0}", names);
+            }
+            Main.SaveSettings();
+        }
+
+        static void DrawKeysTab()
+        {
+            GUILayout.BeginVertical(section);
+            BeginRow("모든 단축키", capturing != 0 ? "바꿀 키를 누르세요 (Backspace = 안 씀, Esc = 취소)" : "단추를 누르고 원하는 키를 누르면 바뀌어요. Ctrl·Shift·Alt를 같이 눌러도 돼요.");
+            if (GUILayout.Button(Loc.T("모두 처음 값으로"), button)) later = () => { capturing = 0; keyNote = ""; Shortcuts.ResetAll(); Main.SaveSettings(); };
+            EndRow();
+            if (keyNote.Length > 0) GUILayout.Label(keyNote, status);
+            GUILayout.EndVertical();
+            string group = null;
+            foreach (var i in Shortcuts.All)
+            {
+                if (i.Group != group)
+                {
+                    if (group != null) GUILayout.EndVertical();
+                    group = i.Group;
+                    GUILayout.BeginVertical(section);
+                    GUILayout.Label(Loc.T(group), rowDesc);
+                }
+                GUILayout.BeginHorizontal();
+                GUILayout.Label(Loc.T(i.Name), rowName);
+                GUILayout.FlexibleSpace();
+                if (!Shortcuts.IsDefault(i.Id) && GUILayout.Button(Loc.T("처음 값"), button, GUILayout.Width(80))) { var it = i; later = () => { capturing = 0; SetKey(it.Id, it.Default); }; }
+                HotkeyButton(i.Id, 190);
+                GUILayout.EndHorizontal();
+                GUILayout.Space(2);
+            }
+            if (group != null) GUILayout.EndVertical();
         }
 
         public static void Draw(UnityModManager.ModEntry entry)
         {
             EnsureStyles();
+            if (later != null && Event.current.type == EventType.Layout) { var act = later; later = null; act(); }
             var s = Main.Settings;
             var ov = Overlay.Instance;
 
@@ -206,6 +256,7 @@ namespace DMNoteKeyViewer
             {
                 case 0: DrawPresetTab(s, ov); break;
                 case 1: DrawDisplayTab(s, ov); break;
+                case 2: DrawKeysTab(); break;
                 default: DrawInfoTab(entry, ov); break;
             }
         }
@@ -344,17 +395,16 @@ namespace DMNoteKeyViewer
             GUILayout.EndVertical();
 
             GUILayout.BeginVertical(section);
-            string hk = Hotkey.Parse(Main.Settings.EditorKey).ToString();
+            string hk = Shortcuts.Show(Act.Editor);
             BeginRow(Loc.F("편집 ({0})", hk), Loc.F("{0}를 누르면 바로 열고 닫아요. DM Note와 같은 편집 화면에서 키를 옮기고 모양·노트·카운터를 바꿔요. 저장하면 프리셋 파일에 바로 써요 (처음 저장할 때 .bak 백업).", hk));
             if (GUILayout.Button(CEdit, button))
             {
                 ov.RequestEditor();
             }
             EndRow();
-            BeginRow("편집 단축키", capturing == 1 ? "바꿀 키를 누르세요 (Ctrl·Shift·Alt 같이 가능, Esc = 취소)" : "누르고 원하는 키를 누르면 바뀌어요.");
+            BeginRow("편집 단축키", capturing == (int)Act.Editor + 1 ? "바꿀 키를 누르세요 (Ctrl·Shift·Alt 같이 가능, Esc = 취소)" : "누르고 원하는 키를 누르면 바뀌어요.");
             {
-                string nk = HotkeyButton(1, Main.Settings.EditorKey, false);
-                if (!string.IsNullOrEmpty(nk)) { Main.Settings.EditorKey = nk; Main.SaveSettings(); }
+                HotkeyButton(Act.Editor);
             }
             EndRow();
             GUILayout.EndVertical();
@@ -409,10 +459,9 @@ namespace DMNoteKeyViewer
             GUILayout.EndVertical();
 
             GUILayout.BeginVertical(section);
-            BeginRow("숨기기 단축키", capturing == 2 ? "바꿀 키를 누르세요 (Backspace = 안 씀, Esc = 취소)" : "누르면 키뷰어를 숨기고, 한 번 더 누르면 다시 보여요." + (Overlay.HiddenByKey ? " " + Loc.T("(지금 숨김)") : ""));
+            BeginRow("숨기기 단축키", capturing == (int)Act.Hide + 1 ? "바꿀 키를 누르세요 (Backspace = 안 씀, Esc = 취소)" : "누르면 키뷰어를 숨기고, 한 번 더 누르면 다시 보여요." + (Overlay.HiddenByKey ? " " + Loc.T("(지금 숨김)") : ""));
             {
-                string nk = HotkeyButton(2, s.HideKey, true);
-                if (nk != null) { s.HideKey = nk; if (nk == "") Overlay.HiddenByKey = false; Main.SaveSettings(); }
+                HotkeyButton(Act.Hide);
             }
             EndRow();
             if (ToggleRow("키 리미터", "키뷰어에 있는 키만 얼불춤 판정에 들어가요. 게임의 키 제한 기능을 빌려 쓰고, 게임 설정은 바꾸지 않아요. 플레이 중에만 적용돼요." + (KeyLimiter.Status.Length > 0 ? " " + Loc.T(KeyLimiter.Status) : ""), ref s.KeyLimiter)) Main.SaveSettings();
@@ -437,7 +486,7 @@ namespace DMNoteKeyViewer
             {
                 accentEdit = ne;
                 RGBA c;
-                if (Css.TryParseColor(ne, out c) && ne.StartsWith("#") && (ne.Length == 7 || ne.Length == 4))
+                if (Css.TryParseColor(ne, out c) && ne.StartsWith("#", StringComparison.Ordinal) && (ne.Length == 7 || ne.Length == 4))
                 {
                     s.Accent = ne;
                     Main.SaveSettings();

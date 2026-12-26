@@ -230,15 +230,12 @@ namespace DMNoteKeyViewer
         /// <summary>선택 도구의 키. 썼으면 true.</summary>
         bool SelKey(Event e)
         {
-            bool ctrl = e.control || e.command; int st = e.shift ? 10 : 1;
-            if (ctrl && e.keyCode == KeyCode.A) { var m = new bool[paint.W * paint.H]; for (int i = 0; i < m.Length; i++) m[i] = true; SetSel(m); return true; }
+            int dx, dy;
+            if (Shortcuts.Is(e, Act.SelectAll)) { var m = new bool[paint.W * paint.H]; for (int i = 0; i < m.Length; i++) m[i] = true; SetSel(m); return true; }
             if (selMask == null) return false;
-            if (ctrl && e.keyCode == KeyCode.D) SetSel(null);
-            else if (e.keyCode == KeyCode.Delete || e.keyCode == KeyCode.Backspace) EraseSel();
-            else if (e.keyCode == KeyCode.LeftArrow) SelNudge(-st, 0);
-            else if (e.keyCode == KeyCode.RightArrow) SelNudge(st, 0);
-            else if (e.keyCode == KeyCode.UpArrow) SelNudge(0, -st);
-            else if (e.keyCode == KeyCode.DownArrow) SelNudge(0, st);
+            if (Shortcuts.Is(e, Act.SelectNone)) SetSel(null);
+            else if (Shortcuts.Is(e, Act.Delete) || e.keyCode == KeyCode.Backspace && Shortcuts.IsDefault(Act.Delete)) EraseSel();
+            else if (Shortcuts.Nudge(e, out dx, out dy)) SelNudge(dx, dy);
             else return false;
             return true;
         }

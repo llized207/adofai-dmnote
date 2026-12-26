@@ -113,11 +113,11 @@ namespace DMNoteKeyViewer.Core
             return m.ToArray();
         }
 
-        static ulong Hash(byte[] d)
+        static unsafe ulong Hash(byte[] d)
         {
             ulong h = 14695981039346656037UL, g = 1099511628211UL;
             int i = 0;
-            for (; i + 8 <= d.Length; i += 8) { h = (h ^ BitConverter.ToUInt64(d, i)) * g; h ^= h >> 29; }
+            fixed (byte* p = d) for (; i + 8 <= d.Length; i += 8) { h = (h ^ *(ulong*)(p + i)) * g; h ^= h >> 29; }
             for (; i < d.Length; i++) h = (h ^ d[i]) * g;
             return h ^ (h >> 32);
         }
@@ -127,11 +127,12 @@ namespace DMNoteKeyViewer.Core
         /// <summary>쓸 준비가 끝난 프리셋. 만든 뒤에는 프리셋을 고쳐도 상관없어서 다른 스레드에서 써도 돼요.</summary>
         public sealed class Packed
         {
-            internal byte[] Head; internal int HeadSize;
+            internal byte[] Text; // 설정 글 (줄이는 건 쓸 때)
             internal List<byte[]> Files;
 
             public void WriteTo(string path)
             {
+                byte[] Head = Deflate(Text); int HeadSize = Text.Length;
                 using (var f = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.None, 1 << 16))
                 {
                     var h = new byte[PresetFile.HeadSize];
@@ -178,7 +179,7 @@ namespace DMNoteKeyViewer.Core
             var hash = new ulong[n];
             var stored = new byte[n][];
             var jobs = new List<Action>();
-            for (int i = 0; i < n; i++) { int at = i; jobs.Add(() => { hash[at] = Hash(blobs[at]); stored[at] = Squeeze(blobs[at]); }); }
+            for (int i = 0; i < n; i++) { int at = i; jobs.Add(() => { var k = known.GetValue(blobs[at], Look); hash[at] = k.Hash; stored[at] = k.Stored ?? blobs[at]; }); }
             if (n > 0) Work.Run(jobs);
             var number = new int[n];
             var files = new List<object>();
@@ -199,8 +200,13 @@ namespace DMNoteKeyViewer.Core
             foreach (var kv in items) kv.Key["dataBase64"] = (double)number[distinct[kv.Value]];
 
             var text = Encoding.UTF8.GetBytes(Json.Write(new Dictionary<string, object> { { "root", root }, { "files", files } }));
-            return new Packed { Head = Deflate(text), HeadSize = text.Length, Files = outs };
+            return new Packed { Text = text, Files = outs };
         }
+
+        // 이미지·글꼴 배열은 한 번 만들면 안 바뀌어서, 지문과 줄인 것을 기억해 두면 다음 저장이 빨라요
+        sealed class Known { public ulong Hash; public byte[] Stored; }
+        static readonly System.Runtime.CompilerServices.ConditionalWeakTable<byte[], Known> known = new System.Runtime.CompilerServices.ConditionalWeakTable<byte[], Known>();
+        static Known Look(byte[] d) { var z = Squeeze(d); return new Known { Hash = Hash(d), Stored = ReferenceEquals(z, d) ? null : z }; }
 
         /// <summary>글꼴·wav처럼 압축이 안 된 파일만 줄여요 (PNG·JPG·GIF·WebP·영상·woff는 줄지 않아서 그대로).</summary>
         static byte[] Squeeze(byte[] d)
@@ -216,6 +222,7 @@ namespace DMNoteKeyViewer.Core
 
         static bool Equal(byte[] a, byte[] b)
         {
+            if (ReferenceEquals(a, b)) return true;
             if (a.Length != b.Length) return false;
             int i = 0;
             for (; i + 8 <= a.Length; i += 8) if (BitConverter.ToInt64(a, i) != BitConverter.ToInt64(b, i)) return false;

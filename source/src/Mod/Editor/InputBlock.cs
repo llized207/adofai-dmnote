@@ -117,7 +117,7 @@ namespace DMNoteKeyViewer
             foreach (var m in t.GetMethods(flags))
             {
                 if (m.IsAbstract || m.IsGenericMethodDefinition || m.ContainsGenericParameters) continue;
-                if (m.Name.StartsWith("set_") || m.Name == "Setup" || m.Name == "SetMapping" || m.Name == "Reinitialize" || m.Name == "ReassignControllers"
+                if (m.Name.StartsWith("set_", StringComparison.Ordinal) || m.Name == "Setup" || m.Name == "SetMapping" || m.Name == "Reinitialize" || m.Name == "ReassignControllers"
                     || m.Name == "Update" || m.Name.Contains("Async") || m.Name.Contains("Warn") || m.Name == "OnSceneChanged"
                     || m.Name == "get_isActive" || m.Name == "get_controller" || m.Name == "get_isPlaying" || m.Name == "get_isCLS"
                     || m.Name == "get_position" || m.Name == "GetPosition" || m.Name == "get_mouseInWindow" || m.Name == "get_useKeyLimiter")

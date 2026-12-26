@@ -13,22 +13,11 @@ namespace DMNoteKeyViewer
     {
         public KeyCode Key; public bool Ctrl, Shift, Alt;
 
-        static string lastS, lastS2; static Hotkey lastH, lastH2;
-
-        /// <summary>같은 글자면 다시 풀지 않아요 (매 프레임 불러서). 단축키 두 개(편집·숨기기)를 번갈아 불러도 되게 두 칸.</summary>
-        public static Hotkey Parse(string s)
+        /// <summary>글자 → 단축키. 모르는 키면 false.</summary>
+        public static bool TryParse(string s, out Hotkey h)
         {
-            if (s != null && ReferenceEquals(s, lastS)) return lastH;
-            if (s != null && ReferenceEquals(s, lastS2)) return lastH2;
-            lastS2 = lastS; lastH2 = lastH;
-            lastH = ParseNow(s); lastS = s;
-            return lastH;
-        }
-
-        static Hotkey ParseNow(string s)
-        {
-            var h = new Hotkey { Key = KeyCode.F9 };
-            if (string.IsNullOrEmpty(s)) return h;
+            h = new Hotkey();
+            if (string.IsNullOrEmpty(s)) return false;
             var parts = s.Split('+');
             KeyCode k = KeyCode.None;
             foreach (var raw in parts)
@@ -39,9 +28,11 @@ namespace DMNoteKeyViewer
                 else if (p.Equals("Alt", StringComparison.OrdinalIgnoreCase)) h.Alt = true;
                 else { try { k = (KeyCode)Enum.Parse(typeof(KeyCode), p, true); } catch (Exception) { } }
             }
-            if (k != KeyCode.None) h.Key = k;
-            return h;
+            h.Key = k;
+            return k != KeyCode.None;
         }
+
+        public bool Same(Hotkey o) { return Key == o.Key && Ctrl == o.Ctrl && Shift == o.Shift && Alt == o.Alt; }
 
         public override string ToString()
         {
@@ -50,6 +41,26 @@ namespace DMNoteKeyViewer
             if (Shift) s += "Shift+";
             if (Alt) s += "Alt+";
             return s + Key;
+        }
+
+        /// <summary>화면에 보여줄 이름 (← [ Enter 처럼 알아보기 쉽게).</summary>
+        public string Show()
+        {
+            string s = ToString(), k = Key.ToString();
+            return s.Substring(0, s.Length - k.Length) + Nice(k);
+        }
+
+        static string Nice(string k)
+        {
+            switch (k)
+            {
+                case "LeftArrow": return "←"; case "RightArrow": return "→"; case "UpArrow": return "↑"; case "DownArrow": return "↓";
+                case "LeftBracket": return "["; case "RightBracket": return "]"; case "Return": return "Enter"; case "KeypadEnter": return "Num Enter"; case "Escape": return "Esc";
+                case "Minus": return "-"; case "Equals": return "="; case "Comma": return ","; case "Period": return "."; case "Slash": return "/"; case "Backslash": return "\\"; case "Semicolon": return ";"; case "Quote": return "'"; case "BackQuote": return "`";
+            }
+            if (k.Length == 6 && k.StartsWith("Alpha", StringComparison.Ordinal)) return k.Substring(5);
+            if (k.Length == 7 && k.StartsWith("Keypad", StringComparison.Ordinal)) return "Num " + k.Substring(6);
+            return k;
         }
 
         static bool CtrlHeld { get { return Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl) || Plat.Mac && (Input.GetKey(KeyCode.LeftCommand) || Input.GetKey(KeyCode.RightCommand)); } }

@@ -67,7 +67,7 @@ namespace DMNoteKeyViewer.Core
                 case "ease-in-out": e.Set(0.42f, 0, 0.58f, 1); return e;
                 case "ease": e.Set(0.25f, 0.1f, 0.25f, 1); return e;
             }
-            if (s.StartsWith("cubic-bezier("))
+            if (s.StartsWith("cubic-bezier(", StringComparison.Ordinal))
             {
                 var parts = s.Substring(13).TrimEnd(')').Split(',');
                 float[] v = new float[4];

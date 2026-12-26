@@ -114,7 +114,7 @@ namespace DMNoteKeyViewer.Core
         }
 
         /// <summary>(x0,y0)→(x1,y1) 구간을 칠해요. 이미지 px.</summary>
-        public void Line(float x0, float y0, float x1, float y1)
+        public unsafe void Line(float x0, float y0, float x1, float y1)
         {
             if (!InStroke) return;
             if (cell > 0) { Cells(x0, y0, x1, y1); return; }
@@ -128,13 +128,22 @@ namespace DMNoteKeyViewer.Core
             float inner = radius + 0.5f - edge, outer = radius + 0.5f, outer2 = outer * outer;
             float solid2 = inner > 0 ? inner * inner : -1;
             bool curve = edge > 1.01f;
+            var toward = tool == PaintTool.Blur || tool == PaintTool.Mosaic ? soft : orig;
             Work.Rows(by1 - by0, (bx1 - bx0) * 2, (r0, r1) => {
+            fixed (byte* mp = mask, pxp = Px, bfp = before, top = toward)
             for (int y = by0 + r0; y < by0 + r1; y++)
             {
                 float py = y + 0.5f - y0;
-                for (int x = bx0, m = y * W + bx0; x < bx1; x++, m++)
+                int xa = bx0, xb = bx1;
+                if (vy > 0.01f || vy < -0.01f)
                 {
-                    if (mask[m] == 255) continue;
+                    // 비스듬한 획: 이 줄에서 획의 폭이 닿는 데만 (넉넉히 2px 더)
+                    float mid = x0 + vx * (py / vy), half = outer * (float)Math.Sqrt(len2) / Math.Abs(vy) + 2;
+                    if (mid - half > xa) xa = (int)Math.Min(bx1, mid - half); if (mid + half < xb) xb = (int)Math.Max(bx0, mid + half + 1);
+                }
+                for (int x = xa, m = y * W + xa; x < xb; x++, m++)
+                {
+                    if (mp[m] == 255) continue;
                     float px = x + 0.5f - x0;
                     float t = len2 > 0 ? (px * vx + py * vy) / len2 : 0;
                     if (t < 0) t = 0; else if (t > 1) t = 1;
@@ -149,9 +158,9 @@ namespace DMNoteKeyViewer.Core
                         if (curve) c = c * c * (3 - 2 * c);
                     }
                     int v = (int)(c * 255 + 0.5f);
-                    if (v <= mask[m]) continue;
-                    mask[m] = (byte)v;
-                    Blend(m, v / 255f * opacity);
+                    if (v <= mp[m]) continue;
+                    mp[m] = (byte)v;
+                    Blend(m, v / 255f * opacity, pxp + m * 4, bfp + m * 4, top != null ? top + m * 4 : null);
                 }
             }
             });
@@ -187,11 +196,17 @@ namespace DMNoteKeyViewer.Core
             Mark(bx0, by0, bx1, by1);
         }
 
-        void Blend(int m, float k)
+        unsafe void Blend(int m, float k)
         {
-            int i = m * 4;
-            float ab = before[i + 3] / 255f;
-            if (tool == PaintTool.Eraser) { Px[i + 3] = B(ab * (1 - k) * 255f); return; }
+            var to = tool == PaintTool.Blur || tool == PaintTool.Mosaic ? soft : orig;
+            fixed (byte* p = Px, b = before, t = to) Blend(m, k, p + m * 4, b + m * 4, t != null ? t + m * 4 : null);
+        }
+
+        /// <summary>px: 칠할 픽셀, bf: 획 전 그 픽셀, to: 흐림·되살리기가 섞어 갈 그림의 그 픽셀.</summary>
+        unsafe void Blend(int m, float k, byte* px, byte* bf, byte* to)
+        {
+            float ab = bf[3] / 255f;
+            if (tool == PaintTool.Eraser) { px[3] = B(ab * (1 - k) * 255f); return; }
             float r, g, b, a;
             if (tool == PaintTool.Pen)
             {
@@ -199,19 +214,18 @@ namespace DMNoteKeyViewer.Core
                 if (a <= 0) return;
                 float wb = ab * (1 - k), pr = cr, pg = cg, pb = cb;
                 if (ink != null) ink.At(m % W, m / W, out pr, out pg, out pb);
-                r = (pr * k + before[i] * wb) / a; g = (pg * k + before[i + 1] * wb) / a; b = (pb * k + before[i + 2] * wb) / a;
+                r = (pr * k + bf[0] * wb) / a; g = (pg * k + bf[1] * wb) / a; b = (pb * k + bf[2] * wb) / a;
             }
             else
             {
-                var to = tool == PaintTool.Blur || tool == PaintTool.Mosaic ? soft : orig; // 이 그림 쪽으로 섞어요
-                if (to == null) return;
-                float ao = to[i + 3] / 255f;
+                if (to == null) return; // 이 그림 쪽으로 섞어요
+                float ao = to[3] / 255f;
                 a = ab + (ao - ab) * k;
                 float w0 = ab * (1 - k), w1 = ao * k;
-                if (a <= 0) { r = to[i]; g = to[i + 1]; b = to[i + 2]; }
-                else { r = (before[i] * w0 + to[i] * w1) / a; g = (before[i + 1] * w0 + to[i + 1] * w1) / a; b = (before[i + 2] * w0 + to[i + 2] * w1) / a; }
+                if (a <= 0) { r = to[0]; g = to[1]; b = to[2]; }
+                else { r = (bf[0] * w0 + to[0] * w1) / a; g = (bf[1] * w0 + to[1] * w1) / a; b = (bf[2] * w0 + to[2] * w1) / a; }
             }
-            Px[i] = B(r); Px[i + 1] = B(g); Px[i + 2] = B(b); Px[i + 3] = B(a * 255f);
+            px[0] = B(r); px[1] = B(g); px[2] = B(b); px[3] = B(a * 255f);
         }
 
         static byte B(float v) { return v <= 0 ? (byte)0 : v >= 255 ? (byte)255 : (byte)(v + 0.5f); }
@@ -224,15 +238,16 @@ namespace DMNoteKeyViewer.Core
             return false;
         }
 
-        public void End()
+        public unsafe void End()
         {
             if (!InStroke) return;
-            InStroke = false;
+            InStroke = false; bufA = bufB = null;
             if (sx1 <= sx0 || sy1 <= sy0) return;
             // 실제로 바뀐 게 없으면 (빈 곳·한 가지 색을 흐리게 한 것) 되돌리기에 안 남겨요
             bool changed = false;
-            for (int y = sy0; y < sy1 && !changed; y++)
-                for (int i = (y * W + sx0) * 4, e = (y * W + sx1) * 4; i < e; i++) if (Px[i] != before[i]) { changed = true; break; }
+            fixed (byte* p = Px, b = before)
+                for (int y = sy0; y < sy1 && !changed; y++)
+                    for (int i = y * W + sx0, e = y * W + sx1; i < e; i++) if (((uint*)p)[i] != ((uint*)b)[i]) { changed = true; break; }
             if (changed) Push(Grab(before, sx0, sy0, sx1, sy1));
             for (int y = sy0; y < sy1; y++)
             {
@@ -290,34 +305,61 @@ namespace DMNoteKeyViewer.Core
         }
 
         /// <summary>before의 네모 하나를 흐리게 해서 soft에. 정수로만 계산해서 어떤 칸으로 나눠도 이음매가 없어요.</summary>
-        void BlurTile(int x0, int y0, int x1, int y1)
+        unsafe void BlurTile(int x0, int y0, int x1, int y1)
         {
             int pad = boxR[0] + boxR[1] + boxR[2];
             int px0 = Math.Max(0, x0 - pad), py0 = Math.Max(0, y0 - pad), px1 = Math.Min(W, x1 + pad), py1 = Math.Min(H, y1 + pad);
             int w = px1 - px0, h = py1 - py0;
-            var a = new int[w * h * 4]; var t = new int[a.Length];
-            // 투명한 곳의 색이 번지지 않게 색 × 불투명도로
-            for (int y = 0, d = 0; y < h; y++)
-                for (int x = 0, i = ((py0 + y) * W + px0) * 4; x < w; x++, i += 4, d += 4)
+            int[] a = null, t = null;
+            fixed (byte* bf = before, so = soft)
+            {
+                // 투명한 곳의 색이 번지지 않게 색 × 불투명도로
+                for (int y = 0; y < h; y++)
                 {
-                    int al = before[i + 3];
-                    if (al == 0) continue;
-                    a[d] = before[i] * al; a[d + 1] = before[i + 1] * al; a[d + 2] = before[i + 2] * al; a[d + 3] = 255 * al;
+                    uint* q = (uint*)bf + ((long)(py0 + y) * W + px0);
+                    for (int x = 0; x < w; x++, q++)
+                    {
+                        uint c = *q;
+                        if (c < 0x01000000u) continue;
+                        if (a == null) { a = Buf(ref bufA, w * h * 4); t = Buf(ref bufB, w * h * 4); Array.Clear(a, 0, w * h * 4); }
+                        int al = (int)(c >> 24), d = (y * w + x) * 4;
+                        a[d] = (int)(c & 0xff) * al; a[d + 1] = (int)(c >> 8 & 0xff) * al; a[d + 2] = (int)(c >> 16 & 0xff) * al; a[d + 3] = 255 * al;
+                    }
                 }
-            // 가로 세 번 → 세로 세 번. 캔버스 끝에서는 끝 픽셀이 이어진 것으로 봐요 (가장자리가 투명해지지 않게)
-            for (int k = 0; k < 3; k++)
-                if (boxR[k] > 0) { for (int y = 0; y < h; y++) BoxRow(a, t, y * w * 4, w, boxR[k]); var s = a; a = t; t = s; }
-            for (int k = 0; k < 3; k++)
-                if (boxR[k] > 0) { BoxCols(a, t, w, h, boxR[k]); var s = a; a = t; t = s; }
-            for (int y = y0; y < y1; y++)
-                for (int x = x0, i = (y * W + x0) * 4, d = ((y - py0) * w + x0 - px0) * 4; x < x1; x++, i += 4, d += 4)
+                if (a == null)
                 {
-                    int al = a[d + 3];
-                    if (al < 128) { soft[i] = before[i]; soft[i + 1] = before[i + 1]; soft[i + 2] = before[i + 2]; soft[i + 3] = 0; continue; }
-                    for (int c = 0; c < 3; c++) soft[i + c] = (byte)Math.Min(255, (a[d + c] * 255L + al / 2) / al);
-                    soft[i + 3] = (byte)((al + 127) / 255);
+                    // 둘레까지 텅 비었으면 흐려도 그대로예요
+                    for (int y = y0; y < y1; y++) Buffer.BlockCopy(before, (y * W + x0) * 4, soft, (y * W + x0) * 4, (x1 - x0) * 4);
+                    return;
                 }
+                // 가로 세 번 → 세로 세 번. 캔버스 끝에서는 끝 픽셀이 이어진 것으로 봐요 (가장자리가 투명해지지 않게)
+                for (int k = 0; k < 3; k++)
+                    if (boxR[k] > 0) { fixed (int* ap = a, tp = t) for (int y = 0; y < h; y++) BoxRow(ap + y * w * 4, tp + y * w * 4, w, boxR[k]); var s = a; a = t; t = s; }
+                for (int k = 0; k < 3; k++)
+                    if (boxR[k] > 0) { BoxCols(a, t, w, h, boxR[k]); var s = a; a = t; t = s; }
+                fixed (int* ap = a)
+                    for (int y = y0; y < y1; y++)
+                    {
+                        byte* o = so + ((long)y * W + x0) * 4, b = bf + ((long)y * W + x0) * 4; int* d = ap + ((y - py0) * w + x0 - px0) * 4;
+                        for (int x = x0; x < x1; x++, o += 4, b += 4, d += 4)
+                        {
+                            int al = d[3];
+                            if (al < 128) { o[0] = b[0]; o[1] = b[1]; o[2] = b[2]; o[3] = 0; continue; }
+                            if (al == 65025)
+                            {
+                                // 다 불투명한 곳: 65025로 나누는 것만 필요해요
+                                for (int c = 0; c < 3; c++) { uint v = ((uint)d[c] * 255u + 32512u) / 65025u; o[c] = v > 255 ? (byte)255 : (byte)v; }
+                                o[3] = 255; continue;
+                            }
+                            for (int c = 0; c < 3; c++) o[c] = (byte)Math.Min(255, (d[c] * 255L + al / 2) / al);
+                            o[3] = (byte)((al + 127) / 255);
+                        }
+                    }
+            }
         }
+
+        [ThreadStatic] static int[] bufA, bufB; // 흐리는 동안 쓰는 큰 배열은 돌려 써요
+        static int[] Buf(ref int[] held, int n) { if (held == null || held.Length < n) held = new int[n + n / 4]; return held; }
 
         /// <summary>한 칸(block × block)을 평균 색 하나로. 칸은 캔버스 왼쪽 위에 맞춰서 여러 번 칠해도 어긋나지 않아요.</summary>
         void MosaicTile(int x0, int y0, int x1, int y1)
@@ -340,33 +382,39 @@ namespace DMNoteKeyViewer.Core
                 }
         }
 
-        static void BoxRow(int[] s, int[] d, int at, int w, int r)
+        /// <summary>v / n을 곱셈으로 (v &lt; 2^26, n &lt; 2^9이면 나눈 것과 똑같아요).</summary>
+        static ulong Inv(int n) { return (1UL << 40) / (ulong)n + 1; }
+
+        static unsafe void BoxRow(int* s, int* d, int w, int r)
         {
-            int n = 2 * r + 1, half = n / 2, last = (w - 1) * 4;
+            int n = 2 * r + 1, half = n / 2, last = (w - 1) * 4; ulong inv = Inv(n);
             for (int c = 0; c < 4; c++)
             {
-                int o = at + c;
-                int sum = s[o] * (r + 1) + half;
-                for (int k = 1; k <= r; k++) sum += s[o + Math.Min(k * 4, last)];
-                for (int x = 0; x < w; x++)
+                int* si = s + c; int* di = d + c;
+                int sum = si[0] * (r + 1) + half;
+                for (int k = 1; k <= r; k++) sum += si[Math.Min(k * 4, last)];
+                for (int x = 0; x < w; x++, di += 4)
                 {
-                    d[o + x * 4] = sum / n;
+                    *di = (int)((ulong)sum * inv >> 40);
                     int add = x + r + 1, sub = x - r;
-                    sum += s[o + (add < w ? add * 4 : last)] - s[o + (sub > 0 ? sub * 4 : 0)];
+                    sum += si[add < w ? add * 4 : last] - si[sub > 0 ? sub * 4 : 0];
                 }
             }
         }
 
-        static void BoxCols(int[] s, int[] d, int w, int h, int r)
+        static unsafe void BoxCols(int[] s, int[] d, int w, int h, int r)
         {
-            int n = 2 * r + 1, half = n / 2, stride = w * 4;
-            var sum = new int[stride];
-            for (int i = 0; i < stride; i++) sum[i] = s[i] * (r + 1) + half;
-            for (int k = 1; k <= r; k++) { int o = Math.Min(k, h - 1) * stride; for (int i = 0; i < stride; i++) sum[i] += s[o + i]; }
-            for (int y = 0; y < h; y++)
+            int n = 2 * r + 1, half = n / 2, stride = w * 4; ulong inv = Inv(n);
+            var sums = new int[stride];
+            fixed (int* sp = s, dp = d, sum = sums)
             {
-                int o = y * stride, add = Math.Min(y + r + 1, h - 1) * stride, sub = Math.Max(y - r, 0) * stride;
-                for (int i = 0; i < stride; i++) { d[o + i] = sum[i] / n; sum[i] += s[add + i] - s[sub + i]; }
+                for (int i = 0; i < stride; i++) sum[i] = sp[i] * (r + 1) + half;
+                for (int k = 1; k <= r; k++) { int* o = sp + Math.Min(k, h - 1) * stride; for (int i = 0; i < stride; i++) sum[i] += o[i]; }
+                for (int y = 0; y < h; y++)
+                {
+                    int* o = dp + y * stride, add = sp + Math.Min(y + r + 1, h - 1) * stride, sub = sp + Math.Max(y - r, 0) * stride;
+                    for (int i = 0; i < stride; i++) { int v = sum[i]; o[i] = (int)((ulong)v * inv >> 40); sum[i] = v + add[i] - sub[i]; }
+                }
             }
         }
 
@@ -377,13 +425,23 @@ namespace DMNoteKeyViewer.Core
         public void MoveTo(int dx, int dy)
         {
             if (InStroke) End();
-            if (moveSrc == null) moveSrc = (byte[])Px.Clone();
+            if (moveSrc == null) { moveSrc = (byte[])Px.Clone(); if (!Bounds(out ix0, out iy0, out ix1, out iy1)) ix0 = iy0 = ix1 = iy1 = 0; mvx = mvy = 0; }
             Array.Clear(Px, 0, Px.Length);
             int w = W - Math.Abs(dx);
             if (w > 0)
                 for (int y = Math.Max(0, dy); y < Math.Min(H, H + dy); y++)
                     Buffer.BlockCopy(moveSrc, ((y - dy) * W + Math.Max(0, -dx)) * 4, Px, (y * W + Math.Max(0, dx)) * 4, w * 4);
-            MarkAll();
+            // 그림이 있던 자리와 간 자리만 다시 그려요
+            if (ix1 > ix0) { MarkIn(ix0 + mvx, iy0 + mvy, ix1 + mvx, iy1 + mvy); MarkIn(ix0 + dx, iy0 + dy, ix1 + dx, iy1 + dy); }
+            mvx = dx; mvy = dy;
+        }
+
+        int ix0, iy0, ix1, iy1, mvx, mvy; // 옮기는 그림이 있는 네모, 마지막으로 옮긴 만큼
+
+        void MarkIn(int x0, int y0, int x1, int y1)
+        {
+            x0 = Math.Max(0, x0 - 2); y0 = Math.Max(0, y0 - 2); x1 = Math.Min(W, x1 + 2); y1 = Math.Min(H, y1 + 2);
+            if (x1 > x0 && y1 > y0) Mark(x0, y0, x1, y1);
         }
 
         // 고른 곳만 옮기기: hole = 고른 곳을 뺀 그림, 옮긴 조각을 그 위에 얹어요
@@ -450,17 +508,20 @@ namespace DMNoteKeyViewer.Core
         void ForgetCopy() { before = null; mask = null; soft = null; }
 
         /// <summary>그림을 통째로 바꿔요 (바뀐 네모만 되돌리기에 남겨요).</summary>
-        public void SetPixels(byte[] to)
+        public unsafe void SetPixels(byte[] to)
         {
             if (InStroke) End();
             int x0 = W, y0 = H, x1 = 0, y1 = 0;
-            for (int y = 0; y < H; y++)
-                for (int x = 0; x < W; x++)
+            fixed (byte* ap = Px, bp = to)
+                for (int y = 0; y < H; y++)
                 {
-                    int i = (y * W + x) * 4;
-                    if (Px[i] == to[i] && Px[i + 1] == to[i + 1] && Px[i + 2] == to[i + 2] && Px[i + 3] == to[i + 3]) continue;
-                    if (x < x0) x0 = x; if (x >= x1) x1 = x + 1;
-                    if (y < y0) y0 = y; if (y >= y1) y1 = y + 1;
+                    uint* a = (uint*)ap + (long)y * W, b = (uint*)bp + (long)y * W;
+                    int l = 0, r = W;
+                    while (l < W && a[l] == b[l]) l++;
+                    if (l == W) continue;
+                    while (a[r - 1] == b[r - 1]) r--;
+                    if (l < x0) x0 = l; if (r > x1) x1 = r;
+                    if (y < y0) y0 = y; y1 = y + 1;
                 }
             if (x1 <= x0) return;
             Push(Grab(Px, x0, y0, x1, y1));
@@ -904,12 +965,19 @@ namespace DMNoteKeyViewer.Core
 
         // ── 마무리 ──
         /// <summary>보이는 픽셀이 있는 네모. 다 비었으면 false.</summary>
-        public bool Bounds(out int x0, out int y0, out int x1, out int y1)
+        public unsafe bool Bounds(out int x0, out int y0, out int x1, out int y1)
         {
             x0 = W; y0 = H; x1 = 0; y1 = 0;
-            for (int y = 0; y < H; y++)
-                for (int x = 0, i = y * W * 4 + 3; x < W; x++, i += 4)
-                    if (Px[i] != 0) { if (x < x0) x0 = x; if (x >= x1) x1 = x + 1; if (y < y0) y0 = y; y1 = y + 1; }
+            fixed (byte* p = Px)
+                for (int y = 0; y < H; y++)
+                {
+                    uint* q = (uint*)p + (long)y * W; int l = 0, r = W;
+                    while (l < W && q[l] < 0x01000000u) l++;
+                    if (l == W) continue;
+                    while (q[r - 1] < 0x01000000u) r--;
+                    if (l < x0) x0 = l; if (r > x1) x1 = r;
+                    if (y < y0) y0 = y; y1 = y + 1;
+                }
             return x1 > x0;
         }
 

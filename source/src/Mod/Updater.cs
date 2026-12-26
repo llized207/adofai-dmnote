@@ -301,7 +301,7 @@ namespace DMNoteKeyViewer
                 foreach (var e in za.Entries)
                 {
                     string rel = Rel(e.FullName);
-                    if (string.IsNullOrEmpty(rel) || rel.EndsWith("/")) continue;
+                    if (string.IsNullOrEmpty(rel) || rel.EndsWith("/", StringComparison.Ordinal)) continue;
                     if (UserFiles.Contains(Path.GetFileName(rel))) continue;
                     if (rel.StartsWith("Presets/", StringComparison.OrdinalIgnoreCase)) continue; // 사용자 프리셋
                     string dest = Path.GetFullPath(Path.Combine(root, rel.Replace('/', Path.DirectorySeparatorChar)));

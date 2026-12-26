@@ -279,7 +279,7 @@ namespace DMNoteKeyViewer
             c = default(Color32);
             int x = Mathf.FloorToInt(q.x), y = Mathf.FloorToInt(q.y);
             if (x < 0 || y < 0 || x >= paint.W || y >= paint.H) return false;
-            if (paint.Compose()) paintUp = true;
+            paint.Compose();
             int i = (y * paint.W + x) * 4;
             c = new Color32(paint.Flat[i], paint.Flat[i + 1], paint.Flat[i + 2], paint.Flat[i + 3]);
             return c.a > 0;
@@ -480,7 +480,7 @@ namespace DMNoteKeyViewer
         /// <summary>숫자를 적는 중이면 글자 키는 칸으로 보내고, 다른 곳을 누르면 끝내요.</summary>
         bool SidesEditing(Event e)
         {
-            if (editId == null || !editId.StartsWith("paint_")) return false;
+            if (editId == null || !editId.StartsWith("paint_", StringComparison.Ordinal)) return false;
             if (e.type == EventType.KeyDown && (e.keyCode == KeyCode.Return || e.keyCode == KeyCode.KeypadEnter || e.keyCode == KeyCode.Escape)
                 || e.type == EventType.MouseDown && !sidesRect.Contains(e.mousePosition))
             {

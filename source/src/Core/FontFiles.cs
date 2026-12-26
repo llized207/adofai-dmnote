@@ -86,7 +86,7 @@ namespace DMNoteKeyViewer.Core
                 int rank = (id == 16 ? 0 : 10) + (pri == (lang == "ko" ? 0x12 : lang == "ja" ? 0x11 : lang == "zh" ? 0x04 : 0x09) ? 0 : pri == 0x09 ? 1 : 2);
                 if (rank < best) { best = rank; f.Family = s; }
             }
-            return f.Family == null || f.Family.StartsWith("@") ? null : f;
+            return f.Family == null || f.Family.StartsWith("@", StringComparison.Ordinal) ? null : f;
         }
 
         /// <summary>원하는 굵기에 가장 가까운 것 (기울임꼴이 아닌 것 먼저).</summary>

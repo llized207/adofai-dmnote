@@ -54,7 +54,10 @@ namespace DMNoteKeyViewer.Core
             var bgc = solidBg ? PRGBA.From(f.Background.Solid) : default(PRGBA);
             bool noShadow = f.Shadow == null || part == 2;
 
-            for (int py = 0; py < ch; py++)
+            bool plain = solidBg && place == null; // 안쪽이 한 색이면 줄째로 칠해요
+            Work.Rows(ch, cw * 6, (row0, row1) =>
+            {
+            for (int py = row0; py < row1; py++)
             {
                 float y = (py + 0.5f) / scale - pad;
                 bool yMid = y >= corner && y <= h - corner, yIn = y >= edge1 && y <= h - edge1;
@@ -64,7 +67,18 @@ namespace DMNoteKeyViewer.Core
                     float x = (px + 0.5f) / scale - pad;
                     if (yIn && x >= fx0 && x <= fx1)
                     {
-                        if (part == 1) continue;
+                        if (part == 1) { while (px + 1 < cw && (px + 1.5f) / scale - pad <= fx1) px++; continue; }
+                        if (plain)
+                        {
+                            var line = cv.Px;
+                            for (int o = (py * cw + px) * 4; ; o += 4)
+                            {
+                                line[o] = bgc.R; line[o + 1] = bgc.G; line[o + 2] = bgc.B; line[o + 3] = bgc.A;
+                                if (px + 1 >= cw || (px + 1.5f) / scale - pad > fx1) break;
+                                px++;
+                            }
+                            continue;
+                        }
                         if (solidBg) cv.Over(px, py, bgc, 1f);
                         else if (f.Background != null) cv.Over(px, py, f.Background.At(x, y, w, h), 1f);
                         if (place != null)
@@ -122,6 +136,7 @@ namespace DMNoteKeyViewer.Core
                     }
                 }
             }
+            });
             if (layer != null) layer.Release();
             return new Baked { Canvas = cv, Scale = scale, PadX = pad, PadY = pad };
         }

@@ -12,8 +12,7 @@ namespace DMNoteKeyViewer
     {
         PaintStack paint;
         int[] paintRegion;                  // 지금 스프라이트 상자가 캔버스에서 차지하는 자리 (x0,y0,x1,y1)
-        Texture2D paintTex;
-        bool paintUp;                       // 텍스처를 다시 올려야 하는지
+        PaintTiles paintTex;                // 화면에 올린 캔버스 (그린 자리만 다시 올려요)
         Dictionary<string, object> paintEl; // null = 새 그림
         int paintPose;
         float paintCx, paintCy;             // 새 그림을 놓을 자리
@@ -280,7 +279,7 @@ namespace DMNoteKeyViewer
             SaveBack(); ClearSel(); DropBack(); StopNukki(); nukLast = null; nukNet = null; nukAi = null; nukAiOf = null; nukPts = null;
             dotTool = PT.Back; dotAt = -10;
             paint = null; paintEl = null; paintHost = null; paintNewS = PaintNewScale; cutPts = null; pDrag = 0; pAsk = false;
-            if (paintTex != null) { Destroy(paintTex); paintTex = null; }
+            if (paintTex != null) { paintTex.Destroy(); paintTex = null; }
         }
 
         void DestroyPaint()
@@ -371,12 +370,12 @@ namespace DMNoteKeyViewer
             else if (nukJob != null)
             {
                 Ui.Blocked = true; layMenu = null; // 계산하는 동안 그림이 바뀌지 않게
-                if (e.type == EventType.KeyDown) { if (e.keyCode == KeyCode.Escape) StopNukki(); e.Use(); }
+                if (e.type == EventType.KeyDown) { if (Shortcuts.Is(e, Act.Close)) StopNukki(); e.Use(); }
             }
             else if (layMenu != null)
             {
                 Ui.Blocked = true; // 메뉴가 떠 있는 동안 뒤는 안 눌리게
-                if (e.type == EventType.KeyDown) { if (e.keyCode == KeyCode.Escape) layMenu = null; e.Use(); }
+                if (e.type == EventType.KeyDown) { if (Shortcuts.Is(e, Act.Close)) layMenu = null; e.Use(); }
             }
             else { if (!SidesEditing(e) && !TextTyping(e)) PaintKeys(e); if (paint == null) return; PaintInput(e, view); }
 
@@ -449,7 +448,8 @@ namespace DMNoteKeyViewer
         {
             bool on = ptool == t;
             if (on) ptName = name;
-            if (PIcon(x, y, icon, name, on)) { if (t == PT.Pick) UsePicker(); else ptool = t; if (t != PT.Cut) cutPts = null; }
+            if (PIcon(x, y, icon, name, on)) PickTool(t);
+            if (ReferenceEquals(ptTip, name)) foreach (var k in ToolKeys) if (k.Value == t) { string s = Shortcuts.Show(k.Key); if (s.Length > 0) ptTip = Loc.T(name) + "  " + s; }
         }
 
         bool PIcon(float x, float y, string icon, string name, bool on)
@@ -648,7 +648,7 @@ namespace DMNoteKeyViewer
             if (x < 0 || y < 0 || x >= paint.W || y >= paint.H) return;
             var c = Color.HSVToRGB(pHue, pSat, pVal); var was = paint.Cur.Shape;
             byte[] see = paint.Cur.Doc.Px;
-            if (fillSee && paint.Layers.Count > 1) { if (paint.Compose()) paintUp = true; see = paint.Flat; }
+            if (fillSee && paint.Layers.Count > 1) { paint.Compose(); see = paint.Flat; }
             var px = Bucket.Fill(paint.Cur.Doc.Px, see, paint.W, paint.H, x, y, new RGBA(c.r, c.g, c.b, 1), fillOpacity, fillTol, fillJoined);
             if (px == null) return;
             var ar = PaintArea(); if (x >= ar[0] && y >= ar[1] && x < ar[2] && y < ar[3]) OnlyIn(px, paint.Cur.Doc.Px, ar); // 상자 안을 눌렀으면 둘레 여유까지 번지지 않게
@@ -840,8 +840,7 @@ namespace DMNoteKeyViewer
         void PaintKeys(Event e)
         {
             if (e.type != EventType.KeyDown) return;
-            bool ctrl = e.control || e.command;
-            if (e.keyCode == KeyCode.Escape || Hotkey.Parse(settings.EditorKey).Matches(e))
+            if (Shortcuts.Is(e, Act.Close) || Shortcuts.Is(e, Act.Editor))
             {
                 if (ptool == PT.Pick || Time.unscaledTime - pickEnd < 0.4f) StopPaintPicker(); // 스포이트만 끝내요
                 else if (pDrag == 1) { paint.End(); if (paint.LastStroke == 0) paint.Undo(); pDrag = 0; }
@@ -858,19 +857,37 @@ namespace DMNoteKeyViewer
                 else AskClosePaint();
             }
             else if (pDrag != 0) { }
-            else if (ctrl && e.keyCode == KeyCode.Z) { if (e.shift) paint.Redo(); else { SelBeforeUndo(); paint.Undo(); } }
-            else if (ctrl && e.keyCode == KeyCode.Y) paint.Redo();
-            else if (ctrl && e.keyCode == KeyCode.S) SavePaint();
-            else if (cutPts != null && (e.keyCode == KeyCode.Return || e.keyCode == KeyCode.KeypadEnter)) DoCut(true);
-            else if (cutPts != null && e.keyCode == KeyCode.Delete) DoCut(false);
-            else if (ptool == PT.Shape && e.keyCode == KeyCode.Delete && CurShape != null && paint.Layers.Count > 1) paint.Remove();
+            else if (Shortcuts.Is(e, Act.Undo)) { SelBeforeUndo(); paint.Undo(); }
+            else if (Shortcuts.Is(e, Act.Redo)) paint.Redo();
+            else if (Shortcuts.Is(e, Act.Save)) SavePaint();
+            else if (cutPts != null && Shortcuts.Is(e, Act.Confirm)) DoCut(true);
+            else if (cutPts != null && Shortcuts.Is(e, Act.Delete)) DoCut(false);
+            else if (ptool == PT.Shape && Shortcuts.Is(e, Act.Delete) && CurShape != null && paint.Layers.Count > 1) paint.Remove();
             else if (ptool == PT.Text && TextKey(e)) { }
             else if (ptool == PT.Select && SelKey(e)) { }
-            else if (e.keyCode == KeyCode.LeftBracket) StepSize(-1);
-            else if (e.keyCode == KeyCode.RightBracket) StepSize(1);
+            else if (Shortcuts.Is(e, Act.SmallBrush)) StepSize(-1);
+            else if (Shortcuts.Is(e, Act.BigBrush)) StepSize(1);
+            else if (ToolKey(e)) { }
             else return;
             e.Use();
         }
+
+        static readonly KeyValuePair<Act, PT>[] ToolKeys =
+        {
+            TK(Act.Pen, PT.Pen), TK(Act.Eraser, PT.Eraser), TK(Act.Scratch, PT.Scratch), TK(Act.Fill, PT.Fill), TK(Act.Pixel, PT.Pixel), TK(Act.Pick, PT.Pick), TK(Act.Shape, PT.Shape), TK(Act.Text, PT.Text),
+            TK(Act.Back, PT.Back), TK(Act.Blur, PT.Blur), TK(Act.Mosaic, PT.Mosaic), TK(Act.Select, PT.Select), TK(Act.Move, PT.Move), TK(Act.Cut, PT.Cut), TK(Act.Nukki, PT.Nukki), TK(Act.Restore, PT.Restore),
+        };
+        static KeyValuePair<Act, PT> TK(Act a, PT t) { return new KeyValuePair<Act, PT>(a, t); }
+
+        /// <summary>도구마다 정해 둔 단축키.</summary>
+        bool ToolKey(Event e)
+        {
+            foreach (var t in ToolKeys)
+                if (Shortcuts.Is(e, t.Key) && (t.Value != PT.Restore || paint.Cur.Doc.HasOriginal)) { PickTool(t.Value); return true; }
+            return false;
+        }
+
+        void PickTool(PT t) { if (t == PT.Pick) UsePicker(); else ptool = t; if (t != PT.Cut) cutPts = null; }
 
         void StepSize(int d)
         {
@@ -1022,25 +1039,19 @@ namespace DMNoteKeyViewer
         // ── 그리기 ──
         void PaintBlit(Rect view)
         {
-            if (paintTex == null) { paintTex = new Texture2D(paint.W, paint.H, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp }; paintUp = true; }
-            if (paint.Compose() || paintUp)
-            {
-                paintUp = false;
-                paintTex.LoadRawTextureData(paint.Flat); // 위쪽 줄부터라 그릴 때 세로를 뒤집어요
-                paintTex.Apply(false);
-            }
-            paintTex.filterMode = pz >= 3 ? FilterMode.Point : FilterMode.Bilinear;
+            paint.Compose();
+            int fx0, fy0, fx1, fy1;
+            if (paintTex == null) { paintTex = new PaintTiles(paint.W, paint.H); paint.TakeFresh(out fx0, out fy0, out fx1, out fy1); paintTex.Update(paint.Flat, 0, 0, paint.W, paint.H); }
+            else if (paint.TakeFresh(out fx0, out fy0, out fx1, out fy1)) paintTex.Update(paint.Flat, fx0, fy0, fx1, fy1);
             var a = PToScr(0, 0); var b = PToScr(paint.W, paint.H);
             float x0 = Mathf.Max(a.x, view.x), y0 = Mathf.Max(a.y, view.y), x1 = Mathf.Min(b.x, view.xMax), y1 = Mathf.Min(b.y, view.yMax);
             if (x1 <= x0 || y1 <= y0) return;
             var r = Rect.MinMaxRect(x0, y0, x1, y1);
-            float w = b.x - a.x, h = b.y - a.y;
             EnsureChecker();
             GUI.DrawTextureWithTexCoords(r, checker, new Rect(0, 0, r.width / (10 * K), r.height / (10 * K)));
             BackDraw(r);
             PaintBack(r);
-            float v0 = (y0 - a.y) / h, v1 = (y1 - a.y) / h;
-            GUI.DrawTextureWithTexCoords(r, paintTex, new Rect((x0 - a.x) / w, v1, (x1 - x0) / w, v0 - v1));
+            paintTex.Draw(Rect.MinMaxRect(a.x, a.y, b.x, b.y), view, pz >= 3);
         }
 
         bool LineMat()
@@ -1182,7 +1193,7 @@ namespace DMNoteKeyViewer
             Ui.Text(Ui.R(x + 16, y + 38, 270, 18), "적용하지 않은 내용은 사라져요", 12, Ui.Dim);
             if (PBtn(x + 16, y + 74, 130, 30, "계속 그리기", true, true)) pAsk = false;
             else if (PBtn(x + 154, y + 74, 130, 30, "버리기", false, true)) ClosePaint();
-            else if (e.type == EventType.KeyDown && e.keyCode == KeyCode.Escape) { pAsk = false; e.Use(); }
+            else if (Shortcuts.Is(e, Act.Close)) { pAsk = false; e.Use(); }
         }
     }
 }

@@ -193,8 +193,8 @@ namespace DMNoteKeyViewer.Core
             if (string.IsNullOrEmpty(s)) return false;
             s = s.Trim().ToLowerInvariant();
             if (s == "transparent") { c = RGBA.Transparent; return true; }
-            if (s.StartsWith("#")) return TryHex(s.Substring(1), out c);
-            if (s.StartsWith("rgb"))
+            if (s.StartsWith("#", StringComparison.Ordinal)) return TryHex(s.Substring(1), out c);
+            if (s.StartsWith("rgb", StringComparison.Ordinal))
             {
                 int open = s.IndexOf('('), close = s.LastIndexOf(')');
                 if (open < 0 || close < open) return false;
@@ -206,7 +206,7 @@ namespace DMNoteKeyViewer.Core
                 for (int i = 0; i < Math.Min(4, parts.Length); i++)
                 {
                     string p = parts[i];
-                    bool pct = p.EndsWith("%");
+                    bool pct = p.EndsWith("%", StringComparison.Ordinal);
                     if (pct) p = p.Substring(0, p.Length - 1);
                     float f;
                     if (!float.TryParse(p, NumberStyles.Float, CultureInfo.InvariantCulture, out f)) return false;

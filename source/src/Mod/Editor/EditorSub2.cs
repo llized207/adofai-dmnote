@@ -93,7 +93,7 @@ namespace DMNoteKeyViewer
         static string SoundName(string reference)
         {
             if (string.IsNullOrEmpty(reference)) return null;
-            string id = reference.StartsWith(Preset.SoundPrefix) ? reference.Substring(Preset.SoundPrefix.Length) : reference;
+            string id = reference.StartsWith(Preset.SoundPrefix, StringComparison.Ordinal) ? reference.Substring(Preset.SoundPrefix.Length) : reference;
             int t = id.LastIndexOf('~');
             return t > 0 ? id.Substring(0, t) : id;
         }
