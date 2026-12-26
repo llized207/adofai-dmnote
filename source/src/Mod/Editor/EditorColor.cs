@@ -721,6 +721,23 @@ namespace DMNoteKeyViewer
             return true;
         }
 
+        /// <summary>손잡이가 캔버스 안에 있는지 (밖이면 안 그리고 안 눌려요. 노트 길은 창보다 길 때가 많아요).</summary>
+        bool GradSeen(Vector2 p) { float m = 8 * K; return p.x > canvasRect.x + m && p.x < canvasRect.xMax - m && p.y > canvasRect.y + m && p.y < canvasRect.yMax - m; }
+
+        /// <summary>선에서 캔버스 안에 있는 부분 (가운데에서 잰 거리).</summary>
+        bool GradSpan(Vector2 c, Vector2 dir, float half, out float a, out float b)
+        {
+            a = -half; b = half;
+            for (int i = 0; i < 2; i++)
+            {
+                float d = i == 0 ? dir.x : dir.y, o = i == 0 ? c.x : c.y, lo = i == 0 ? canvasRect.x : canvasRect.y, hi = i == 0 ? canvasRect.xMax : canvasRect.yMax;
+                if (Mathf.Abs(d) < 1e-5f) { if (o < lo || o > hi) return false; continue; }
+                float t0 = (lo - o) / d, t1 = (hi - o) / d;
+                a = Mathf.Max(a, Mathf.Min(t0, t1)); b = Mathf.Min(b, Mathf.Max(t0, t1));
+            }
+            return b > a;
+        }
+
         Vector2 GradPoint(Vector2 c, Vector2 dir, float half, float pos) { return c + dir * ((pos - 0.5f) * 2 * half); }
 
         float PointerAngle(Vector2 m, Vector2 c, bool start, float rot)
@@ -752,14 +769,14 @@ namespace DMNoteKeyViewer
             if (!GradGeom(out c, out dir, out half, out rot, out bw, out bh)) return false;
             var m = e.mousePosition;
             float lift = 16 * K, sw = 15 * K;
-            if (e.type == EventType.MouseDown && !popRect.Contains(m))
+            if (e.type == EventType.MouseDown && !popRect.Contains(m) && canvasRect.Contains(m))
             {
                 // 색 칩 (위에 있는 것 먼저)
                 for (int i = cpG.Stops.Count - 1; i >= 0; i--)
                 {
                     var p = GradPoint(c, dir, half, cpG.Stops[i].Pos);
                     var chip = new Rect(p.x - sw / 2, p.y - lift - sw / 2, sw, sw);
-                    if (!chip.Contains(m)) continue;
+                    if (!chip.Contains(m) || !GradSeen(chip.center)) continue;
                     if (e.button == 1)
                     {
                         if (cpG.Stops.Count > 2) { cpG.Stops.RemoveAt(i); cpSel = Mathf.Clamp(cpSel, 0, cpG.Stops.Count - 1); SetHsv(cpG.Stops[cpSel].Color); WriteGradient(); }
@@ -780,7 +797,7 @@ namespace DMNoteKeyViewer
                 for (int end = 0; end < 2; end++)
                 {
                     var p = GradPoint(c, dir, half, end);
-                    if ((m - p).magnitude <= 9 * K)
+                    if ((m - p).magnitude <= 9 * K && GradSeen(p))
                     {
                         gradDrag = end == 1 ? 1 : 2;
                         gradAngleOffset = cpG.Angle - PointerAngle(m, c, end == 0, rot);
@@ -854,15 +871,19 @@ namespace DMNoteKeyViewer
 
             // 축 선
             float sa = cpG.Angle + rot;
-            Matrix4x4 m0 = GUI.matrix;
-            GUIUtility.RotateAroundPivot(sa - 90, c);
-            Ui.Fill(new Rect(c.x - half, c.y - 0.75f * K, half * 2, 1.5f * K), new Color(ac.r, ac.g, ac.b, 0.9f * alpha));
-            GUI.matrix = m0;
+            Matrix4x4 m0 = GUI.matrix; float la, lb;
+            if (GradSpan(c, dir, half, out la, out lb))
+            {
+                GUIUtility.RotateAroundPivot(sa - 90, c);
+                Ui.Fill(new Rect(c.x + la, c.y - 0.75f * K, lb - la, 1.5f * K), new Color(ac.r, ac.g, ac.b, 0.9f * alpha));
+                GUI.matrix = m0;
+            }
 
             // 끝 점
             for (int end = 0; end < 2; end++)
             {
                 var p = GradPoint(c, dir, half, end);
+                if (!GradSeen(p)) continue;
                 Ui.Box(new Rect(p.x - 3.5f * K - 1, p.y - 3.5f * K - 1, 7 * K + 2, 7 * K + 2), new Color(0, 0, 0, 0.35f * alpha), 4.5f);
                 Ui.Box(new Rect(p.x - 3.5f * K, p.y - 3.5f * K, 7 * K, 7 * K), new Color(1, 1, 1, alpha), 3.5f);
             }
@@ -872,9 +893,10 @@ namespace DMNoteKeyViewer
             {
                 var st = cpG.Stops[i];
                 var p = GradPoint(c, dir, half, st.Pos);
-                if (st.Pos > 0.0001f && st.Pos < 0.9999f)
+                if (st.Pos > 0.0001f && st.Pos < 0.9999f && GradSeen(p))
                     Ui.Box(new Rect(p.x - 2.5f * K, p.y - 2.5f * K, 5 * K, 5 * K), new Color(1, 1, 1, alpha), 2.5f);
                 var chip = new Rect(p.x - sw / 2, p.y - lift - sw / 2, sw, sw);
+                if (!GradSeen(chip.center)) continue;
                 if (i == cpSel) Ui.Box(new Rect(chip.x - 3 * K, chip.y - 3 * K, chip.width + 6 * K, chip.height + 6 * K), new Color(ac.r, ac.g, ac.b, alpha), 6);
                 DrawSwatch(chip, st.Color, null);
                 Ui.Box(chip, new Color(0, 0, 0, 0), 4, new Color(1, 1, 1, alpha), 1.5f);

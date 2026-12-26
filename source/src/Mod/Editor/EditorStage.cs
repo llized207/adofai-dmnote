@@ -30,7 +30,11 @@ namespace DMNoteKeyViewer
             var r = StageRect(s, Zz); var c = Ui.Hex("#55555b");
             Ui.Fill(new Rect(r.x - 1, r.y - 1, r.width + 2, 1), c); Ui.Fill(new Rect(r.x - 1, r.yMax, r.width + 2, 1), c);
             Ui.Fill(new Rect(r.x - 1, r.y, 1, r.height), c); Ui.Fill(new Rect(r.xMax, r.y, 1, r.height), c);
-            Ui.Text(new Rect(r.x, r.y - 17 * K, Mathf.Max(60 * K, r.width), 16 * K), Loc.F("게임 화면 {0} × {1}", Screen.width, Screen.height), 10, Ui.Dim);
+            // [3D 보기] 단추에 가려지면 단추 오른쪽으로 비켜요
+            var lab = new Rect(r.x, r.y - 17 * K, Mathf.Max(60 * K, r.width), 16 * K);
+            var btn = Btn3D; btn.x -= canvasRect.x; btn.y -= canvasRect.y;
+            if (lab.yMax > btn.y && lab.y < btn.yMax && lab.x < btn.xMax + 8 * K && lab.xMax > btn.x) lab.xMin = Mathf.Min(btn.xMax + 8 * K, Mathf.Max(lab.x, lab.xMax - 60 * K));
+            Ui.Text(lab, Loc.F("게임 화면 {0} × {1}", Screen.width, Screen.height), 10, Ui.Dim);
         }
 
         // ── 카메라: 키뷰어(프리셋·탭)마다 마지막에 보던 곳과 배율을 기억해요 ──

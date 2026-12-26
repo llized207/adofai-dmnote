@@ -417,8 +417,9 @@ namespace DMNoteKeyViewer
             // 아래: 도움말
             string tip = ptool == PT.Cut ? (cutPts == null ? (cutShape == "lasso" ? "원하는 모양을 따라 그려 주세요" : "끌어서 모양을 그려 주세요 (Shift: 가로세로 같게)") : "안쪽을 끌면 옮겨져요. 오른쪽에서 남길지 지울지 골라 주세요")
                 : ptool == PT.Nukki ? NukkiTip() : ptool == PT.Select ? SelTip() : ptool == PT.Scratch ? "긋는 자리마다 다른 색이 나와요 · [ ]: 굵기 · 휠: 확대" : ptool == PT.Back ? "그림 뒤에 깔 색이나 이미지를 골라요 · 휠: 확대 · 오른쪽 버튼 끌기: 옮겨 보기" : ptool == PT.Fill ? "누른 곳과 이어진 같은 색이 한 번에 채워져요 · Alt+클릭: 색 뽑기 · 휠: 확대" : ptool == PT.Pixel ? "누르거나 끌면 칸에 맞춰 찍혀요 · Alt+클릭: 색 뽑기 · [ ]: 칸 크기 · 휠: 확대" : ptool == PT.Move ? "끌면 고른 레이어가 옮겨져요" : ptool == PT.Text ? TextTip() : ptool == PT.Shape ? "끌면 도형이 생겨요 · Ctrl+모서리 클릭: 그 모서리만 라운딩 · Shift: 가로세로 같게" : ptool == PT.Mosaic ? "칠한 곳만 픽셀로 바뀌어요 · 강도가 셀수록 픽셀이 커져요 · [ ]: 굵기" : ptool == PT.Blur ? "칠한 곳만 흐려져요 · 다시 칠하면 더 흐려져요 · [ ]: 굵기" : ptool == PT.Restore ? "지운 곳을 원래대로 되살려요" : ptool == PT.Pick ? (paintPicking ? "화면 아무 곳이나 클릭하면 그 색을 가져와요 (오른쪽 클릭·Esc 취소)" : "그림에서 색을 눌러 뽑아요") : "휠: 확대 · 오른쪽 버튼 끌기: 옮겨 보기 · [ ]: 굵기";
-            Ui.Text(Ui.R(88, WH - 30, WW - 400 - LayW, 29), Loc.T(ptName) + "  ·  " + Loc.T(tip), 11, Ui.Dim);
-            Ui.Text(Ui.R(WW - 330 - LayW, WH - 30, 108, 29), paint.W + "×" + paint.H + " · " + Mathf.RoundToInt(pz * 100) + "%", 11, Ui.Dim, TextAnchor.MiddleRight);
+            string size = paint.W + "×" + paint.H + " · " + Mathf.RoundToInt(pz * 100) + "%"; float sizeR = WW - 222 - LayW, sizeW = Ui.TextWidth(size, 11, false) + 4;
+            Ui.TextShrink(Ui.R(88, WH - 30, sizeR - sizeW - 12 - 88, 29), Loc.T(ptName) + "  ·  " + Loc.T(tip), 11, 9, Ui.Dim, TextAnchor.MiddleLeft); // 크기 글자와 안 겹치게
+            Ui.Text(Ui.R(sizeR - sizeW, WH - 30, sizeW, 29), size, 11, Ui.Dim, TextAnchor.MiddleRight);
 
             PaintPanel(e);
             PaintLayerPanel(e);
