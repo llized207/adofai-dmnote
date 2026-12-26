@@ -30,6 +30,13 @@ namespace DMNoteKeyViewer.Core
         public string Monitor, MonitorId, Owner;
         public int Fps;
 
+        /// <summary>버츄얼 요소 (media = "puppet"). Path = 프리셋 안 html, Look = 보이는 곳(full·bust·head), Follow = 마우스를 봐요.</summary>
+        public bool Puppet, Follow;
+        public string Face, Look;
+        /// <summary>화면에 그려진 네모 (px, 왼쪽 위 기준): 마우스 쪽을 바라보려고 그리는 쪽이 적어 둬요.</summary>
+        public float AtX, AtY, AtW, AtH;
+
+        public static bool IsPuppet(object raw) { return J.Str(raw, "media") == "puppet"; }
         public static bool IsVideo(object raw) { return J.Str(raw, "media") == "video"; }
         public static bool IsScreen(object raw) { return J.Str(raw, "media") == "screen"; }
 
@@ -45,6 +52,12 @@ namespace DMNoteKeyViewer.Core
                 r.key = r.Monitor + "|" + r.MonitorId + (r.Cursor ? "|1" : "|0"); // 같은 모니터는 한 번만 가져와서 같이 써요
                 return r;
             }
+            if (IsPuppet(raw))
+                return new CamRef
+                {
+                    Device = "", Puppet = true, Id = J.Str(raw, "id", "") ?? "", Path = J.Str(raw, "puppetFile", "") ?? "",
+                    Face = J.Str(raw, "puppetFace", "basic") ?? "basic", Look = J.Str(raw, "puppetView", "full") ?? "full", Follow = J.Str(raw, "puppetGaze", "mouse") == "mouse",
+                };
             if (!IsVideo(raw)) return new CamRef { Device = J.Str(raw, "device", "") ?? "" };
             return new CamRef
             {
@@ -298,7 +311,7 @@ namespace DMNoteKeyViewer.Core
         /// <summary>이 장면이 쓰는 캠 장치 이름 ("" = 기본 캠).</summary>
         public readonly List<string> CamDevices = new List<string>();
         /// <summary>이 장면이 쓰는 영상 파일들.</summary>
-        public readonly List<CamRef> Videos = new List<CamRef>();
+        public readonly List<CamRef> Videos = new List<CamRef>(), Puppets = new List<CamRef>();
 
         readonly List<Elem> elems = new List<Elem>();
         readonly List<SpriteVis> sprites = new List<SpriteVis>();
@@ -953,11 +966,12 @@ namespace DMNoteKeyViewer.Core
                     if (cv.CropT + cv.CropB > 0.95f) cv.CropB = 0.95f - cv.CropT;
                     if (cv.W <= 0 || cv.H <= 0) continue;
                     cv.Ref = CamRef.From(raw);
-                    if (cv.Ref.Video || cv.Ref.Screen)
+                    if (cv.Ref.Video || cv.Ref.Screen || cv.Ref.Puppet)
                     {
                         cv.Ref.BoxW = cv.W * Scale; cv.Ref.BoxH = cv.H * Scale;
                         cv.Ref.CropW = 1 - cv.CropL - cv.CropR; cv.Ref.CropH = 1 - cv.CropT - cv.CropB;
                         if (cv.Ref.Video) Videos.Add(cv.Ref);
+                        if (cv.Ref.Puppet) Puppets.Add(cv.Ref);
                     }
                     else if (!CamDevices.Contains(cv.Ref.Device)) CamDevices.Add(cv.Ref.Device);
                     cams.Add(cv);

@@ -141,6 +141,7 @@ namespace DMNoteKeyViewer
         {
             opacity *= st.Alpha;
             if (opacity <= 0) return;
+            var at = st.Ref; if (at != null && at.Puppet) { at.AtX = box.x; at.AtY = box.y; at.AtW = box.width; at.AtH = box.height; } // 버츄얼이 마우스 쪽을 보게
             bool hit;
             var shape = Find(st, box, uv, clip, rot, s, opacity, part, out hit);
             if (!hit)

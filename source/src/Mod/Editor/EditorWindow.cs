@@ -988,6 +988,7 @@ namespace DMNoteKeyViewer
                 case "addcam": case "cam": return "el-cam";
                 case "addvideo": case "video": return "el-video";
                 case "addmonitor": case "monitor": return "el-monitor";
+                case "addpuppet": case "puppet": return "el-puppet";
                 default: return "plus";
             }
         }

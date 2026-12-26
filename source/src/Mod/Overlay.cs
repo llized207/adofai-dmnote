@@ -815,6 +815,7 @@ namespace DMNoteKeyViewer
             CamManager.Tick(EditorWindow.IsOpen);
             CamManager.TickVideos();
             CamManager.TickMonitors();
+            CamManager.TickPuppets();
             // F9 = 편집 창 열기 (닫기는 편집 창이 받아요)
             if (!EditorWindow.IsOpen && !SettingsUI.CapturingKey && Time.frameCount - EditorWindow.ClosedFrame > 5 && Application.isFocused && Shortcuts.Down(Act.Editor))
             {
@@ -950,6 +951,7 @@ namespace DMNoteKeyViewer
                     KeepTextures(oldKeys, sceneTag);
                     CamManager.Keep(scene.CamDevices);
                     CamManager.KeepVideos(scene.Videos);
+                    CamManager.KeepPuppets(scene.Puppets);
                     SceneVersion++;
                     if (openEditorWhenReady) { openEditorWhenReady = false; EditorWindow.Open(); }
                     ApplyToggles();

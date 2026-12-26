@@ -231,7 +231,7 @@ namespace DMNoteKeyViewer
         {
             if (selKind == 0) return new[] { "키", "노트", "카운터", "꾸미기" };
             if (selKind == 1) return new[] { "칸", "카운터" };
-            if (selKind == 3) return new[] { CamRef.IsVideo(El()) ? "영상" : CamRef.IsScreen(El()) ? "모니터" : "캠" };
+            if (selKind == 3) return new[] { CamRef.IsPuppet(El()) ? "버츄얼" : CamRef.IsVideo(El()) ? "영상" : CamRef.IsScreen(El()) ? "모니터" : "캠" };
             if (selKind == 4) return new[] { "그래프" };
             if (selKind == 5) return new[] { "노브" };
             if (selKind == 6) return new[] { "커서 트래커" };
@@ -255,7 +255,7 @@ namespace DMNoteKeyViewer
             string ln = J.Str(el, "layerName");
             if (!string.IsNullOrEmpty(ln)) return ln;
             if (selKind == 2 && TextStyle(el) != null) return TextName(TextStyle(el));
-            return selKind == 3 ? (CamRef.IsVideo(el) ? "영상" : CamRef.IsScreen(el) ? "모니터 화면" : "캠") : selKind == 4 ? "그래프" : selKind == 5 ? "노브" : selKind == 6 ? "커서 트래커" : "이미지";
+            return selKind == 3 ? (CamRef.IsPuppet(el) ? "버츄얼" : CamRef.IsVideo(el) ? "영상" : CamRef.IsScreen(el) ? "모니터 화면" : "캠") : selKind == 4 ? "그래프" : selKind == 5 ? "노브" : selKind == 6 ? "커서 트래커" : "이미지";
         }
 
         List<CardDef> BuildCards(string tab)
@@ -268,12 +268,12 @@ namespace DMNoteKeyViewer
             else if (tab == "노트") BuildNoteCards(built, el);
             else if (tab == "꾸미기") BuildDecoCards(built, el);
             else if (tab == "카운터") BuildCounterCards(built, el, selKind == 1);
-            else if (tab == "캠" || tab == "영상" || tab == "모니터") BuildCamCards(built, el);
+            else if (tab == "캠" || tab == "영상" || tab == "모니터" || tab == "버츄얼") BuildCamCards(built, el);
             else if (tab == "그래프") BuildGraphCards(built, el);
             else if (tab == "노브") BuildKnobCards(built, el);
             else if (tab == "커서 트래커") BuildCursorCards(built, el);
             else BuildSpriteCards(built, el);
-            if (Multi && (tab == "키" || tab == "칸" || tab == "이미지" || tab == "텍스트" || tab == "캠" || tab == "영상" || tab == "모니터" || tab == "그래프" || tab == "노브" || tab == "커서 트래커"))
+            if (Multi && (tab == "키" || tab == "칸" || tab == "이미지" || tab == "텍스트" || tab == "캠" || tab == "영상" || tab == "모니터" || tab == "버츄얼" || tab == "그래프" || tab == "노브" || tab == "커서 트래커"))
             {
                 // 다중 선택: 매핑·위치 카드 대신 다중 선택 카드 (나머지 모양 설정은 그대로, 모두에 적용)
                 BuildMultiCards(cards, tab == "키");
@@ -717,6 +717,7 @@ namespace DMNoteKeyViewer
         void BuildCamCards(List<CardDef> cards, Dictionary<string, object> el)
         {
             BuildTransformCard(cards, el);
+            if (CamRef.IsPuppet(el)) { BuildPuppetCards(cards, el); BuildCamCrop(cards, el); return; } // 네모 외곽선·그림자는 캐릭터에 안 어울려서 뺐어요
             var a = new CardDef();
             bool video = CamRef.IsVideo(el), screen = CamRef.IsScreen(el);
             if (video) BuildVideoRows(a, el);
@@ -745,6 +746,12 @@ namespace DMNoteKeyViewer
             if (!video) a.Rows.Add(Num("copa", "불투명도", "opacity", 100, "%", el, 0, 100));
             cards.Add(a);
             if (video) BuildVideoCards(cards, el);
+            BuildCamCrop(cards, el);
+            BuildCamShape(cards, el);
+        }
+
+        void BuildCamCrop(List<CardDef> cards, Dictionary<string, object> el)
+        {
             var c = new CardDef();
             c.Rows.Add(Num("cl", "자르기 왼쪽", "cropLeft", 0, "%", el, 0, 90));
             c.Rows.Add(Num("cr", "자르기 오른쪽", "cropRight", 0, "%", el, 0, 90));
@@ -755,7 +762,10 @@ namespace DMNoteKeyViewer
             f.Rows.Add(Tog("좌우 반전", "flipX", false, el));
             f.Rows.Add(Tog("상하 반전", "flipY", false, el));
             cards.Add(f);
+        }
 
+        void BuildCamShape(List<CardDef> cards, Dictionary<string, object> el)
+        {
             // 모양: 라운딩·외곽선·그림자 (이 모드 전용)
             var g = new CardDef();
             g.Rows.Add(Num("crad", "라운딩", "radius", 0, "px", el, 0, 500));

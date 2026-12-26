@@ -94,7 +94,9 @@ Ctrl+F10 → [프리셋] → [편집 열기]로 DM Note의 편집 화면을 참�
 - 입력: 게임 창 포커스와 상관없이 읽어요 (넘패드·한/영·한자·마우스 버튼 포함. 맥은 권한을 켰을 때)
 
 ### 이것도 돼요
-키 소리, 텍스트 요소, 그래프, 노브(마우스 휠), 커서 트래커, 움직이는 GIF·WebP 이미지(손실·무손실 모두), 글자 그라데이션(회전한 키 포함), 프리셋 글꼴, 영상, 웹캠(캠), 모니터 화면(고른 모니터를 실시간으로. 이 컴퓨터에서 직접 고른 모니터만 보여요) 요소
+키 소리, 텍스트 요소, 그래프, 노브(마우스 휠), 커서 트래커, 움직이는 GIF·WebP 이미지(손실·무손실 모두), 글자 그라데이션(회전한 키 포함), 프리셋 글꼴, 영상, 웹캠(캠), 모니터 화면(고른 모니터를 실시간으로. 이 컴퓨터에서 직접 고른 모니터만 보여요), 버츄얼 요소
+
+**버츄얼**: 웹페이지(.html)로 만든 2D 캐릭터를 게임 안에 띄워요. 표정·보이는 곳(전신·상반신·얼굴)·시선을 고르고, 웹캠으로 고개·눈·입을 따라 하게 하거나 마이크로 입을 움직일 수 있어요. 얼굴 추적은 컴퓨터 안에서만 계산하고 영상·소리를 저장하거나 보내지 않아요. 머리·몸·뒷머리·눈동자 그림이 정해진 모양으로 들어 있는 파일만 읽어요 (Live2D·VRM은 안 돼요). 맥에서는 웹캠·마이크를 못 써요
 
 ### 성능
 4.0.0에서 불러오기, 편집, 그림판, 저장을 전부 재 보고 느린 곳을 고쳤어요.
@@ -213,7 +215,9 @@ You can also open it with Ctrl+F10 → [Preset] → [Open editor]. It runs insid
 - Input: read whether or not the game window has focus (including the numpad, Korean/English and Hanja keys, and mouse buttons; on a Mac, once you allow it)
 
 ### Also included
-Key sounds, text elements, graphs, knobs (mouse wheel), a cursor tracker, animated GIF and WebP images (lossy and lossless), gradient text (also on rotated keys), preset fonts, and video, webcam and monitor view elements (a live view of the monitor you pick; only monitors picked on your own PC are shown)
+Key sounds, text elements, graphs, knobs (mouse wheel), a cursor tracker, animated GIF and WebP images (lossy and lossless), gradient text (also on rotated keys), preset fonts, and video, webcam and monitor view elements (a live view of the monitor you pick; only monitors picked on your own PC are shown), plus avatars
+
+**Avatars**: show a 2D character built as a web page (.html) inside the game. Pick its expression, framing (full body, upper body, face) and gaze, let it follow your head, eyes and mouth through your webcam, or move its mouth with your microphone. Face tracking runs only on your computer; no video or sound is saved or sent. Only files that contain head, body, back hair and iris images in the expected layout work (not Live2D or VRM). The webcam and microphone are not available on Mac
 
 ### Performance
 For 4.0.0, loading, editing, painting and saving were all measured and the slow parts were fixed.

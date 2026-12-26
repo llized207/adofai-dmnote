@@ -66,6 +66,9 @@ namespace DMNoteKeyViewer.Core
                 RRLine(x, y, 2.5f, 4.5f, 19, 15, 3, W) || Poly(x, y, 9.6f, 8, 16, 12, 9.6f, 16) },
             { "el-monitor", (x, y) =>
                 RRLine(x, y, 2.5f, 3.5f, 19, 13, 2.2f, W) || Seg(x, y, 12, 16.5f, 12, 20.5f, 1) || Seg(x, y, 7.5f, 20.5f, 16.5f, 20.5f, 1) },
+            { "el-puppet", (x, y) =>
+                Ring(x, y, 12, 13.4f, 8.2f, W) && !(y < 8.4f && x > 6.2f && x < 9.4f) || Poly(x, y, 3.6f, 1.8f, 11.2f, 5.2f, 4.2f, 11.4f) && !Poly(x, y, 5.6f, 5, 8.6f, 6.4f, 5.9f, 8.8f) || Poly(x, y, 20.4f, 1.8f, 12.8f, 5.2f, 19.8f, 11.4f) && !Poly(x, y, 18.4f, 5, 15.4f, 6.4f, 18.1f, 8.8f) ||
+                Disc(x, y, 8.9f, 13, 1.35f) || Disc(x, y, 15.1f, 13, 1.35f) || Seg(x, y, 10, 17, 12, 16.3f, 0.7f) || Seg(x, y, 14, 17, 12, 16.3f, 0.7f) },
             // 그림판 도구
             { "addimage", (x, y) =>
                 RRLine(x, y, 3, 6.5f, 15, 13.5f, 2.2f, W) && !RR(x, y, 13, 1, 11, 10.5f, 0) || Disc(x, y, 7.6f, 11, 1.6f) || Poly(x, y, 4.5f, 18.5f, 9, 13.2f, 11.5f, 16, 13.4f, 14, 16.6f, 18.5f) ||

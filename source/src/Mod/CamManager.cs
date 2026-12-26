@@ -110,6 +110,7 @@ namespace DMNoteKeyViewer
             if (r == null) return null;
             if (r.Screen) return Monitor(r, zoom);
             if (r.Video) return Video(r);
+            if (r.Puppet) return Puppet(r, zoom);
             string dev = Resolve(r.Device);
             if (dev == null) return null;
             var c = Open(dev);
@@ -162,6 +163,7 @@ namespace DMNoteKeyViewer
         {
             if (r != null && r.Screen) return MonitorManager.Status(r);
             if (r != null && r.Video) return VideoManager.Status(r);
+            if (r != null && r.Puppet) return PuppetManager.Status(r);
             if (!Plat.CameraOk) return "맥에서는 얼불춤이 캠을 쓸 수 없어요";
             if (DeviceNames().Length == 0) return "연결된 캠이 없어요";
             string dev = Resolve(r != null ? r.Device : null);
@@ -178,7 +180,9 @@ namespace DMNoteKeyViewer
         public static void Keep(IList<string> devices)
         {
             var want = new HashSet<string>();
+            lastKeep = devices;
             if (devices != null) foreach (var d in devices) { var r = Resolve(d); if (r != null) want.Add(r); }
+            if (extra != null) want.Add(extra);
             var drop = new List<string>();
             foreach (var kv in live) if (!want.Contains(kv.Key)) drop.Add(kv.Key);
             foreach (var k in drop)
@@ -194,7 +198,50 @@ namespace DMNoteKeyViewer
             }
         }
 
-        public static void StopAll() { Keep(null); KeepVideos(null); StopMonitors(); }
+        public static void StopAll() { StopPuppets(); Keep(null); KeepVideos(null); StopMonitors(); lastKeep = null; }
+
+        // ── 버츄얼 (PuppetManager) ── 여기서 오류가 나도 키뷰어는 계속 그려지게 감싸요
+        static bool pupUsed, pupErr;
+        static string extra;            // 얼굴 추적이 쓰는 캠 (장면에 캠 요소가 없어도 켜 둬요)
+        static IList<string> lastKeep;  // 장면이 쓰는 캠들
+
+        static Texture Puppet(CamRef r, float zoom)
+        {
+            pupUsed = true;
+            try { return PuppetManager.Get(r, zoom); }
+            catch (Exception e) { PupFail(e); return null; }
+        }
+
+        static void PupFail(Exception e) { if (!pupErr) { pupErr = true; Main.Log("버츄얼 오류: " + e); } }
+
+        public static void TickPuppets()
+        {
+            if (!pupUsed) return;
+            try { PuppetManager.Tick(); } catch (Exception e) { PupFail(e); }
+        }
+
+        public static void KeepPuppets(IList<CamRef> refs)
+        {
+            if (!pupUsed) return;
+            try { PuppetManager.Keep(refs); } catch (Exception e) { PupFail(e); }
+        }
+
+        static void StopPuppets()
+        {
+            if (!pupUsed) return;
+            try { PuppetManager.StopAll(); } catch (Exception e) { PupFail(e); }
+        }
+
+        /// <summary>얼굴 추적용 캠 화면. 아직 안 켜졌으면 null.</summary>
+        public static WebCamTexture TrackCam(string device)
+        {
+            string dev = Resolve(device);
+            if (dev != extra) { extra = dev; Keep(lastKeep); }
+            return dev == null ? null : Get(new CamRef { Device = dev }, false) as WebCamTexture;
+        }
+
+        /// <summary>얼굴 추적을 끄면: 캠 요소가 안 쓰는 캠이면 같이 꺼요.</summary>
+        public static void ReleaseTrackCam() { if (extra == null) return; extra = null; Keep(lastKeep); }
 
         // ── 모니터 화면 (MonitorManager) ── 여기서 오류가 나도 키뷰어는 계속 그려지게 감싸요
         static bool monUsed, monErr;

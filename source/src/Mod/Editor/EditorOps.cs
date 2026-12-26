@@ -35,6 +35,7 @@ namespace DMNoteKeyViewer
                 opts.Add(new KeyValuePair<string, string>("캠 추가", "addcam"));
                 opts.Add(new KeyValuePair<string, string>("영상 추가 (파일 고르기)", "addvideo"));
                 opts.Add(new KeyValuePair<string, string>("모니터 화면 추가", "addmonitor"));
+                opts.Add(new KeyValuePair<string, string>("버츄얼 추가 (파일 고르기)", "addpuppet"));
                 opts.Add(new KeyValuePair<string, string>("그림 그리기", "adddraw"));
             }
             bool adding = hit < 0;
@@ -127,7 +128,7 @@ namespace DMNoteKeyViewer
                     if (selKind == 2) opts.Add(HostIndex(El()) >= 0 ? new KeyValuePair<string, string>("키에서 떼기", "detach") : new KeyValuePair<string, string>("키에 붙이기", "attach"));
                     if (selKind == 2 && TextStyle(El()) != null) opts.Add(new KeyValuePair<string, string>("글자 분리", "textpick"));
                     opts.Add(new KeyValuePair<string, string>("복제", "dup"));
-                    opts.Add(new KeyValuePair<string, string>(selKind == 1 ? "칸 삭제" : selKind == 3 ? (CamRef.IsVideo(El()) ? "영상 삭제" : CamRef.IsScreen(El()) ? "모니터 화면 삭제" : "캠 삭제") : selKind == 4 ? "그래프 삭제" : selKind == 5 ? "노브 삭제" : selKind == 6 ? "커서 트래커 삭제" : TextStyle(El()) != null ? "삭제" : "이미지 삭제", "del"));
+                    opts.Add(new KeyValuePair<string, string>(selKind == 1 ? "칸 삭제" : selKind == 3 ? (CamRef.IsPuppet(El()) ? "버츄얼 삭제" : CamRef.IsVideo(El()) ? "영상 삭제" : CamRef.IsScreen(El()) ? "모니터 화면 삭제" : "캠 삭제") : selKind == 4 ? "그래프 삭제" : selKind == 5 ? "노브 삭제" : selKind == 6 ? "커서 트래커 삭제" : TextStyle(El()) != null ? "삭제" : "이미지 삭제", "del"));
                 }
             }
             return opts;
@@ -160,6 +161,7 @@ namespace DMNoteKeyViewer
                 case "addcam": AddCam(rx, ry); break;
                 case "addvideo": AddVideo(rx, ry); break;
                 case "addmonitor": AddMonitor(rx, ry); break;
+                case "addpuppet": AddPuppet(rx, ry); break;
                 case "tokey": SpriteToKey(El()); break;
                 case "attach": AttachPicked(); break;
                 case "level": MergeLevels(); break;

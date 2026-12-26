@@ -55,6 +55,18 @@ https://github.com/SkyTNT/anime-segmentation
 License: Apache-2.0 — 전문은 licenses/U2NET_LICENSE.txt와 같은 Apache License 2.0
 
 
+MediaPipe 얼굴 찾기·얼굴 점 모델
+------------------------------
+
+facenet.bin은 Google MediaPipe의 face_detection_short_range.tflite와
+face_landmark.tflite를 이 모드의 형식으로 바꾼 것이에요 (가중치는 그대로,
+계산 순서만 남겼어요. 바꾸는 코드: tools/make_facenet.py).
+얼굴 네모를 잡는 순서(src/Core/FaceNet.cs)도 MediaPipe의 방식을 따랐어요.
+Copyright The MediaPipe Authors.
+https://github.com/google-ai-edge/mediapipe
+License: Apache-2.0 — 전문은 licenses/U2NET_LICENSE.txt와 같은 Apache License 2.0
+
+
 실행 중에 내려받는 글꼴 (모드에 들어 있지 않음)
 -------------------------------------------
 

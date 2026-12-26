@@ -63,7 +63,7 @@ namespace DMNoteKeyViewer
             var l = ElemList(kind);
             var el = l != null && index >= 0 && index < l.Count ? l[index] as Dictionary<string, object> : null;
             if (kind == 2) return TextStyle(el) != null ? "text" : "image";
-            return CamRef.IsVideo(el) ? "el-video" : CamRef.IsScreen(el) ? "el-monitor" : "el-cam";
+            return CamRef.IsPuppet(el) ? "el-puppet" : CamRef.IsVideo(el) ? "el-video" : CamRef.IsScreen(el) ? "el-monitor" : "el-cam";
         }
 
         string LayerName(int kind, int i, Dictionary<string, object> el)
@@ -78,6 +78,7 @@ namespace DMNoteKeyViewer
                 string vf = VideoName(el);
                 return vf.Length > 0 ? vf : Loc.F("영상 {0}", i + 1);
             }
+            if (kind == 3 && CamRef.IsPuppet(el)) { string pn = PuppetName(el); return pn.Length > 0 ? pn : Loc.F("버츄얼 {0}", i + 1); }
             if (kind == 3) return Loc.F(CamRef.IsScreen(el) ? "모니터 화면 {0}" : "캠 {0}", i + 1);
             if (kind == 4) return Loc.F("그래프 {0}", i + 1);
             if (kind == 5) return Loc.F("노브 {0}", i + 1);
@@ -475,7 +476,7 @@ namespace DMNoteKeyViewer
                     }
                 case 4: // 추가
                     {
-                        var opts = Opts("키 추가", "key", "KPS 칸 추가", "stat", "그래프 추가", "graph", "노브 추가", "knob", "커서 트래커 추가", "cursor", "텍스트 추가", "text", "이미지 추가 (파일 고르기)", "sprite", "그림 그리기", "draw", "캠 추가", "cam", "영상 추가 (파일 고르기)", "video", "모니터 화면 추가", "monitor");
+                        var opts = Opts("키 추가", "key", "KPS 칸 추가", "stat", "그래프 추가", "graph", "노브 추가", "knob", "커서 트래커 추가", "cursor", "텍스트 추가", "text", "이미지 추가 (파일 고르기)", "sprite", "그림 그리기", "draw", "캠 추가", "cam", "영상 추가 (파일 고르기)", "video", "모니터 화면 추가", "monitor", "버츄얼 추가 (파일 고르기)", "puppet");
                         float h = (opts.Count * 28 + 8) * K, w = 230 * K;
                         float cx = viewX + canvasRect.width / 2 / Z, cy = viewY + (BarY - TitleH) * K / 2 / Z;
                         OpenDropdown(new Rect(r.x, r.y - h - 4 * K, w, h), opts, v =>
@@ -485,6 +486,7 @@ namespace DMNoteKeyViewer
                             else if (v == "cam") AddCam(cx, cy);
                             else if (v == "video") AddVideo(cx, cy);
                             else if (v == "monitor") AddMonitor(cx, cy);
+                            else if (v == "puppet") AddPuppet(cx, cy);
                             else if (v == "draw") OpenPaintNew(cx, cy);
                             else if (v == "text") AddTextElement(cx, cy);
                             else if (v == "graph") AddGraph(cx, cy);
