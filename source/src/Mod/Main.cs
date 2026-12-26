@@ -91,6 +91,7 @@ namespace DMNoteKeyViewer
         public string Key = "";
         public float PosX, PosY, Size = 1f;
         public float ViewX, ViewY, ViewZoom; // 편집 창 카메라: 보고 있던 곳의 가운데와 배율 (ViewZoom 0 = 아직 안 움직임 → 게임 화면 네모를 가운데로)
+        [System.Xml.Serialization.XmlIgnore] public bool Fresh; // 방금 처음 불러온 키뷰어: 화면에 뜰 때 가운데로 (Overlay.CenterFresh)
         public bool NoOverlay; // 3.53~3.55 오버레이 칸을 뺀 뒤 위치를 맞췄는지 (Overlay.KeepAfterDrop). 새로 만든 위치는 처음부터 true
     }
 
@@ -112,9 +113,10 @@ namespace DMNoteKeyViewer
                     Settings.PosX = p.PosX; Settings.PosY = p.PosY; Settings.Size = p.Size;
                     return sizeChanged;
                 }
-            // 처음 보는 키뷰어는 지금 자리를 이어받되, 화면 밖이면 안으로 (안 보이는 채로 시작하지 않게)
-            Settings.PosX = Mathf.Clamp01(Settings.PosX); Settings.PosY = Mathf.Clamp01(Settings.PosY);
+            // 처음 보는 키뷰어는 게임 화면 가운데 (크기를 알게 되면 Overlay.CenterFresh가 정확히 맞춰요)
+            Settings.PosX = Settings.PosY = 0.5f;
             SavePlacement(presetFile, tab);
+            var fresh = FindPlacement(key); if (fresh != null) fresh.Fresh = true;
             return false;
         }
 

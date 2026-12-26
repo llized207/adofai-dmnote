@@ -617,6 +617,8 @@ namespace DMNoteKeyViewer
             b.Rows.Add(Drop("노트 정렬", "noteAlignment", "center", el, Opts("왼쪽", "left", "중앙", "center", "오른쪽", "right")));
             cards.Add(b);
 
+            cards.Add(OwnNoteCard(el));
+
             var c = new CardDef();
             c.Rows.Add(new Row { Kind = RK.ColorRow, Label = "노트 색상", Overlay = true, Track = true, Acc = active => CAcc.Note(el) });
             c.Rows.Add(Num("nop", "노트 불투명도", "noteOpacity", 80, "%", el, 0, 100));

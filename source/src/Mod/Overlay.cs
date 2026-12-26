@@ -935,6 +935,7 @@ namespace DMNoteKeyViewer
                     if (workShift && scene != null) KeepOnScreen(scene, workScene);
                     workShift = false;
                     KeepAfterDrop(workScene, true);
+                    CenterFresh(workScene);
                     var oldKeys = scene != null ? scene.UsedKeys : null;
                     if (scene != null) scene.Dispose();
                     PushCountsToScene(workScene);
@@ -1207,9 +1208,27 @@ namespace DMNoteKeyViewer
         static float Shift(float p, float screen, float was, float now, float move)
         {
             if (Mathf.Abs(was - now) < 0.01f && Mathf.Abs(move) < 0.01f) return p;
-            float at = Place(p, screen, was) + move, room = Mathf.Max(0, screen - now); // 멀리 끌어도 기준(편집 창의 검은 네모)이 안 밀리게 넉넉히
+            return ToPos(Place(p, screen, was) + move, screen, now);
+        }
+
+        /// <summary>Place를 거꾸로: 화면 왼쪽(위)에서 at만큼 떨어진 자리의 %.</summary>
+        static float ToPos(float at, float screen, float now)
+        {
+            float room = Mathf.Max(0, screen - now); // 멀리 끌어도 기준(편집 창의 검은 네모)이 안 밀리게 넉넉히
             float q = at < 0 ? at / Mathf.Max(1, now) : at > room ? 1 + (at - room) / Mathf.Max(1, now) : room > 0 ? at / room : 0;
             return Mathf.Clamp(q, -5000f, 5000f);
+        }
+
+        /// <summary>처음 불러온 키뷰어: 요소들(노트가 지나가는 길 말고)이 게임 화면(편집 창의 검은 네모) 한가운데에 오게.</summary>
+        void CenterFresh(Scene b)
+        {
+            var p = Main.FindPlacement(Main.PlacementKey(settings.PresetFile, b.Layout.TabId));
+            if (p == null || !p.Fresh) return;
+            p.Fresh = false;
+            float s = PixelScale, mg = Mathf.Max(0, settings.OverlayMargin) * Screen.height / 1080f;
+            p.PosX = settings.PosX = ToPos(Screen.width / 2f - mg - (b.Layout.Width / 2 - b.BoundsX) * s, Screen.width - 2 * mg, b.BoundsW * s);
+            p.PosY = settings.PosY = ToPos(Screen.height / 2f - mg - (b.Layout.Height / 2 - b.BoundsY) * s, Screen.height - 2 * mg, b.BoundsH * s);
+            Main.SaveSettings();
         }
 
         void RestorePlacement()

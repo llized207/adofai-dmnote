@@ -318,8 +318,32 @@ namespace DMNoteKeyViewer
             ov.RegisterEmbedded();
             FontLib.Invalidate();
             selKind = -1; sel.Clear(); ForgetView();
+            CenterAll();
             Changed(false);
             Toast(Loc.F("현재 탭에 불러왔어요: {0} ({1})", importName, TabNameIn(src, from)));
+        }
+
+        /// <summary>이 탭의 요소를 통째로 옮겨 게임 화면 네모 가운데로.</summary>
+        void CenterAll()
+        {
+            Rect s; if (!ov.ScreenBox(Sc, out s)) return;
+            float x0 = float.MaxValue, y0 = float.MaxValue, x1 = float.MinValue, y1 = float.MinValue;
+            for (int pass = 0; pass < 2; pass++)
+            {
+                if (pass == 1 && x0 == float.MaxValue) return;
+                float dx = Mathf.Round(s.center.x - (x0 + x1) / 2), dy = Mathf.Round(s.center.y - (y0 + y1) / 2);
+                for (int kind = 0; kind < KindCount; kind++)
+                {
+                    var arr = ElemList(kind); if (arr == null) continue;
+                    foreach (var o in arr)
+                    {
+                        var el = o as Dictionary<string, object>; if (el == null) continue;
+                        if (pass == 1) { el["dx"] = Round(J.Num(el, "dx", 0) + dx); el["dy"] = Round(J.Num(el, "dy", 0) + dy); continue; }
+                        if (J.Bool(el, "hidden", false)) continue;
+                        var b = AabbOf(el); x0 = Mathf.Min(x0, b.X); y0 = Mathf.Min(y0, b.Y); x1 = Mathf.Max(x1, b.R); y1 = Mathf.Max(y1, b.B);
+                    }
+                }
+            }
         }
 
         static int Count(Dictionary<string, object> root, string key) { var l = J.Arr(root, key); return l != null ? l.Count : 0; }

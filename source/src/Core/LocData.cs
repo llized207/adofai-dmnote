@@ -939,6 +939,11 @@ namespace DMNoteKeyViewer.Core
             new[] { "초정확 하얀색", "X-Perfect in white", "X 完美显示为白色", "Xピッタリを白で表示" },
             new[] { "초정확이면 하얀색으로 보여요", "X-Perfect hits are shown in white", "X 完美会显示为白色", "Xピッタリは白で表示されます" },
             new[] { "초정확도 정확과 같은 초록색으로 보여요", "X-Perfect hits use the same green as Perfect", "X 完美与完美一样显示为绿色", "Xピッタリもピッタリと同じ緑で表示されます" },
+            new[] { "이 키만 노트 설정 따로", "Own note settings for this key", "此按键单独设置音符", "このキーだけ個別のノーツ設定" },
+            new[] { "안 바꾼 값은 탭 노트 설정을 따라가요", "Values you don't change follow the tab's note settings", "未更改的值沿用标签页的音符设置", "変えていない値はタブのノーツ設定に従います" },
+            new[] { "탭 노트 설정을 써요", "Using the tab's note settings", "使用标签页的音符设置", "タブのノーツ設定を使います" },
+            new[] { "탭 설정과 같게", "Same as tab settings", "与标签页设置相同", "タブの設定と同じにする" },
+            new[] { "탭 노트 설정 값으로 되돌렸어요", "Reset to the tab's note settings", "已恢复为标签页的音符设置", "タブのノーツ設定の値に戻しました" },
         };
     }
 }

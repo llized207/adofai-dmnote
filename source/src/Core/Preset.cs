@@ -61,6 +61,33 @@ namespace DMNoteKeyViewer.Core
             return n;
         }
 
+        /// <summary>키에 따로 둔 노트 설정 (이 모드 전용): 키에 적는 이름 → noteSettings 이름. noteOwn이 켜진 키만 써요.</summary>
+        public static readonly Dictionary<string, string> KeyNames = new Dictionary<string, string>
+        {
+            { "noteSpeed", "speed" }, { "noteTrackHeight", "trackHeight" }, { "noteReverse", "reverse" },
+            { "noteFadeTop", "fadeTopPx" }, { "noteFadeBottom", "fadeBottomPx" }, { "noteReverseFadeTop", "reverseFadeTopPx" }, { "noteReverseFadeBottom", "reverseFadeBottomPx" },
+            { "noteDelayed", "delayedNoteEnabled" }, { "noteShortThreshold", "shortNoteThresholdMs" }, { "noteShortMin", "shortNoteMinLengthPx" }, { "noteKeyDelay", "keyDisplayDelayMs" },
+        };
+
+        public NoteSettings WithSpeed(float speed) { var n = (NoteSettings)MemberwiseClone(); n.Speed = speed; return n; }
+
+        /// <summary>이 키가 노트 설정을 따로 쓰는지.</summary>
+        public static bool Own(object raw) { return J.Bool(raw, "noteOwn", false); }
+
+        /// <summary>이 키의 노트 설정: 따로 정한 값만 덮고, 안 정한 값은 탭 설정을 따라가요.</summary>
+        public NoteSettings ForKey(object raw)
+        {
+            if (!Own(raw)) return this;
+            var o = new Dictionary<string, object>
+            {
+                { "speed", (double)Speed }, { "trackHeight", (double)TrackHeight }, { "reverse", Reverse },
+                { "fadeTopPx", (double)FadeTopPx }, { "fadeBottomPx", (double)FadeBottomPx }, { "reverseFadeTopPx", (double)ReverseFadeTopPx }, { "reverseFadeBottomPx", (double)ReverseFadeBottomPx },
+                { "delayedNoteEnabled", DelayedNote }, { "shortNoteThresholdMs", (double)ShortNoteThresholdMs }, { "shortNoteMinLengthPx", (double)ShortNoteMinLengthPx }, { "keyDisplayDelayMs", (double)KeyDisplayDelayMs },
+            };
+            foreach (var kv in KeyNames) { var v = J.Raw(raw, kv.Key); if (v != null) o[kv.Value] = v; }
+            return Parse(o);
+        }
+
         /// <summary>DM Note noteLengthPolicy: 단노트 최소 길이(ms).</summary>
         public static double MinLengthMs(float minPx, float trackHeight, float speed)
         {

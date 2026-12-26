@@ -35,6 +35,7 @@ namespace DMNoteKeyViewer.Core
             { "noff", new float[] { -100, 100 } }, { "nw", new float[] { 1, 200 } }, { "nop", new float[] { 0, 100 } }, { "nbw", new float[] { 0, 20 } }, { "nbr", new float[] { 0, 50 } }, { "gs", new float[] { 0, 50 } }, { "go", new float[] { 0, 100 } },
             { "nimgs", new float[] { 10, 300 } }, { "nimgo", new float[] { 0, 100 } },
             { "ns1", new float[] { 70, 3000 } }, { "ns2", new float[] { 20, 1000 } }, { "ns3", new float[] { 0, 300 } }, { "ns7", new float[] { 0, 300 } }, { "ns4", new float[] { 1, 200 } }, { "ns5", new float[] { 0, 300 } }, { "ns6", new float[] { 0, 3000 } },
+            { "on1", new float[] { 70, 3000 } }, { "on2", new float[] { 20, 1000 } }, { "on3", new float[] { 0, 300 } }, { "on7", new float[] { 0, 300 } }, { "on4", new float[] { 1, 200 } }, { "on5", new float[] { 0, 300 } }, { "on6", new float[] { 0, 3000 } },
             // 그래프·노브·커서 트래커
             { "gsp", new float[] { 500, 10000 } }, { "ksens", new float[] { 0, 5 } }, { "csens", new float[] { 0.1f, 5 } }, { "cret", new float[] { 0, 999 } }, { "cdot", new float[] { 1, 60 } }, { "ctms", new float[] { 0, 2000 } }, { "ctw", new float[] { 0, 20 } },
             // 캠·영상

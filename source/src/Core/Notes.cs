@@ -273,7 +273,7 @@ namespace DMNoteKeyViewer.Core
                     // 로컬 프레임에서 진행 방향은 −y 이므로 시작선 보정은 y에서 빼요
                     OriginY = (useHit ? hit[k] : k.Y) + offY - sh,
                     Width = cross,
-                    Length = ns.TrackHeight,
+                    Length = ns.ForKey(k.Raw).TrackHeight,
                     PivotX = k.X + k.W / 2f,
                     PivotY = k.Y + k.H / 2f,
                     Rotation = k.Rotation,

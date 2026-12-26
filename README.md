@@ -37,7 +37,7 @@ DM Note에서 내보낸 키뷰어 프리셋(.json)을 읽어서 게임 화면 �
 - 캠은 게임이 카메라를 쓸 수 있을 때만 켜지고, 이모지는 안 나올 수 있어요
 
 ### 쓰는 법
-- F9로 편집 창을 열고, 아래 폴더 버튼 → [전체 불러오기]로 DM Note에서 내보낸 프리셋 .json을 고르면 바로 적용돼요. (처음이면 기본 4키 프리셋으로 열려요)
+- F9로 편집 창을 열고, 아래 폴더 버튼 → [전체 불러오기]로 DM Note에서 내보낸 프리셋 .json을 고르면 바로 적용돼요. (처음이면 기본 4키 프리셋으로 열려요) 처음 불러온 키뷰어는 게임 화면 가운데에 나와요.
 - 같은 파일을 다시 내보내면 게임에도 자동으로 다시 적용돼요. (편집 창에서 저장하기 전까지)
 - 편집 창에서 저장하면 .json 옆에 이 모드 전용 형식(.adkv)으로 저장해요. 더 작고 빨리 열려요. 원래 .json은 그대로 둬요.
 - DM Note로 다시 가져가려면 폴더 버튼 → [내보내기] → [전체 (DM Note용)]으로 .json을 만들어요.
@@ -84,7 +84,7 @@ Ctrl+F10 → [프리셋] → [편집 열기]로 DM Note의 편집 화면을 참�
 ### 지원하는 것
 - 키 묶기: 칸 하나에 키보드 키를 여러 개 (하나만 눌러도 / 다 눌러야), 같은 키를 여러 칸에
 - 키: 기본/눌림 모양(글자·색·그림자·이미지까지 따로), 누르는 애니메이션, 픽셀 모양, 꾸미기(키에 이미지·그림·글자 붙이기), 그라데이션, 테두리, 둥근 모서리, 그림자, 글자 테두리, 회전, 이미지(replace/overlay, 맞춤, 변환, 누르면 입힐 색과 진하기)
-- 노트: 속도, 트랙 높이, 위쪽 페이드, 자동 Y 보정, 너비·정렬·오프셋, 색·불투명도·그라데이션(각도까지, 빛 번짐도), 테두리, 빛 번짐, 이미지(한 장 / 반복 / 늘리기). 고치는 동안 고른 키에서 견본 노트가 계속 올라와요
+- 노트: 속도, 트랙 높이, 위쪽 페이드, 자동 Y 보정, 너비·정렬·오프셋, 색·불투명도·그라데이션(각도까지, 빛 번짐도), 테두리, 빛 번짐, 이미지(한 장 / 반복 / 늘리기). 고치는 동안 고른 키에서 견본 노트가 계속 올라와요. 속도·높이·페이드 같은 노트 설정을 키마다 따로 정할 수도 있어요
 - 이미지: 원본 크기·원본 비율로 한 번에 맞추기 (이미지를 넣은 키도), 그림 모양을 따라가는 외곽선·그림자, 회전, 기준점, 포즈, whileHeld / onPress, easing
 - KPS·AVG·MAX·Total 칸: 이름·숫자 배치(안쪽/바깥), 숫자 색, 숫자 튀는 효과. 누른 횟수는 탭마다 저장
 - 키 카운터 표시, 키마다 누른 횟수 직접 정하기 (편집 창의 카운터 탭)
@@ -155,7 +155,7 @@ What is different on a Mac
 Press Ctrl+F10 to open the mod settings and use the Language button. Korean, English, Chinese and Japanese are available.
 
 ### How to use
-- Press F9 to open the editor, then choose the folder button at the bottom → [Import all] and pick a .json preset exported from DM Note. It is applied right away. (The first time, a basic 4-key preset opens.)
+- Press F9 to open the editor, then choose the folder button at the bottom → [Import all] and pick a .json preset exported from DM Note. It is applied right away. (The first time, a basic 4-key preset opens.) A key viewer loaded for the first time appears in the center of the game screen.
 - If you export to the same file again, the game reloads it automatically. (Until you save in the editor)
 - Saving in the editor writes this mod's own format (.adkv) next to the .json. It is smaller and opens faster. The original .json is left as it is.
 - To take a preset back to DM Note, use the folder button → [Export] → [All (for DM Note)] to make a .json.
@@ -202,7 +202,7 @@ You can also open it with Ctrl+F10 → [Preset] → [Open editor]. It runs insid
 ### What it supports
 - Key mapping: several keyboard keys on one box (any of them / all of them), and the same key on several boxes
 - Keys: separate idle and pressed looks (text, colors, shadow and image too), press animation, pixel style, decorations (attach images, drawings and text to a key), gradients, borders, rounded corners, shadows, text outlines, rotation, images (replace/overlay, fit, transform, the color and strength of the tint when pressed)
-- Notes: speed, track height, top fade, automatic Y correction, width, alignment, offset, color, opacity, gradients (with angle, for the glow too), borders, glow, images (single / repeat / stretch). Sample notes keep flowing from the selected keys while you edit
+- Notes: speed, track height, top fade, automatic Y correction, width, alignment, offset, color, opacity, gradients (with angle, for the glow too), borders, glow, images (single / repeat / stretch). Sample notes keep flowing from the selected keys while you edit. Speed, height, fade and the other note settings can also be set per key
 - Images: one-click actual size or original aspect ratio (also for keys with an image), outline and shadow that follow the picture's shape, rotation, pivot, poses, whileHeld / onPress, easing
 - KPS, AVG, MAX and Total boxes: label and number layout (inside/outside), number color, number bounce effect. Press counts are saved per tab
 - Counters on keys, with a press count you can set by hand for each key (Counter tab in the editor)
