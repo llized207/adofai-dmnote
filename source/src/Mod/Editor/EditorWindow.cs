@@ -818,7 +818,6 @@ namespace DMNoteKeyViewer
         }
 
         // ── 아래 도구 막대 ──
-        static readonly string[] BuiltinTabs = { "4key", "5key", "6key", "8key" };
         static readonly string[] Tools = { "move", "eraser", "layers", "palette", "brush" };
 
         string tabNameHeld, tabNameId; double tabNameAt = -1;

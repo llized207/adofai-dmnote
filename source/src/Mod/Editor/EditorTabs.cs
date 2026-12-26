@@ -12,7 +12,7 @@ namespace DMNoteKeyViewer
 {
     /// <summary>
     /// 사용자 탭 고르기 (아래 막대 격자 버튼): DM Note처럼 탭 이름 목록(스크롤) + "탭 생성".
-    /// 오른쪽 클릭: 이름 바꾸기 / 삭제.
+    /// 오른쪽 클릭: 이름 바꾸기 / 삭제. 줄을 끌면 순서 바꾸기.
     /// </summary>
     public sealed partial class EditorWindow
     {
@@ -29,12 +29,15 @@ namespace DMNoteKeyViewer
             if (custom != null) foreach (var t in custom) { var id = J.Str(t, "id"); if (id != null) names[id] = J.Str(t, "name", id); }
             var keys = J.Obj(p.Root, "keys");
             var list = new List<KeyValuePair<string, string>>();
-            // 진짜 쓰는 기본 탭(4/5/6/8버튼). 안 쓰는 것은 Preset이 이미 뺐어요
-            foreach (var t in p.Tabs)
-                if (Preset.IsBuiltinTab(t.Id)) list.Add(new KeyValuePair<string, string>(names.ContainsKey(t.Id) ? names[t.Id] : Loc.F("{0}버튼", t.Id.Substring(0, t.Id.Length - 3)), t.Id));
             foreach (var id in p.TabOrder())
             {
-                if (Array.IndexOf(BuiltinTabs, id) >= 0) continue;
+                if (Preset.IsBuiltinTab(id))
+                {
+                    // 진짜 쓰는 기본 탭(4/5/6/8버튼)만. 안 쓰는 것은 Preset이 이미 뺐어요
+                    foreach (var t in p.Tabs)
+                        if (t.Id == id) list.Add(new KeyValuePair<string, string>(names.ContainsKey(id) ? names[id] : Loc.F("{0}버튼", id.Substring(0, id.Length - 3)), id));
+                    continue;
+                }
                 if (!names.ContainsKey(id) && (keys == null || !keys.ContainsKey(id))) continue;
                 string nm;
                 if (!names.TryGetValue(id, out nm)) nm = id;
@@ -47,7 +50,7 @@ namespace DMNoteKeyViewer
         {
             CommitEditIfAny();
             tabsAnchor = new Rect(anchor.x, anchor.y, TabsW * K, anchor.height);
-            pop = Pop.Tabs;
+            pop = Pop.Tabs; tabPress = -1; tabDragging = false;
             // 지금 탭이 보이게
             var list = CustomTabs();
             int cur = list.FindIndex(t => t.Value == Tab);
@@ -57,6 +60,39 @@ namespace DMNoteKeyViewer
         bool tabsUnder;      // 탭 목록 위에 오른쪽 클릭 메뉴가 떠 있음
         bool tabsPassive;    // 메뉴 아래에 그리기만 (입력 없음)
         Rect tabsRect;
+
+        int tabPress = -1, tabDropAt; float tabPressY; bool tabDragging; // 누른 줄, 놓을 자리, 끄는 중인지
+
+        /// <summary>누른 줄 끌기 (목록 밖으로 나가도 따라오게 자르기 전에). 그냥 눌렀다 뗐으면 그 탭 id.</summary>
+        string TabDrag(Event e, List<KeyValuePair<string, string>> list, Rect box, float maxScroll)
+        {
+            if (tabPress < 0) return null;
+            if (tabPress >= list.Count) { tabPress = -1; tabDragging = false; return null; }
+            float y = e.mousePosition.y;
+            if (e.type == EventType.MouseDrag)
+            {
+                if (Mathf.Abs(y - tabPressY) > 4 * K) tabDragging = true;
+                e.Use();
+            }
+            if (tabDragging)
+            {
+                // 가장자리면 저절로 스크롤
+                if (e.type == EventType.Repaint && maxScroll > 0)
+                {
+                    float step = 360 * Mathf.Min(0.05f, Time.unscaledDeltaTime);
+                    if (y < box.y + 12 * K) tabsScroll = Mathf.Max(0, tabsScroll - step);
+                    else if (y > box.yMax - 12 * K) tabsScroll = Mathf.Min(maxScroll, tabsScroll + step);
+                }
+                tabDropAt = Mathf.Clamp(Mathf.RoundToInt((Mathf.Clamp(y, box.y, box.yMax) - box.y) / K / TabRowH + tabsScroll / TabRowH), 0, list.Count);
+            }
+            if (e.rawType != EventType.MouseUp) return null;
+            string pick = null;
+            if (!tabDragging) pick = list[tabPress].Value;
+            else if (ov.CurrentPreset.MoveTab(list.ConvertAll(t => t.Value), tabPress, tabDropAt)) Changed(false);
+            tabPress = -1; tabDragging = false;
+            e.Use();
+            return pick;
+        }
 
         void ReturnToTabs() { pop = Pop.Tabs; tabsUnder = false; }
 
@@ -80,6 +116,8 @@ namespace DMNoteKeyViewer
                 e.Use();
             }
             tabsScroll = Mathf.Clamp(tabsScroll, 0, Mathf.Max(0, contentH - listH));
+            string picked = act ? TabDrag(e, list, listBox, Mathf.Max(0, contentH - listH)) : null;
+            if (act && picked == null && tabPress < 0) list = CustomTabs(); // 방금 옮겼으면 새 순서로
 
             GUI.BeginClip(listBox);
             float saveOx = Ui.Ox, saveOy = Ui.Oy;
@@ -88,24 +126,25 @@ namespace DMNoteKeyViewer
             clipOrigin = new Vector2(listBox.x, listBox.y);
             bool inView = e.mousePosition.y >= 0 && e.mousePosition.y <= listBox.height;
             float y = y0 + 6;
-            string picked = null; string menuFor = null; Rect menuRect = default(Rect);
+            string menuFor = null; Rect menuRect = default(Rect);
             for (int i = 0; i < list.Count; i++)
             {
                 var r = Ui.R(x0 + 4, y, TabsW - 8, TabRowH - 2);
                 bool on = list[i].Value == Tab;
                 string eid = "tabname:" + list[i].Value;
                 if (on) Ui.Box(r, Ui.Hex("#343437"), 6);
-                else if (act && Ui.Hover(r)) Ui.Box(r, Ui.Hex("#2e2e31"), 6);
+                else if (act && !tabDragging && Ui.Hover(r)) Ui.Box(r, Ui.Hex("#2e2e31"), 6);
                 if (editId == eid) { Ui.Box(r, Ui.PillHover, 6, Ui.Accent, 1); DrawEditField(r); }
-                else Ui.TextFit(Ui.R(x0 + 14, y, TabsW - 28, TabRowH - 2), list[i].Key, 12.5f, on ? Ui.Value : Ui.Label, TextAnchor.MiddleLeft, on);
+                else Ui.TextFit(Ui.R(x0 + 14, y, TabsW - 28, TabRowH - 2), list[i].Key, 12.5f, tabDragging && i == tabPress ? Ui.Dim : on ? Ui.Value : Ui.Label, TextAnchor.MiddleLeft, on);
                 if (act && inView && editId != eid && e.type == EventType.MouseDown && r.Contains(e.mousePosition))
                 {
-                    if (e.button == 0) picked = list[i].Value;
+                    if (e.button == 0) { CommitEditIfAny(); tabPress = i; tabPressY = ToScreen(new Rect(0, e.mousePosition.y, 0, 0)).y; tabDragging = false; }
                     else if (e.button == 1) { menuFor = list[i].Value; menuRect = ToScreen(r); }
                     e.Use();
                 }
                 y += TabRowH;
             }
+            if (tabDragging) Ui.Fill(Ui.R(x0 + 8, y0 + 5 + Mathf.Clamp(tabDropAt * TabRowH, 1, contentH - 2), TabsW - 16, 2), Ui.Accent); // 놓을 자리
             Ui.Ox = saveOx; Ui.Oy = saveOy;
             GUI.EndClip();
             clipOrigin = Vector2.zero;
@@ -113,7 +152,7 @@ namespace DMNoteKeyViewer
             float by = y0 + 6 + listH;
             if (list.Count > 0) { Ui.Fill(Ui.R(x0 + 8, by + 3, TabsW - 16, 1), Ui.Hex("#38383b")); by += 7; }
             var add = Ui.R(x0 + 4, by, TabsW - 8, TabRowH - 2);
-            if (act && Ui.Hover(add)) Ui.Box(add, Ui.Hex("#2e2e31"), 6);
+            if (act && !tabDragging && Ui.Hover(add)) Ui.Box(add, Ui.Hex("#2e2e31"), 6);
             Ui.IconAt(Ui.R(x0 + 14, by + 8, 12, 12), "plus", Ui.Dim);
             Ui.Text(Ui.R(x0 + 32, by, TabsW - 40, TabRowH - 2), "탭 생성", 12.5f, Ui.Label);
 
