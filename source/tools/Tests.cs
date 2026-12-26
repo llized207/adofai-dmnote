@@ -800,6 +800,11 @@ static class T {
       Func<string,string,float,float,string> smF = (bg,bd,wid,scl) => { var sf = KeyBaker.Bake(new FaceStyle { Background = new Paint { Solid = Css.ParseOr(bg, RGBA.White) }, Border = new Paint { Solid = Css.ParseOr(bd, RGBA.White) }, BorderWidth = wid, Radius = 10, ImageBrightness = 1 }, 60, 60, scl, null); var sg = KeyBaker.Bake(new FaceStyle { Background = new Paint { Solid = Css.ParseOr(bg, RGBA.White) }, Radius = 10, ImageBrightness = 1 }, 60, 60, scl, null); float mx = 0; for (int j = 0; j < sf.Canvas.Px.Length; j++) mx = Math.Max(mx, Math.Abs(sf.Canvas.Px[j] - sg.Canvas.Px[j])); return (mx < 0.002f) + ""; };
       Eq("same color border", smF("#fff","#fff",3,1) + smF("#fff","#fff",2.3f,0.77f) + smF("rgba(255,0,0,0.5)","rgba(255,0,0,0.5)",3.4f,1.3f) + smF("#fff","#f00",3,1), "TrueTrueTrueFalse");
     }
+    { // 줄여 그릴 때 쓰는 작은 그림
+      var hvP = new byte[6 * 3 * 4]; for (int j = 0; j < 18; j++) { hvP[j*4] = 200; hvP[j*4+1] = 10; hvP[j*4+2] = 30; hvP[j*4+3] = (byte)(j % 6 < 2 ? 255 : 0); } hvP[2*4] = 7;
+      var hv = Img.Halves(hvP, 6, 3, 16);
+      Eq("halves", string.Join(" ", hv.Select(o => o.Length / 4 + "")) + " " + hv[0][0] + "," + hv[0][3] + "," + hv[0][7] + " " + hv[1][0] + "," + hv[1][3] + " " + Img.Halves(new byte[64*32*4], 64, 32, 6).Length + Img.Halves(new byte[4], 1, 1, 6).Length, "3 1 200,255,0 200,128 60");
+    }
     Console.WriteLine(fail==0 ? "모두 통과" : fail+"개 실패");
     return fail;
   }

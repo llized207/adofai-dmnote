@@ -17,7 +17,7 @@ namespace DMNoteKeyViewer
         {
             public string Path; public CamRef Ref;
             public volatile Puppet P; public volatile string Err; public volatile bool Ready; public bool Built;
-            public Texture2D[] Tex; public Mesh[] Mesh; public Vector3[][] Pos; public Color32[][] Col; public Vector2[][] Uv;
+            public Texture2D[] Tex; public byte[][][] Small; public Mesh[] Mesh; public Vector3[][] Pos; public Color32[][] Col; public Vector2[][] Uv;
             public RenderTexture Rt; public float NeedW, NeedH, LastUse, LastDraw = -1;
         }
 
@@ -54,7 +54,7 @@ namespace DMNoteKeyViewer
                 try
                 {
                     var p = Puppet.Load(Encoding.UTF8.GetString(data), d => Png.Is(d) ? Png.Decode(d) : AnimCodec.Decode(d));
-                    if (p == null) v.Err = "이 모드가 읽을 수 있는 버츄얼 파일이 아니에요"; else v.P = p;
+                    if (p == null) v.Err = "이 모드가 읽을 수 있는 버츄얼 파일이 아니에요"; else { Prepare(v, p); v.P = p; }
                 }
                 catch (Exception e) { v.Err = "버츄얼 파일을 읽지 못했어요"; Main.Log("버츄얼 읽기 오류: " + e); }
                 v.Ready = true;
@@ -63,6 +63,19 @@ namespace DMNoteKeyViewer
 
         const HideFlags Hide = HideFlags.HideAndDontSave;
 
+        /// <summary>뒤쪽 스레드: 아래 줄부터로 뒤집고(유니티 순서), 줄여 그릴 때 쓸 작은 그림들을 만들어요.</summary>
+        static void Prepare(Live v, Puppet p)
+        {
+            v.Small = new byte[Puppet.Textures][][];
+            for (int i = 0; i < p.Tex.Length; i++)
+            {
+                var im = p.Tex[i]; if (im == null) continue;
+                int w = im.W, h = im.H; var up = new byte[w * h * 4];
+                for (int y = 0; y < h; y++) Buffer.BlockCopy(im.Rgba, y * w * 4, up, (h - 1 - y) * w * 4, w * 4);
+                im.Rgba = up; v.Small[i] = w > 4 ? Img.Halves(up, w, h, 6) : new byte[0][];
+            }
+        }
+
         static void BuildGpu(Live v)
         {
             v.Built = true; var p = v.P;
@@ -70,11 +83,12 @@ namespace DMNoteKeyViewer
             for (int i = 0; i < v.Tex.Length; i++)
             {
                 var im = p.Tex[i]; if (im == null) continue;
-                int w = im.W, h = im.H; var up = new byte[w * h * 4]; // 유니티는 아래 줄부터
-                for (int y = 0; y < h; y++) Buffer.BlockCopy(im.Rgba, y * w * 4, up, (h - 1 - y) * w * 4, w * 4);
-                var t = new Texture2D(w, h, TextureFormat.RGBA32, w > 4) { hideFlags = Hide, wrapMode = TextureWrapMode.Clamp, filterMode = w > 4 ? FilterMode.Trilinear : FilterMode.Bilinear };
-                t.SetPixelData(up, 0); t.Apply(w > 4, true);
-                v.Tex[i] = t; p.Tex[i] = null; // 픽셀은 그래픽 카드에 있으니 메모리는 비워요
+                int w = im.W, h = im.H; var small = v.Small[i];
+                var t = new Texture2D(w, h, TextureFormat.RGBA32, small.Length + 1, false) { hideFlags = Hide, wrapMode = TextureWrapMode.Clamp, filterMode = small.Length > 0 ? FilterMode.Trilinear : FilterMode.Bilinear };
+                t.SetPixelData(im.Rgba, 0);
+                for (int m = 0; m < small.Length; m++) t.SetPixelData(small[m], m + 1);
+                t.Apply(false, true);
+                v.Tex[i] = t; p.Tex[i] = null; v.Small[i] = null; // 픽셀은 그래픽 카드에 있으니 메모리는 비워요
             }
             int n = p.Draw.Count;
             v.Mesh = new Mesh[n]; v.Pos = new Vector3[n][]; v.Col = new Color32[n][]; v.Uv = new Vector2[n][];

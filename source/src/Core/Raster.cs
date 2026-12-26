@@ -19,6 +19,30 @@ namespace DMNoteKeyViewer.Core
         public int TotalMs;
         public bool Animated { get { return Frames != null && Frames.Length > 1 && TotalMs > 0; } }
 
+        /// <summary>
+        /// 줄여 그릴 때 쓰는 작은 그림들 (절반씩, 최대 max단계. 원본은 빼고).
+        /// 유니티에 만들어 달라고 하면 안 채워진 회색으로 남아 그림이 뿌옇게 비치는 일이 있어서 직접 만들어요.
+        /// </summary>
+        public static byte[][] Halves(byte[] px, int w, int h, int max)
+        {
+            var o = new List<byte[]>();
+            while (o.Count < max && (w > 1 || h > 1))
+            {
+                int nw = Math.Max(1, w / 2), nh = Math.Max(1, h / 2), dx = w > 1 ? 4 : 0, dy = h > 1 ? w * 4 : 0; var d = new byte[nw * nh * 4];
+                for (int y = 0; y < nh; y++)
+                    for (int x = 0; x < nw; x++)
+                    {
+                        int a = ((h > 1 ? y * 2 : 0) * w + (w > 1 ? x * 2 : 0)) * 4, b = a + dx, c = a + dy, e = c + dx, q = (y * nw + x) * 4;
+                        int wa = px[a + 3], wb = px[b + 3], wc = px[c + 3], we = px[e + 3], sum = wa + wb + wc + we;
+                        d[q + 3] = (byte)((sum + 2) / 4);
+                        if (sum == 0) { wa = wb = wc = we = 1; sum = 4; } // 다 투명해도 색은 이어 둬요
+                        for (int k = 0; k < 3; k++) d[q + k] = (byte)((px[a + k] * wa + px[b + k] * wb + px[c + k] * wc + px[e + k] * we + sum / 2) / sum);
+                    }
+                o.Add(d); px = d; w = nw; h = nh;
+            }
+            return o.ToArray();
+        }
+
         /// <summary>ms 시점의 프레임 번호 (계속 반복).</summary>
         public static int FrameIndex(int[] delays, int total, double ms)
         {
