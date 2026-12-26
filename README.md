@@ -41,7 +41,7 @@ DM Note에서 내보낸 키뷰어 프리셋(.json)을 읽어서 게임 화면 �
 - 같은 파일을 다시 내보내면 게임에도 자동으로 다시 적용돼요. (편집 창에서 저장하기 전까지)
 - 편집 창에서 저장하면 .json 옆에 이 모드 전용 형식(.adkv)으로 저장해요. 더 작고 빨리 열려요. 원래 .json은 그대로 둬요.
 - DM Note로 다시 가져가려면 폴더 버튼 → [내보내기] → [전체 (DM Note용)]으로 .json을 만들어요.
-- [표시] 탭: 보여줄 때(항상 / 플레이 중), 크기, 노트 속도, 배경색, 키뷰어 숨기기, 키 리미터
+- [표시] 탭: 보여줄 때(항상 / 플레이 중), 크기, 노트 속도, 배경색, 키뷰어 숨기기
 - [단축키] 탭: 이 모드의 모든 단축키를 원하는 키로 바꿔요
 - [정보] 탭: [업데이트 확인] → [업데이트] → [재시작해서 적용]. '자동으로 받기'를 켜 두면 새 버전을 바로 받아요.
 
@@ -88,7 +88,7 @@ Ctrl+F10 → [프리셋] → [편집 열기]로 DM Note의 편집 화면을 참�
 - 이미지: 원본 크기·원본 비율로 한 번에 맞추기 (이미지를 넣은 키도), 그림 모양을 따라가는 외곽선·그림자, 회전, 기준점, 포즈, whileHeld / onPress, easing
 - KPS·AVG·MAX·Total 칸: 이름·숫자 배치(안쪽/바깥), 숫자 색, 숫자 튀는 효과. 누른 횟수는 탭마다 저장
 - 키 카운터 표시, 키마다 누른 횟수 직접 정하기 (편집 창의 카운터 탭)
-- 판정 색: 플레이할 때 눌린 키 색이 얼불춤 판정에 따라 바뀌어요 (편집 창에서 키마다 켜기, 불투명도 조절)
+- 판정 색: 플레이할 때 눌린 키 색이 얼불춤 판정에 따라 바뀌어요 (편집 창에서 키마다 켜기, 불투명도 조절). 초정확은 하얀색으로 따로 보여주고, 끌 수 있어요
 - 언어: 한국어 · English · 中文 · 日本語 (설정 화면의 Language 버튼)
 - 입력: 게임 창 포커스와 상관없이 읽어요 (넘패드·한/영·한자·마우스 버튼 포함. 맥은 권한을 켰을 때)
 
@@ -159,7 +159,7 @@ Press Ctrl+F10 to open the mod settings and use the Language button. Korean, Eng
 - If you export to the same file again, the game reloads it automatically. (Until you save in the editor)
 - Saving in the editor writes this mod's own format (.adkv) next to the .json. It is smaller and opens faster. The original .json is left as it is.
 - To take a preset back to DM Note, use the folder button → [Export] → [All (for DM Note)] to make a .json.
-- [Display] tab: when to show it (always / while playing), size, note speed, background color, hiding the key viewer, key limiter
+- [Display] tab: when to show it (always / while playing), size, note speed, background color, hiding the key viewer
 - [Shortcuts] tab: change every shortcut of this mod to the key you want
 - [Info] tab: [Check for updates] → [Update] → [Restart to apply]. With "Auto download" on, new versions are downloaded right away.
 
@@ -206,7 +206,7 @@ You can also open it with Ctrl+F10 → [Preset] → [Open editor]. It runs insid
 - Images: one-click actual size or original aspect ratio (also for keys with an image), outline and shadow that follow the picture's shape, rotation, pivot, poses, whileHeld / onPress, easing
 - KPS, AVG, MAX and Total boxes: label and number layout (inside/outside), number color, number bounce effect. Press counts are saved per tab
 - Counters on keys, with a press count you can set by hand for each key (Counter tab in the editor)
-- Judgement colors: while playing, pressed keys change color by the game's judgement (turn on per key in the editor, with adjustable opacity)
+- Judgement colors: while playing, pressed keys change color by the game's judgement (turn on per key in the editor, with adjustable opacity). X-Perfect shows in white, and you can turn that off
 - Languages: 한국어 · English · 中文 · 日本語
 - Input: read whether or not the game window has focus (including the numpad, Korean/English and Hanja keys, and mouse buttons; on a Mac, once you allow it)
 

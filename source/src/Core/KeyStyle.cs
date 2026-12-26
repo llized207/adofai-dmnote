@@ -146,6 +146,9 @@ namespace DMNoteKeyViewer.Core
         /// <summary>판정 색을 쓰는 키인지 (이 모드 전용: judgeColor).</summary>
         public static bool JudgeOn(object raw) { return J.Bool(raw, "judgeColor", false); }
 
+        /// <summary>초정확을 하얀색으로 따로 보여줄지 (judgeExact, 처음엔 켜짐). 끄면 정확과 같은 초록.</summary>
+        public static bool ExactOn(object raw) { return J.Bool(raw, "judgeExact", true); }
+
         /// <summary>판정 색 불투명도 % (judgeOpacity). 안 정했으면 색만 있는 키는 진하게, 눌렀을 때 이미지가 있는 키는 이미지가 보이게.</summary>
         public static float JudgeOpacity(object raw)
         {

@@ -112,7 +112,7 @@ namespace DMNoteKeyViewer
             {
                 if (!tab.Add(l)) continue;
                 KeyCode k; List<string> list;
-                if (!KeyLimiter.ToUnity(l, out k)) continue;
+                if (!KeyCodes.ToUnity(l, out k)) continue;
                 if (!byCode.TryGetValue(k, out list)) byCode[k] = list = new List<string>();
                 list.Add(l);
             }

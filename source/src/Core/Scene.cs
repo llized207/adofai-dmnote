@@ -198,7 +198,7 @@ namespace DMNoteKeyViewer.Core
             public double PopStart = -10;
             public bool Pressed;
             // 판정 색 (JudgeHook): 이번에 누른 시각보다 뒤에 온 판정이면 그 색으로
-            public object[] JudgeTex; public Baked[] JudgeBaked; public int JudgeKind = -1; public double JudgeAt = -10, DownAt;
+            public object[] JudgeTex; public Baked[] JudgeBaked; public int JudgeKind = -1; public bool JudgeExact; public double JudgeAt = -10, DownAt;
             public float AnimAmt, AnimSec;            // 누를 때 작아졌다 돌아오기: 강도 (0.1 = 10% 작게, 음수 = 크게), 걸리는 시간
             public double AnimAt = -10; public float AnimFrom; // 누른 시각, 그때 이미 줄어 있던 정도 (연타)
             public TrackGeom Track;
@@ -384,7 +384,7 @@ namespace DMNoteKeyViewer.Core
 
         // 모양이 같은 키·트랙은 텍스처를 한 번만 구워요
         static readonly HashSet<string> NotFaceKeys = new HashSet<string> {
-            "judgeColor", "judgeOpacity", "dx", "dy", "id", "count", "pressAnim", "pressAnimMs", "zIndex", "displayText", "activeDisplayText", "activeFontSize", "activeFontWeight", "activeFontBold", "activeFontItalic", "activeFontUnderline", "activeFontStrikethrough", "activeFontFamily", "activeTextShadow", "textOutline", "activeTextOutline", "counter", "className", "hidden", "layerLocked", "layerName", "groupId", "rotation",
+            "judgeColor", "judgeOpacity", "judgeExact", "dx", "dy", "id", "count", "pressAnim", "pressAnimMs", "zIndex", "displayText", "activeDisplayText", "activeFontSize", "activeFontWeight", "activeFontBold", "activeFontItalic", "activeFontUnderline", "activeFontStrikethrough", "activeFontFamily", "activeTextShadow", "textOutline", "activeTextOutline", "counter", "className", "hidden", "layerLocked", "layerName", "groupId", "rotation",
             "soundEnabled", "soundPath", "soundVolume", "fontSize", "fontColor", "activeFontColor", "fontGradient",
             "activeFontGradient", "fontWeight", "fontBold", "fontItalic", "fontUnderline", "fontStrikethrough", "fontFamily", "textShadow" };
 
@@ -1318,13 +1318,14 @@ namespace DMNoteKeyViewer.Core
             var face = v.ActiveFace; var k = v.Key;
             if (face == null || face.Invisible) return;
             int part = grouped && face.Shadow != null ? 2 : 0; // 그룹이면 그림자는 따로 그려요
-            float op = KeyStyle.JudgeOpacity(k.Raw) / 100f;
-            Later(PicKey(k.Raw) + "judge|" + StyleKey(k.Raw, false) + "|" + k.W + "x" + k.H + "|" + part + "|" + op, () =>
+            float op = KeyStyle.JudgeOpacity(k.Raw) / 100f; bool exact = v.JudgeExact = KeyStyle.ExactOn(k.Raw);
+            Later(PicKey(k.Raw) + "judge|" + StyleKey(k.Raw, false) + "|" + k.W + "x" + k.H + "|" + part + "|" + op + (exact ? "|x" : ""), () =>
             {
                 var r = new JudgeBake();
                 var img = decode(face.Image);
                 for (int i = 0; i < Judge.Count; i++)
                 {
+                    if (i == Judge.Exact && !exact) continue;
                     var b = KeyBaker.Bake(face.Judged(Judge.Colors[i], op), k.W, k.H, FaceScale(face, k, img), img, part);
                     if (b == null) continue;
                     if (img != null) Tinge(b, k.W, k.H, Judge.Colors[i], op);
@@ -1361,14 +1362,16 @@ namespace DMNoteKeyViewer.Core
                 foreach (var l in labels)
                 {
                     List<KeyVis> list;
-                    if (byLabel.TryGetValue(l, out list)) foreach (var v in list) { v.JudgeKind = kind; v.JudgeAt = at; }
+                    if (byLabel.TryGetValue(l, out list)) foreach (var v in list) Judged(v, kind, at);
                 }
                 return;
             }
             double last = double.MinValue;
             foreach (var v in keys) if (v.Pressed && !v.IsStat && v.Key.Names.Count > 0) last = Math.Max(last, v.DownAt);
-            foreach (var v in keys) if (v.Pressed && !v.IsStat && v.Key.Names.Count > 0 && v.DownAt == last) { v.JudgeKind = kind; v.JudgeAt = at; }
+            foreach (var v in keys) if (v.Pressed && !v.IsStat && v.Key.Names.Count > 0 && v.DownAt == last) Judged(v, kind, at);
         }
+
+        static void Judged(KeyVis v, int kind, double at) { v.JudgeKind = kind == Judge.Exact && !v.JudgeExact ? Judge.Good : kind; v.JudgeAt = at; }
 
         /// <summary>지금 보여줄 판정 색 번호. 없으면 -1. (키 입력을 받는 곳이 게임과 따로라 5ms까지는 앞서도 같은 누름으로 봐요)</summary>
         static int JudgeOf(KeyVis v) { return v.JudgeTex != null && v.JudgeKind >= 0 && v.JudgeAt >= v.DownAt - 0.005 && v.JudgeTex[v.JudgeKind] != null ? v.JudgeKind : -1; }

@@ -464,7 +464,6 @@ namespace DMNoteKeyViewer
                 HotkeyButton(Act.Hide);
             }
             EndRow();
-            if (ToggleRow("키 리미터", "키뷰어에 있는 키만 얼불춤 판정에 들어가요. 게임의 키 제한 기능을 빌려 쓰고, 게임 설정은 바꾸지 않아요. 플레이 중에만 적용돼요." + (KeyLimiter.Status.Length > 0 ? " " + Loc.T(KeyLimiter.Status) : ""), ref s.KeyLimiter)) Main.SaveSettings();
             GUILayout.EndVertical();
 
             if (Plat.Mac)

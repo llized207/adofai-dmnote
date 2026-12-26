@@ -871,17 +871,9 @@ namespace DMNoteKeyViewer
             if (judge && (!ReferenceEquals(scene, judgeScene) || !ReferenceEquals(scene2, judgeScene2)))
             {
                 judgeScene = scene; judgeScene2 = scene2;
-                JudgeHook.SetLabels(LimiterLabels());
+                JudgeHook.SetLabels(TabLabels());
             }
             ApplyJudges();
-            // 키 리미터: 키뷰어 키만 판정에 (보이는 탭들의 키)
-            // (장면이 바뀌거나 켜고 끌 때만 다시 맞춰요: 매 프레임 목록을 만들지 않게)
-            bool limOn = settings.KeyLimiter && scene != null;
-            if (limOn != limiterWasOn || !ReferenceEquals(scene, limiterScene) || !ReferenceEquals(scene2, limiterScene2))
-            {
-                limiterWasOn = limOn; limiterScene = scene; limiterScene2 = scene2;
-                KeyLimiter.Sync(limOn, limOn ? LimiterLabels() : null);
-            }
             if ((scene != null && scene.HasCursors) || (scene2 != null && scene2.HasCursors))
             {
                 float cdx, cdy, cu, cv;
@@ -1074,7 +1066,6 @@ namespace DMNoteKeyViewer
         Scene scene2;
         Job job2;
         bool wasEditorOpen;
-        bool limiterWasOn; Scene limiterScene, limiterScene2;
         int gen2;
         /// <summary>숨기기 단축키로 숨겼는지 (게임 다시 켜면 보여요).</summary>
         public static bool HiddenByKey;
@@ -1143,7 +1134,7 @@ namespace DMNoteKeyViewer
             l.Clear();
         }
 
-        IEnumerable<string> LimiterLabels()
+        IEnumerable<string> TabLabels()
         {
             foreach (var sc in new[] { scene, scene2 })
             {

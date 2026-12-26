@@ -268,6 +268,12 @@ namespace DMNoteKeyViewer
                 if (best == float.MaxValue) best = GridV(edge) - edge;
                 if (best != float.MaxValue) { if (mT) t += best; else b += best; }
             }
+            ResizeMarks(l, r, t, b, mL || mR, mT || mB);
+        }
+
+        /// <summary>붙은 자리의 분홍 선과 같은 크기 표시.</summary>
+        void ResizeMarks(float l, float r, float t, float b, bool moveX, bool moveY)
+        {
             var box = new SBox { X = d0x + l, Y = d0y + t, W = r - l, H = b - t };
             if (settings.AlignGuide) CollectGuides(box);
             // 같은 크기인 요소 표시
@@ -275,8 +281,8 @@ namespace DMNoteKeyViewer
             if (settings.SizeGuide) foreach (var tg in snapTargets)
             {
                 bool w = Mathf.Abs(tg.W - box.W) < 0.05f, h = Mathf.Abs(tg.H - box.H) < 0.05f;
-                if ((w && (mL || mR)) || (h && (mT || mB))) sizeMatches.Add(tg);
-                sameW |= w && (mL || mR); sameH |= h && (mT || mB);
+                if ((w && moveX) || (h && moveY)) sizeMatches.Add(tg);
+                sameW |= w && moveX; sameH |= h && moveY;
             }
             if (sameW && sameH) sizeBadge = "같은 크기";
             else if (sameW) sizeBadge = "같은 너비";

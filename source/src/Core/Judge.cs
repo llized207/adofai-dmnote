@@ -4,15 +4,16 @@ using System.Collections.Generic;
 
 namespace DMNoteKeyViewer.Core
 {
-    /// <summary>얼불춤 판정 → 눌린 키 색. 정확 초록, 빠름·느림 노랑, 빠름!·느림! 주황, 너무 빠름·너무 느림 빨강, 과부하·놓침 보라.</summary>
+    /// <summary>얼불춤 판정 → 눌린 키 색. 초정확 하양(키마다 끌 수 있어요), 정확 초록, 빠름·느림 노랑, 빠름!·느림! 주황, 너무 빠름·너무 느림 빨강, 과부하·놓침 보라.</summary>
     public static class Judge
     {
-        public const int Good = 0, Near = 1, Far = 2, Bad = 3, Fail = 4, Count = 5;
+        public const int Good = 0, Near = 1, Far = 2, Bad = 3, Fail = 4, Exact = 5, Count = 6;
 
         public static readonly RGBA[] Colors =
         {
             // 얼불춤 판정 막대와 같은 색 (보라는 막대에 없어서 따로)
             Css.Rgba(95, 255, 78, 1), Css.Rgba(252, 255, 77, 1), Css.Rgba(255, 111, 77, 1), Css.Rgba(255, 0, 0, 1), Css.Rgba(218, 89, 255, 1),
+            Css.Rgba(255, 255, 255, 1), // 초정확
         };
 
         /// <summary>게임의 HitMargin 이름 → 색 번호. 번호는 게임 버전마다 달라서 이름으로 봐요. 키와 상관없는 것(자동·미드스핀)은 -1.</summary>
@@ -20,7 +21,8 @@ namespace DMNoteKeyViewer.Core
         {
             switch (margin)
             {
-                case "Perfect": case "PerfectMinus": case "XPerfect": case "PerfectPlus": return Good;
+                case "XPerfect": return Exact;
+                case "Perfect": case "PerfectMinus": case "PerfectPlus": return Good;
                 case "EarlyPerfect": case "LatePerfect": return Near;
                 case "VeryEarly": case "VeryLate": return Far;
                 case "TooEarly": case "TooLate": return Bad;

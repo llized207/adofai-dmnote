@@ -706,10 +706,16 @@ namespace DMNoteKeyViewer
             if (r - l < 4) { if (handle == 0 || handle == 6 || handle == 7) l = r - 4; else r = l + 4; }
             if (b - t < 4) { if (handle == 0 || handle == 1 || handle == 2) t = b - 4; else b = t + 4; }
             bool altNow = Event.current != null && Event.current.alt;
-            SnapResize(ref l, ref r, ref t, ref b, altNow);
             bool ctrlNow = Event.current != null && (Event.current.control || Event.current.command);
             cropping = altNow && !Multi && selKind == 3;
-            if (cropping) CropFromEdges(ref l, ref r, ref t, ref b);
+            SnapResize(ref l, ref r, ref t, ref b, cropping ? ctrlNow : altNow); // 자를 때도 옆 요소에 붙어요 (Ctrl을 같이 누르면 안 붙음)
+            if (cropping)
+            {
+                float l0 = l, r0 = r, t0 = t, b0 = b;
+                CropFromEdges(ref l, ref r, ref t, ref b);
+                if (Mathf.Abs(l - l0) + Mathf.Abs(r - r0) + Mathf.Abs(t - t0) + Mathf.Abs(b - b0) > 0.05f && !ctrlNow && Mathf.Abs(d0r) <= 0.01f)
+                { ClearSnap(); ResizeMarks(l, r, t, b, handle != 1 && handle != 5, handle != 3 && handle != 7); } // 원본 끝에서 멈췄으면 선도 그 자리로
+            }
             else if (ctrlNow || (!Multi && (selKind == 3 || (selKind == 6 && CursorLocked(El()))))) KeepAspect(ref l, ref r, ref t, ref b); // Ctrl = 비율 유지 (캠·모니터 비율 커서 트래커는 늘 유지)
             float nw = r - l, nh = b - t;
             var cDelta = Rot(new Vector2((l + r) / 2 - d0w / 2, (t + b) / 2 - d0h / 2), d0r);

@@ -35,7 +35,6 @@ namespace DMNoteKeyViewer
         public string HideKey = "";         // 키뷰어 숨기기/보이기 단축키 ("" = 안 씀)
         public List<string> Keys = new List<string>(); // 나머지 단축키 중 바꾼 것만 ("Undo=Ctrl+Q", Shortcuts)
         public bool RecordMode = false;     // 녹화 모드: 모드 알림·불러오는 화면을 게임 화면에 안 띄워요
-        public bool KeyLimiter = false;     // 키뷰어에 있는 키만 얼불춤 판정에 넣어요
         public string SecondTab = "";       // 같이 보여줄 두 번째 탭 (손·발 등, "" = 없음)
         public float GridSnap = 1f;        // 옮기기·크기 바꾸기 격자 (px, 1 = 1px 단위)
         public bool GridSnapV2;            // 예전 기본값 5 → 1로 한 번 바꿨는지

@@ -487,9 +487,6 @@ namespace DMNoteKeyViewer.Core
             new[] { "(지금 숨김)", "(hidden now)", "（当前已隐藏）", "（現在非表示）" },
             new[] { "녹화 모드", "Recording mode", "录制模式", "録画モード" },
             new[] { "업데이트 알림 같은 모드 알림을 게임 화면에 띄우지 않아요. 녹화·방송할 때 켜 두세요.", "Hides mod notices like update alerts from the game screen. Turn on while recording or streaming.", "不在游戏画面显示更新提示等模组通知。录制或直播时请开启。", "アップデート通知などのMOD通知をゲーム画面に出しません。録画・配信時にオンにしてください。" },
-            new[] { "키 리미터", "Key limiter", "按键限制", "キーリミッター" },
-            new[] { "키뷰어에 있는 키만 얼불춤 판정에 들어가요. 게임의 키 제한 기능을 빌려 쓰고, 게임 설정은 바꾸지 않아요. 플레이 중에만 적용돼요.", "Only keys in the key viewer count as hits. Uses the game's own key limiter without changing game settings. Applies only while playing.", "只有按键显示中的按键会计入判定。借用游戏自带的按键限制，不修改游戏设置。仅在游玩时生效。", "キービューアにあるキーだけが判定に入ります。ゲームのキー制限機能を借り、ゲーム設定は変えません。プレイ中のみ有効です。" },
-            new[] { "이 얼불춤 버전에선 키 제한을 못 찾았어요", "Couldn't find the key limiter in this ADOFAI version", "在此版本的冰与火之舞中找不到按键限制", "このADOFAIバージョンではキー制限が見つかりません" },
             new[] { "최근", "Recent", "最近", "最近" },
             new[] { "고정", "Pinned", "固定", "固定" },
             new[] { "이 키뷰어", "This viewer", "此按键显示", "このビューア" },
@@ -938,6 +935,10 @@ namespace DMNoteKeyViewer.Core
             new[] { "붓 굵게", "Thicker brush", "画笔变粗", "ブラシを太く" },
             new[] { "그림 전부 선택", "Select whole drawing", "选择整幅图画", "絵をすべて選択" },
             new[] { "선택 풀기", "Clear selection", "取消选择", "選択を解除" },
+            new[] { "초정확", "X-Perfect", "X 完美", "Xピッタリ" },
+            new[] { "초정확 하얀색", "X-Perfect in white", "X 完美显示为白色", "Xピッタリを白で表示" },
+            new[] { "초정확이면 하얀색으로 보여요", "X-Perfect hits are shown in white", "X 完美会显示为白色", "Xピッタリは白で表示されます" },
+            new[] { "초정확도 정확과 같은 초록색으로 보여요", "X-Perfect hits use the same green as Perfect", "X 完美与完美一样显示为绿色", "Xピッタリもピッタリと同じ緑で表示されます" },
         };
     }
 }
