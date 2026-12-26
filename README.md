@@ -43,7 +43,7 @@ DM Note에서 내보낸 키뷰어 프리셋(.json)을 읽어서 게임 화면 �
 - DM Note로 다시 가져가려면 폴더 버튼 → [내보내기] → [전체 (DM Note용)]으로 .json을 만들어요.
 - [표시] 탭: 보여줄 때(항상 / 플레이 중), 크기, 노트 속도, 배경색, 키뷰어 숨기기
 - [단축키] 탭: 이 모드의 모든 단축키를 원하는 키로 바꿔요
-- [정보] 탭: [업데이트 확인] → [업데이트] → [재시작해서 적용]. '자동으로 받기'를 켜 두면 새 버전을 바로 받아요.
+- [정보] 탭: [업데이트 확인] → [업데이트] → [재시작해서 적용]. '자동으로 받기'를 켜 두면 새 버전을 바로 받고, 다 받으면 화면 가운데에 재시작할지 물어봐요.
 
 ### 단축키
 전부 Ctrl+F10 → [단축키]에서 바꿀 수 있어요. 안 쓰는 건 Backspace로 비우면 돼요.
@@ -74,7 +74,7 @@ Ctrl+F10 → [프리셋] → [편집 열기]로 DM Note의 편집 화면을 참�
 - 일괄 이미지: 키(KPS 같은 칸·그래프도)를 여러 개 고르고 이미지 한 장을 뒤에 깔면, 저마다 겹친 부분만 잘라서 넣어요
 - 레이어: 끌어서 순서 바꾸기, 잠그기, 그룹으로 묶기
 - 색 팔레트: 최근에 쓴 색, 고정한 색, 고른 요소에 쓰인 색을 모아 보여 줘요. 프리셋을 바꿔도 남아요
-- Ctrl+S로 프리셋 파일에 저장 (처음 저장할 때 .bak 백업). 파일은 뒤에서 써서 큰 프리셋도 화면이 멈추지 않아요
+- 편집 창을 닫거나 게임을 끄면 저절로 저장돼요. 바로 저장하려면 Ctrl+S (처음 저장할 때 .bak 백업). 파일은 뒤에서 써서 큰 프리셋도 화면이 멈추지 않아요
 
 ### 그림판·3D 보기
 - 그림판: 펜, 스크래치 붓, 페인트, 픽셀 찍기, 지우개, 도형, 텍스트, 흐림, 모자이크, 누끼 따기, 자르기, 부분 선택(옮기기·크기·다른 레이어로), 이미지 불러오기, 레이어, 배경 색·이미지
@@ -162,7 +162,7 @@ Press Ctrl+F10 to open the mod settings and use the Language button. Korean, Eng
 - To take a preset back to DM Note, use the folder button → [Export] → [All (for DM Note)] to make a .json.
 - [Display] tab: when to show it (always / while playing), size, note speed, background color, hiding the key viewer
 - [Shortcuts] tab: change every shortcut of this mod to the key you want
-- [Info] tab: [Check for updates] → [Update] → [Restart to apply]. With "Auto download" on, new versions are downloaded right away.
+- [Info] tab: [Check for updates] → [Update] → [Restart to apply]. With "Auto download" on, new versions are downloaded right away, and a prompt in the center of the screen asks whether to restart.
 
 ### Shortcuts
 All of them can be changed in Ctrl+F10 → [Shortcuts]. Press Backspace to leave one empty.
@@ -193,7 +193,7 @@ You can also open it with Ctrl+F10 → [Preset] → [Open editor]. It runs insid
 - Image across keys: select several keys (stat boxes like KPS and graphs work too) and place one image behind them, and each key gets the part it overlaps
 - Layers: drag to reorder, lock, and group
 - Color palette: recent colors, pinned colors, and the colors used by the selected element. It stays when you switch presets
-- Ctrl+S saves to the preset file (a .bak backup is made the first time). The file is written in the background, so big presets do not freeze the screen
+- Your preset is saved automatically when you close the editor or quit the game. Press Ctrl+S to save right away (a .bak backup is made the first time). The file is written in the background, so big presets do not freeze the screen
 
 ### Paint editor and 3D view
 - Paint editor: pen, scratch brush, fill, pixel drawing, eraser, shapes, text, blur, mosaic, background removal, cutting, partial selection (move, resize, send to another layer), importing images, layers, backdrop color or image

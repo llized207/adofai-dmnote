@@ -365,7 +365,13 @@ namespace DMNoteKeyViewer
             return false;
         }
 
-        static bool restarting;
+        static bool restarting, later;
+
+        /// <summary>가운데 재시작 창을 띄울지 (다 받았고, 아직 답하지 않음).</summary>
+        public static bool WantPrompt { get { return state == State.Ready && !later && !restarting; } }
+        /// <summary>자동으로 다시 켜지 못했을 때 할 말.</summary>
+        public static string RestartError;
+        public static void Later() { later = true; RestartError = null; }
 
         /// <summary>재시작 도우미. 큰따옴표를 쓰면 안 돼요 (명령줄에 큰따옴표로 감싸 넘겨요).</summary>
         const string RestartScript =
@@ -417,6 +423,8 @@ namespace DMNoteKeyViewer
             // 여러 번 눌러도 도우미는 하나만 (둘이면 게임이 동시에 두 개 켜져서, 한쪽은 모드 파일을 반쯤 복사된 채로 읽어요)
             if (restarting) return;
             restarting = true;
+            EditorWindow.SaveNow(); // 고치던 게 있으면 저장부터 (다시 켜기 도우미가 기다리는 시간에 안 걸리게)
+            if (Overlay.Instance != null) Overlay.Instance.FlushCounts();
             if (Plat.Mac)
             {
                 try { MacShell.Restart(Process.GetCurrentProcess().Id, Path.Combine(Main.Mod.Path, "restart.log")); }
@@ -424,7 +432,7 @@ namespace DMNoteKeyViewer
                 {
                     Main.Log("Restart helper failed: " + e.Message);
                     restarting = false;
-                    message = Loc.T("자동으로 다시 켤 수 없어요. 게임을 직접 껐다 켜 주세요");
+                    message = RestartError = Loc.T("자동으로 다시 켤 수 없어요. 게임을 직접 껐다 켜 주세요");
                     return;
                 }
                 Quit();
@@ -456,7 +464,7 @@ namespace DMNoteKeyViewer
                 // 다시 켜 줄 도우미가 없으면 끄지 않아요
                 Main.Log("Restart helper failed: " + e.Message);
                 restarting = false;
-                message = Loc.T("자동으로 다시 켤 수 없어요. 게임을 직접 껐다 켜 주세요");
+                message = RestartError = Loc.T("자동으로 다시 켤 수 없어요. 게임을 직접 껐다 켜 주세요");
                 return;
             }
             Quit();
@@ -473,7 +481,7 @@ namespace DMNoteKeyViewer
             Application.Quit();
         }
 
-        // ── 화면 알림 (준비되면 오른쪽 위에 잠깐) ──
+        // ── 화면 알림 (새 버전이 있거나 받는 중이면 오른쪽 위에 잠깐. 다 받으면 가운데 창: UpdatePrompt) ──
         static double toastUntil = -1;  // 상태가 바뀌면 다시 띄워요
         static GUIStyle toastBox, toastText, toastBtn; static int toastVer = -1;
 
@@ -481,7 +489,7 @@ namespace DMNoteKeyViewer
         {
             if (restarting) return;
             bool avail = state == State.Available || state == State.Downloading;
-            if (state != State.Ready && !avail) { toastUntil = -1; return; }
+            if (!avail) { toastUntil = -1; return; }
             if (toastUntil < 0) toastUntil = InputHook.Now + 15.0;
             if (InputHook.Now > toastUntil) return;
             if (toastBox == null || toastVer != Ui.FontVersion)
@@ -496,15 +504,10 @@ namespace DMNoteKeyViewer
             }
             float x = Screen.width - 340, y = 20;
             GUI.Box(new Rect(x, y, 320, 82), GUIContent.none, toastBox);
-            string title = state == State.Ready ? Loc.F("ADOFAI KeyViewer v{0} 업데이트 준비됨", readyVersion)
-                : state == State.Downloading ? Loc.F("ADOFAI KeyViewer v{0} 받는 중…", availableVersion)
+            string title = state == State.Downloading ? Loc.F("ADOFAI KeyViewer v{0} 받는 중…", availableVersion)
                 : Loc.F("ADOFAI KeyViewer 새 버전 v{0} 이 있어요", availableVersion);
             GUI.Label(new Rect(x + 12, y + 8, 296, 36), title, toastText);
-            if (state == State.Ready)
-            {
-                if (GUI.Button(new Rect(x + 12, y + 46, 110, 26), Loc.T("재시작"), toastBtn)) Restart();
-            }
-            else if (state == State.Available)
+            if (state == State.Available)
             {
                 if (GUI.Button(new Rect(x + 12, y + 46, 110, 26), Loc.T("업데이트"), toastBtn)) DownloadAsync();
             }

@@ -177,15 +177,19 @@ namespace DMNoteKeyViewer
         static bool editorOpen, loadingOpen;
 
         /// <summary>편집 창이 열려 있는 동안.</summary>
-        public static void SetOpen(bool value) { editorOpen = value; Apply(editorOpen || loadingOpen); }
+        public static void SetOpen(bool value) { editorOpen = value; Apply(editorOpen || loadingOpen || dialogOpen); }
 
         /// <summary>프리셋 불러오는 화면이 떠 있는 동안 (처음이면 패치도 해요).</summary>
         public static void SetLoading(bool value)
         {
             // 불러오는 화면은 패치 없이 막아요 (UI 클릭 막기만). 패치를 걸었다 풀면 그때 잠깐 멈춰서요.
             loadingOpen = value;
-            Apply(editorOpen || loadingOpen);
+            Apply(editorOpen || loadingOpen || dialogOpen);
         }
+
+        /// <summary>가운데 알림 창(UpdatePrompt)이 떠 있는 동안. 불러오는 화면처럼 패치는 새로 안 걸어요.</summary>
+        public static void SetDialog(bool value) { dialogOpen = value; Apply(editorOpen || loadingOpen || dialogOpen); }
+        static bool dialogOpen;
 
         static void Apply(bool value)
         {

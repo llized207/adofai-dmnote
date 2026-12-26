@@ -211,7 +211,6 @@ KPS 칸 추가	Add KPS cell	添加 KPS 格子	KPSセルを追加
 현재 탭 내보내기	Export current tab	导出当前标签页	現在のタブを書き出し
 DM Note 프리셋	DM Note preset	DM Note 预设	DM Note プリセット
 파일 창이 이미 열려 있어요	A file dialog is already open	文件窗口已打开	ファイルダイアログはすでに開いています
-먼저 저장해 주세요 (Ctrl+S). 저장하지 않으려면 Ctrl+Z로 되돌리세요	Please save first (Ctrl+S). To discard, undo with Ctrl+Z	请先保存（Ctrl+S）。如不想保存，请按 Ctrl+Z 撤销	先に保存してください（Ctrl+S）。保存しない場合はCtrl+Zで元に戻してください
 불러올 프리셋 (전체)	Preset to import (all)	要导入的预设（全部）	読み込むプリセット（すべて）
 프리셋을 불러왔어요: {0}	Preset imported: {0}	已导入预设：{0}	プリセットを読み込みました: {0}
 현재 탭에 불러올 프리셋	Preset to import into current tab	要导入当前标签页的预设	現在のタブに読み込むプリセット
@@ -261,8 +260,6 @@ _내보내기	_export	_导出	_書き出し
 게임 화면 키뷰어: 보이기	Game key viewer: shown	游戏画面按键显示器：显示	ゲーム画面のキービューアー: 表示
 게임 화면 키뷰어: 숨기기	Game key viewer: hidden	游戏画面按键显示器：隐藏	ゲーム画面のキービューアー: 非表示
 ● 저장 안 됨	● Unsaved	● 未保存	● 未保存
-저장하지 않은 변경이 있어요	You have unsaved changes	有未保存的更改	未保存の変更があります
-닫기 전에 프리셋 파일에 저장할까요?	Save to the preset file before closing?	关闭前要保存到预设文件吗？	閉じる前にプリセットファイルに保存しますか？
 저장	Save	保存	保存
 저장 안 함	Don't save	不保存	保存しない
 취소	Cancel	取消	キャンセル
@@ -389,7 +386,6 @@ Presets 폴더에 .json 파일이 없어요. [파일 선택]으로 골라도 돼
 v{0} 받는 중…	Downloading v{0}…	正在下载 v{0}…	v{0} をダウンロード中…
 GitHub에 올라간 직후라 아직 예전 파일이 받아져요. 1~3분 뒤 [업데이트]를 다시 눌러 주세요	Just uploaded to GitHub, so the old file is still served. Press [Update] again in 1–3 minutes.	刚上传到 GitHub，仍会下载到旧文件。请在 1~3 分钟后再次点击[更新]。	GitHubにアップロードした直後のため、まだ古いファイルが取得されます。1〜3分後にもう一度[アップデート]を押してください。
 v{0} 업데이트 준비됨. 재시작하면 적용돼요	v{0} update ready. Restart to apply	v{0} 更新已就绪，重启后生效	v{0} のアップデート準備完了。再起動すると適用されます
-ADOFAI KeyViewer v{0} 업데이트 준비됨	ADOFAI KeyViewer v{0} update ready	ADOFAI KeyViewer v{0} 更新已就绪	ADOFAI KeyViewer v{0} のアップデート準備完了
 ADOFAI KeyViewer v{0} 받는 중…	ADOFAI KeyViewer v{0}: downloading…	ADOFAI KeyViewer v{0} 下载中…	ADOFAI KeyViewer v{0} をダウンロード中…
 ADOFAI KeyViewer 새 버전 v{0} 이 있어요	ADOFAI KeyViewer: new version v{0} available	ADOFAI KeyViewer 有新版本 v{0}	ADOFAI KeyViewer の新バージョン v{0} があります
 재시작	Restart	重启	再起動
@@ -938,3 +934,7 @@ Ctrl+클릭: 모서리 고르기	Ctrl+click: pick corners	Ctrl+点击：选择�
 새 그룹 {0}	New group {0}	新分组 {0}	新しいグループ {0}
 여기로 탭을 끌어 넣어요	Drag tabs here	将标签页拖到这里	ここにタブをドラッグ
 그룹을 만들었어요. 탭을 끌어서 넣어요	Group created. Drag tabs into it	已创建分组，将标签页拖进去即可	グループを作成しました。タブをドラッグして入れます
+최신 업데이트가 있습니다	A new update is ready	有新的更新	最新のアップデートがあります
+재시작하시겠습니까?	Restart the game now?	要重启游戏吗？	再起動しますか？
+저장하지 못했어요	Couldn't save	保存失败	保存できませんでした
+다시 저장	Save again	重新保存	もう一度保存

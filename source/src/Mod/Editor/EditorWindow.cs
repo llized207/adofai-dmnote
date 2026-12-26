@@ -111,20 +111,44 @@ namespace DMNoteKeyViewer
             Instance.enabled = true;
             Instance.viewInit = false;
             Instance.selKind = -1;
+            if (saveError != null) Instance.pop = Pop.CloseConfirm;
             InputBlock.Install();
             InputBlock.SetOpen(true);
             ov.ApplyToggles();
             try { UnityModManagerNet.UnityModManager.UI.Instance.ToggleWindow(false); } catch (Exception) { }
         }
 
-        /// <summary>닫기. force가 아니고 저장 안 한 변경이 있으면 먼저 물어봐요.</summary>
+        /// <summary>닫기. 바꾼 게 있으면 알아서 저장해요 (파일은 뒤에서 써서 바로 닫혀요). 저장이 안 되면 다시 열고 물어봐요.</summary>
         public void RequestClose(bool reopenSettings)
         {
-            if (ov != null && ov.HasUnsavedEdits) { pop = Pop.CloseConfirm; reopenAfterClose = reopenSettings; return; }
+            CommitEditIfAny();
             CloseNow(reopenSettings);
+            reopenAfterClose = reopenSettings; saveError = null;
+            if (ov == null || !ov.HasUnsavedEdits) return;
+            ov.SavePresetLater(err =>
+            {
+                if (err == null) return;
+                saveError = err; Main.Log("닫을 때 저장하지 못했어요: " + err);
+                if (IsOpen) pop = Pop.CloseConfirm; else if (!GameState.IsPlaying()) Open(); // 플레이 중이면 다음에 열 때
+            });
+        }
+
+        /// <summary>게임을 끄거나 다시 켜거나 모드를 끌 때: 고치던 걸 지금 바로 저장해요.</summary>
+        public static void SaveNow()
+        {
+            var w = Instance;
+            if (w == null || w.ov == null) return;
+            try
+            {
+                if (IsOpen) { if (w.paint != null && w.paint.Dirty) w.SavePaint(); w.CommitEditIfAny(); }
+                string err;
+                if (w.ov.HasUnsavedEdits && !w.ov.SavePreset(out err)) Main.Log("끌 때 저장하지 못했어요: " + err);
+            }
+            catch (Exception e) { Main.Log("끌 때 저장하지 못했어요: " + e.Message); }
         }
 
         bool reopenAfterClose;
+        static string saveError; // 닫으면서 저장하지 못한 이유 (null = 괜찮음)
 
         void CloseNow(bool reopenSettings)
         {
@@ -1004,20 +1028,20 @@ namespace DMNoteKeyViewer
             var r = Ui.R(WW / 2 - 160, WH / 2 - 70, 320, 140);
             popRect = r;
             Ui.Box(r, Ui.Popup, 10, Ui.PopupBorder, 1);
-            Ui.Text(Ui.R(WW / 2 - 145, WH / 2 - 58, 290, 22), "저장하지 않은 변경이 있어요", 14, Ui.Value, TextAnchor.MiddleLeft, true);
-            Ui.Text(Ui.R(WW / 2 - 145, WH / 2 - 34, 290, 18), "닫기 전에 프리셋 파일에 저장할까요?", 12, Ui.Dim);
+            Ui.Text(Ui.R(WW / 2 - 145, WH / 2 - 58, 290, 22), "저장하지 못했어요", 14, Ui.Value, TextAnchor.MiddleLeft, true);
+            Ui.TextFit(Ui.R(WW / 2 - 145, WH / 2 - 34, 290, 18), saveError ?? "", 12, Ui.Dim);
             var bSave = Ui.R(WW / 2 - 145, WH / 2 + 22, 90, 30);
             var bDiscard = Ui.R(WW / 2 - 47, WH / 2 + 22, 110, 30);
             var bCancel = Ui.R(WW / 2 + 71, WH / 2 + 22, 74, 30);
             Ui.Box(bSave, Ui.Accent, 6);
             Ui.Box(bDiscard, Ui.Pill, 6);
             Ui.Box(bCancel, Ui.Pill, 6);
-            Ui.Text(bSave, "저장", 12, Color.white, TextAnchor.MiddleCenter, true);
+            Ui.Text(bSave, "다시 저장", 12, Color.white, TextAnchor.MiddleCenter, true);
             Ui.Text(bDiscard, "저장 안 함", 12, Ui.Value, TextAnchor.MiddleCenter);
             Ui.Text(bCancel, "취소", 12, Ui.Value, TextAnchor.MiddleCenter);
-            if (Ui.Click(bSave)) { string err; if (ov.SavePreset(out err)) CloseNow(reopenAfterClose); else { pop = Pop.None; Toast(Loc.F("저장하지 못했어요: {0}", err)); } }
-            else if (Ui.Click(bDiscard)) { ov.RevertPreset(); CloseNow(reopenAfterClose); }
-            else if (Ui.Click(bCancel)) pop = Pop.None;
+            if (Ui.Click(bSave)) { string err; saveError = null; if (ov.SavePreset(out err)) CloseNow(reopenAfterClose); else { pop = Pop.None; Toast(Loc.F("저장하지 못했어요: {0}", err)); } }
+            else if (Ui.Click(bDiscard)) { saveError = null; ov.RevertPreset(); CloseNow(reopenAfterClose); }
+            else if (Ui.Click(bCancel)) { saveError = null; pop = Pop.None; }
             if (e.type == EventType.MouseDown) e.Use();
         }
 

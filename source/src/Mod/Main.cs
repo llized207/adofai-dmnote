@@ -209,11 +209,13 @@ namespace DMNoteKeyViewer
                     var ov = host.AddComponent<Overlay>();
                     ov.Init(Settings);
                     host.AddComponent<LoadingScreen>();
+                    host.AddComponent<UpdatePrompt>();
                     PreJit.Start();
                 }
             }
             else
             {
+                EditorWindow.SaveNow();
                 InputBlock.Uninstall();
                 if (host != null)
                 {

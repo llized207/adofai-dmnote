@@ -95,9 +95,11 @@ namespace DMNoteKeyViewer
             switch (which)
             {
                 case 0: // 전체 불러오기 = 다른 프리셋 열기
-                    if (ov.HasUnsavedEdits) { Toast("먼저 저장해 주세요 (Ctrl+S). 저장하지 않으려면 Ctrl+Z로 되돌리세요"); return; }
                     FilePicker.OpenFor(dir, PresetFilter, Loc.T("불러올 프리셋 (전체)"), path =>
                     {
+                        // 고치던 프리셋은 저장하고 넘어가요
+                        string bad; CommitEditIfAny();
+                        if (ov.HasUnsavedEdits && !ov.SavePreset(out bad)) { Toast(Loc.F("저장하지 못했어요: {0}", bad)); return; }
                         ov.LoadError = null;
                         ov.SelectPreset(path);
                         selKind = -1; sel.Clear(); viewInit = false;

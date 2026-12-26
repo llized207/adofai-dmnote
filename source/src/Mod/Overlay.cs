@@ -822,6 +822,7 @@ namespace DMNoteKeyViewer
             }
             if (loadingHold && stage == Stage.Idle && Time.unscaledTime - LoadingSince >= LoadingMin) EndLoadingUi();
             LoadingScreen.Sync(LoadingUi);
+            UpdatePrompt.Sync(LoadingUi);
             string picked = FilePicker.TakeResult();
             if (picked != null)
             {
@@ -1289,7 +1290,7 @@ namespace DMNoteKeyViewer
             if (!focus && scene != null && input != null && input.Status.StartsWith("폴링", StringComparison.Ordinal)) scene.ReleaseAll(InputHook.Now);
         }
 
-        void OnApplicationQuit() { FinishSave(true); SaveCounts(false); EditorWindow.SaveView(); }
+        void OnApplicationQuit() { EditorWindow.SaveNow(); FinishSave(true); SaveCounts(false); EditorWindow.SaveView(); }
         public void FlushCounts() { FinishSave(true); SaveCounts(true); EditorWindow.SaveView(); }
 
         void OnDestroy()
